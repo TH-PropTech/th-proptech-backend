@@ -355,3 +355,49 @@ describe('GroqAgentService prompt cache and conversation state', () => {
     expect(second.messages[0]?.content).toBe(messages[0]?.content) // prefix stays byte-identical
   })
 })
+
+describe('GroqAgentService system prompt vocabulary', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  const systemPromptOf = async (): Promise<string> => {
+    const { service, fetchMock } = build([ok('Chào bạn')])
+    await service.chat([{ role: 'user', content: 'Quy trình thuê thế nào?' }])
+    const init = fetchMock.mock.calls[0]?.[1] as { body: string }
+    const body = JSON.parse(init.body) as {
+      messages: Array<{ role: string; content: string }>
+    }
+    return body.messages.find(m => m.role === 'system')?.content ?? ''
+  }
+
+  it('tells the assistant to use plain Vietnamese for contract tracing', async () => {
+    const prompt = await systemPromptOf()
+    expect(prompt).toContain('TỪ NGỮ PHỔ THÔNG')
+    expect(prompt).toContain('lưu vết chống sửa đổi')
+    expect(prompt).toContain('mã xác thực nội dung')
+    expect(prompt).toContain('mã giao dịch lưu vết')
+  })
+
+  it('describes rental step 4 without blockchain jargon', async () => {
+    const prompt = await systemPromptOf()
+    const step4 = prompt.split('\n').find(l => l.startsWith('4. Xác thực'))
+    expect(step4).toContain('Nội dung hợp đồng được lưu vết chống sửa đổi.')
+    expect(step4).not.toMatch(/Hyperledger|blockchain|mã băm/i)
+  })
+
+  it('keeps the contracts tool description free of blockchain jargon', async () => {
+    const { service, fetchMock } = build([ok('Chào bạn')])
+    await service.chat([{ role: 'user', content: 'Hợp đồng của tôi' }])
+    const tools = JSON.stringify(sentBody(fetchMock, 0).tools)
+    expect(tools).toContain('lưu vết chống sửa đổi')
+    expect(tools).not.toMatch(/blockchain/i)
+  })
+
+  it('instructs the assistant not to build markdown tables or leak landlord phone in search results', async () => {
+    const prompt = await systemPromptOf()
+    expect(prompt).toContain('Giao diện chat ĐÃ TỰ ĐỘNG HIỂN THỊ thẻ căn hộ')
+    expect(prompt).toContain('TUYỆT ĐỐI KHÔNG lập bảng markdown (table)')
+    expect(prompt).toContain('KHÔNG cung cấp SĐT chủ nhà')
+  })
+})

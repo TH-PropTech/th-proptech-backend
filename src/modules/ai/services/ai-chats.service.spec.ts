@@ -185,6 +185,62 @@ describe('AiChatsService', () => {
       expect(result.metadata?.propertyCards?.length).toBe(1)
     })
 
+    it('Lọc bỏ bảng markdown khi kết quả tìm kiếm có propertyCards', async () => {
+      apartmentsService.findAll.mockResolvedValueOnce([
+        {
+          _id: new ObjectId(mockApartmentId),
+          title: 'Căn hộ Gò Vấp',
+          priceMonthly: 15000000,
+          location: 'Gò Vấp',
+          landlordId: mockApartmentId,
+        },
+      ])
+
+      const answerWithTable = [
+        'Dưới đây là một số căn hộ đang trống tại Quận Gò Vấp mà hệ thống tìm được:',
+        '',
+        '| Tên căn hộ | Giá thuê | Diện tích | Địa chỉ | SĐT chủ nhà |',
+        '|---|---|---|---|---|',
+        '| Căn hộ Gò Vấp | 15.000.000 đ/tháng | 50 m2 | Gò Vấp, TP HCM | 0384589387 |',
+        '',
+        'Bạn có muốn tôi hỗ trợ đặt lịch xem căn hộ nào không?',
+      ].join('\n')
+
+      groqAgentService.chat
+        .mockResolvedValueOnce({
+          content: null,
+          toolCalls: [
+            {
+              id: 'call_search',
+              type: 'function',
+              function: {
+                name: 'search_apartments',
+                arguments: { location: 'Gò Vấp' },
+              },
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          content: answerWithTable,
+        })
+
+      const sessionKey = { deviceId: 'device-test-123' }
+      const onChunk = jest.fn()
+      const result = await service.handleUserMessage(
+        sessionKey,
+        'Tìm căn hộ Gò Vấp',
+        onChunk
+      )
+
+      expect(result.content).not.toContain('| Tên căn hộ |')
+      expect(result.content).not.toContain('|---|')
+      expect(result.content).toContain('Dưới đây là một số căn hộ đang trống')
+      expect(result.content).toContain(
+        'Bạn có muốn tôi hỗ trợ đặt lịch xem căn hộ nào không?'
+      )
+      expect(result.metadata?.propertyCards?.length).toBe(1)
+    })
+
     it('Guardrail Sanitizer: Tự động phục hồi chi tiết lịch hẹn khi create_booking_draft thành công nhưng LLM turn 2 trả về câu lỗi mặc định', async () => {
       groqAgentService.chat
         .mockResolvedValueOnce({
