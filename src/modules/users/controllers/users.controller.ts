@@ -24,7 +24,10 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard'
 import { RolesGuard } from '../../../common/guards/roles.guard'
 import { Roles } from '../../../common/decorators/roles.decorator'
 import { UpdateUserPermissionsDto } from '../dto/update-user-permissions.dto'
-import { UpdateUserProfileDto } from '../dto/update-user-profile.dto'
+import {
+  UpdateUserProfileDto,
+  createProfileValidationPipe,
+} from '../dto/update-user-profile.dto'
 import { NotificationPreferencesDto } from '../dto/notification-preferences.dto'
 import { SessionListResponseDto } from '../dto/session-response.dto'
 import { UsersService } from '../services/users.service'
@@ -106,11 +109,12 @@ export class UsersController {
   @ApiResponse({ status: 200, description: 'Cập nhật hồ sơ thành công' })
   @ApiResponse({
     status: 400,
-    description: 'Dữ liệu không hợp lệ hoặc cố sửa trường cấm',
+    description:
+      'Dữ liệu không hợp lệ hoặc cố sửa trường cấm. Lỗi validation kèm errors[{field,message}] để gán đúng ô nhập',
   })
   @Patch('me')
   @UseGuards(JwtAuthGuard)
-  @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
+  @UsePipes(createProfileValidationPipe())
   async updateMe(
     @Request() req: { user: { _id: string } },
     @Body() dto: UpdateUserProfileDto

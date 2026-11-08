@@ -91,9 +91,13 @@ export class UsersService {
         where: { phone: dto.phone },
       })
       if (existing && existing._id.toString() !== user._id.toString()) {
-        throw new BadRequestException(
-          'Số điện thoại đã được sử dụng bởi tài khoản khác'
-        )
+        const message = 'Số điện thoại đã được sử dụng bởi tài khoản khác'
+        throw new BadRequestException({
+          statusCode: 400,
+          error: 'Bad Request',
+          message,
+          errors: [{ field: 'phone', message }],
+        })
       }
     }
 
