@@ -138,6 +138,33 @@ describe('UsersService', () => {
         service.updateProfile(userId.toString(), { phone: '0909999999' })
       ).rejects.toThrow(BadRequestException)
     })
+
+    it('duplicate phone error carries errors[].field = phone', async () => {
+      const userId = new ObjectId()
+      mockUserRepo.findOne
+        .mockResolvedValueOnce({ _id: userId, phone: '0901111111' })
+        .mockResolvedValueOnce({ _id: new ObjectId(), phone: '0909999999' })
+
+      const err = await service
+        .updateProfile(userId.toString(), { phone: '0909999999' })
+        .catch((e: BadRequestException) => e)
+
+      expect((err as BadRequestException).getResponse()).toMatchObject({
+        errors: [
+          {
+            field: 'phone',
+            message: 'Số điện thoại đã được sử dụng bởi tài khoản khác',
+          },
+        ],
+      })
+    })
+
+    it('throws NotFoundException when user does not exist', async () => {
+      mockUserRepo.findOne.mockResolvedValueOnce(null)
+      await expect(
+        service.updateProfile(new ObjectId().toString(), { fullName: 'Abc' })
+      ).rejects.toThrow('Tài khoản không tồn tại')
+    })
   })
 
   describe('notification preferences', () => {
