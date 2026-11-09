@@ -1,5 +1,5 @@
 import type { LegalSourceKind } from '../utils/legal-sources.types'
-import type { LegalSource } from './legal-source.types'
+import type { LegalSource } from './legal-document.schema'
 import type { SourceLegalDocument } from './legal-document.schema'
 
 /**

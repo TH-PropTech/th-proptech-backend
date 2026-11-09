@@ -3,7 +3,7 @@ import type {
   AlertFrequency,
   SavedSearchFilters,
 } from '../schemas/saved-search.types'
-import type { AlertTriggerType } from '../schemas/search-alert.types'
+import type { AlertTriggerType } from '../schemas/saved-search-record.schema'
 import type { SavedSearchRecord } from '../schemas/saved-search-record.schema'
 
 /** Hình JSON cũ của SavedSearch (không lộ `kind`). */

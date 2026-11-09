@@ -30,7 +30,7 @@ import {
   SupportTicketQueryDto,
 } from '../dto/support-ticket.dto'
 import { SupportTicket } from '../schemas/support-ticket.schema'
-import { TicketMessage } from '../schemas/ticket-message.types'
+import { TicketMessage } from '../schemas/support-ticket.schema'
 import { UserPayload } from '../../auth/interfaces/auth.interface'
 import { RequirePermission } from '../../rbac/guards/require-permission.decorator'
 

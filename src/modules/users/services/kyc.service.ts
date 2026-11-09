@@ -9,7 +9,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm'
 import { MongoRepository } from 'typeorm'
 import { ObjectId } from 'mongodb'
-import { KycRecord } from '../schemas/kyc-record.types'
+import { KycRecord } from '../schemas/user.schema'
 import { User, type KycInfo } from '../schemas/user.schema'
 import { SubmitKycDto } from '../dto/submit-kyc.dto'
 import {

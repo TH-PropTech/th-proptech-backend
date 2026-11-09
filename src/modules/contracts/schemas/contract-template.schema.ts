@@ -167,3 +167,11 @@ export class ContractTemplate {
   @UpdateDateColumn()
   updatedAt!: Date
 }
+
+export type ContractTemplateAuditAction =
+  | 'draft-created'
+  | 'draft-updated'
+  | 'validated'
+  | 'published'
+  | 'legal-release-published'
+  | 'protected-change-denied'

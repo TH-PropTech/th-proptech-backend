@@ -28,7 +28,7 @@ import {
   type LegalSourceIcon,
   type LegalSourceKind,
 } from '../utils/legal-sources.types'
-import type { LegalSource } from '../schemas/legal-source.types'
+import type { LegalSource } from '../schemas/legal-document.schema'
 
 const MAX_ITEMS = 50
 const SHORT_TEXT = 300

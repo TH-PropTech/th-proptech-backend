@@ -8,7 +8,6 @@ import {
   UpdateDateColumn,
 } from 'typeorm'
 import type { AlertFrequency, SavedSearchFilters } from './saved-search.types'
-import type { AlertTriggerType } from './search-alert.types'
 
 /** Phân loại bản ghi: 'search' = bộ lọc đã lưu, 'alert' = cảnh báo. Mọi truy vấn bắt buộc lọc theo kind. */
 export type SavedSearchRecordKind = 'search' | 'alert'
@@ -106,3 +105,9 @@ export class SavedSearchRecord {
   @UpdateDateColumn()
   updatedAt!: Date
 }
+
+export type AlertTriggerType =
+  | 'new_listing'
+  | 'price_change'
+  | 'status_change'
+  | 'expiring_soon'
