@@ -1,5 +1,5 @@
 import { UnprocessableEntityException } from '@nestjs/common'
-import type { FlowProfileSteps } from '../schemas/rental-flow-profile.types'
+import type { FlowProfileSteps } from '../schemas/rental-flow-config.schema'
 
 const SCRIPT_REGEX =
   /<script\b[^>]*>([\s\S]*?)<\/script>|javascript:|onerror\s*=|onload\s*=/i

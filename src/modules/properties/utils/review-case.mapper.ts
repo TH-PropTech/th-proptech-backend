@@ -1,6 +1,6 @@
 import type { ReviewCase } from '../schemas/review-case.schema'
-import type { ListingReviewCase } from '../schemas/listing-review-case.types'
-import type { SafetyReport } from '../insights/schemas/safety-report.types'
+import type { ListingReviewCase } from '../schemas/review-case.schema'
+import type { SafetyReport } from '../schemas/review-case.schema'
 
 /** Bản ghi `kind = 'safety'` với các trường bắt buộc của hình `SafetyReport` cũ. */
 export type SafetyReviewRow = ReviewCase &

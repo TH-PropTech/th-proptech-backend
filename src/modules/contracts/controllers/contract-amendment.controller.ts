@@ -25,7 +25,7 @@ import {
   SignContractAmendmentDto,
   UpdateContractAmendmentDto,
 } from '../dto/contract-amendment.dto'
-import type { ContractAmendment } from '../schemas/contract-amendment.types'
+import type { ContractAmendment } from '../schemas/contract.schema'
 import type { Response } from 'express'
 import { RequirePermission } from '../../rbac/guards/require-permission.decorator'
 

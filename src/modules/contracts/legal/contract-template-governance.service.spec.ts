@@ -8,7 +8,7 @@ import {
 } from './contract-template-governance.service'
 import { ContractTemplate } from '../schemas/contract-template.schema'
 import { ConfigAuditService } from '../../activity-log/services/config-audit.service'
-import { ConfigAudit } from '../../activity-log/schemas/config-audit.types'
+import { ConfigAudit } from '../../activity-log/schemas/activity-log.schema'
 
 describe('ContractTemplateGovernanceService', () => {
   const templateKey = 'VN_INDIVIDUAL_RESIDENTIAL_LEASE'

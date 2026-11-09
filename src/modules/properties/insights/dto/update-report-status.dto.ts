@@ -6,7 +6,7 @@ import {
   IsString,
   MinLength,
 } from 'class-validator'
-import type { SafetyReportStatus } from '../schemas/safety-report.types'
+import type { SafetyReportStatus } from '../../schemas/review-case.schema'
 
 export class UpdateReportStatusDto {
   @ApiProperty({

@@ -16,13 +16,13 @@ import type {
   ContractLayoutBlock,
   ContractLayoutDisclosure,
   ContractLayoutSupplementaryClause,
-} from '../schemas/contract-layout-profile.types'
+} from '../schemas/contract-template.schema'
 import {
   ContractLayoutService,
   type ContractLayoutDraftInput,
   type ContractLayoutValidation,
 } from './contract-layout.service'
-import type { ContractLayoutProfile } from '../schemas/contract-layout-profile.types'
+import type { ContractLayoutProfile } from '../schemas/contract-template.schema'
 
 export class SaveContractLayoutDraftDto implements ContractLayoutDraftInput {
   @IsIn(['PRIVATE_CIVIL_APARTMENT_LEASE', 'REAL_ESTATE_BUSINESS_STANDARD'])

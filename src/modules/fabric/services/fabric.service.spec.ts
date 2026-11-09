@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { connect } from '@hyperledger/fabric-gateway'
 import { FabricService } from './fabric.service'
-import { BlockchainLog } from '../schemas/blockchain-log.types'
+import { BlockchainLog } from '../../activity-log/schemas/activity-log.schema'
 
 vi.mock('@hyperledger/fabric-gateway', () => ({
   connect: jest.fn(),

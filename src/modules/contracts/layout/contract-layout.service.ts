@@ -13,7 +13,7 @@ import type {
   ContractLayoutDisclosure,
   ContractLayoutProfile,
   ContractLayoutSupplementaryClause,
-} from '../schemas/contract-layout-profile.types'
+} from '../schemas/contract-template.schema'
 import { ContractTemplate } from '../schemas/contract-template.schema'
 import { ContractTemplateKindRepository } from '../utils/contract-template-kind.repository'
 import { toContractLayoutProfile } from './contract-layout.mapper'

@@ -1,5 +1,5 @@
 import type { ObjectId } from 'typeorm'
-import type { ConfigAudit } from '../../activity-log/schemas/config-audit.types'
+import type { ConfigAudit } from '../../activity-log/schemas/activity-log.schema'
 
 /** Hình JSON cũ của audit luồng thuê (không lộ `scope`/`key`). */
 type FlowAuditAction =

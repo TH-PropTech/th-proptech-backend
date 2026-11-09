@@ -28,7 +28,7 @@ import {
   type FreshnessResult,
   type ListingReviewListResult,
 } from '../../properties/services/listing-freshness.service'
-import type { ListingReviewCase } from '../../properties/schemas/listing-review-case.types'
+import type { ListingReviewCase } from '../../properties/schemas/review-case.schema'
 import { Public } from '../../../common/decorators/public.decorator'
 import { RequirePermission } from '../../rbac/guards/require-permission.decorator'
 

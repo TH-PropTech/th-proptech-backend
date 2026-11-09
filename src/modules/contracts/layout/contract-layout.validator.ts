@@ -3,7 +3,7 @@ import {
   LAYOUT_FIELD_KEYS,
   type ContractLayoutBlock,
   type ContractLayoutSupplementaryClause,
-} from '../schemas/contract-layout-profile.types'
+} from '../schemas/contract-template.schema'
 
 const REQUIRED_BLOCKS = new Set([
   'PARTIES',

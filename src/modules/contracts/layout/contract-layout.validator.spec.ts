@@ -1,7 +1,7 @@
 import {
   type ContractLayoutBlock,
   type ContractLayoutSupplementaryClause,
-} from '../schemas/contract-layout-profile.types'
+} from '../schemas/contract-template.schema'
 import {
   assertProtectedLegalContentUnchanged,
   validateContractLayout,

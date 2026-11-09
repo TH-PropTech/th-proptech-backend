@@ -11,7 +11,7 @@ import {
   type ContractAmendment,
   type ContractAmendmentStatus,
   type EmbeddedContractAmendment,
-} from '../schemas/contract-amendment.types'
+} from '../schemas/contract.schema'
 
 /** Trạng thái còn mở: tối đa một phụ lục mở mỗi hợp đồng (khớp `create()` của service). */
 const OPEN_STATUSES: ContractAmendmentStatus[] = [

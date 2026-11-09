@@ -302,7 +302,7 @@ describe('ContractArtifactService', () => {
       revision: 0,
       contentHash: 'canonical-amendment-hash',
       effectiveFrom: new Date(Date.now() + 86_400_000),
-    } as unknown as import('../schemas/contract-amendment.types').ContractAmendment
+    } as unknown as import('../schemas/contract.schema').ContractAmendment
     const artifactId = new ObjectId('507f1f77bcf86cd799439013')
     const artifactHash = createHash('sha256').update(bytes).digest('hex')
     const artifact = {
