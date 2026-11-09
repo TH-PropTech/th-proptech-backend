@@ -5,7 +5,7 @@ import type {
   SafetyReportCategory,
   SafetyReportStatus,
   SafetyReportRiskLevel,
-} from '../schemas/safety-report.schema'
+} from '../schemas/safety-report.types'
 
 export class SafetyReportQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({

@@ -14,7 +14,7 @@ import {
   type CheckResult,
 } from '../utils/groq-probe'
 import { GroqKeysService } from './groq-keys.service'
-import type { GroqApiKey } from '../schemas/groq-api-key.schema'
+import type { GroqApiKey } from '../schemas/groq-api-key.types'
 
 vi.mock('../utils/groq-probe', () => ({
   GROQ_INVALID_KEY_MESSAGE: 'Key không hợp lệ hoặc đã bị thu hồi',

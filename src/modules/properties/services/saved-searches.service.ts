@@ -8,8 +8,8 @@ import {
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import { ObjectId } from 'mongodb'
-import type { SavedSearchFilters } from '../schemas/saved-search.schema'
-import type { AlertTriggerType } from '../schemas/search-alert.schema'
+import type { SavedSearchFilters } from '../schemas/saved-search.types'
+import type { AlertTriggerType } from '../schemas/search-alert.types'
 import { SavedSearchRecord } from '../schemas/saved-search-record.schema'
 import { SavedSearchRecordRepository } from '../utils/saved-search-record.repository'
 import {

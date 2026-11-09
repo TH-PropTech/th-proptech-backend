@@ -37,7 +37,7 @@ import {
   FabricService,
   type FabricIdentityCheck,
 } from '../services/fabric.service'
-import { BlockchainLog } from '../schemas/blockchain-log.schema'
+import { BlockchainLog } from '../schemas/blockchain-log.types'
 import { ActivityLog } from '../../activity-log/schemas/activity-log.schema'
 import { KindScopedActivityLogRepository } from '../../activity-log/utils/kind-scoped-activity-log.repository'
 import { toBlockchainLog } from '../../activity-log/utils/legacy-log.mapper'

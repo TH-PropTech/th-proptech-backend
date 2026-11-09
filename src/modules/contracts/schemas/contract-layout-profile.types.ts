@@ -1,12 +1,4 @@
-import {
-  Column,
-  CreateDateColumn,
-  Entity,
-  Index,
-  ObjectId,
-  ObjectIdColumn,
-  UpdateDateColumn,
-} from 'typeorm'
+import type { ObjectId } from 'typeorm'
 import type { LegalProfile } from '../legal/legal-profile.resolver'
 
 export const CONTRACT_LAYOUT_BLOCK_IDS = [
@@ -76,63 +68,42 @@ export type ContractLayoutDisclosure = {
 }
 
 /**
- * @deprecated G-LAY: layout nằm trong `contract_templates` (kind='layout'), xem
+ * Chỉ còn kiểu dữ liệu, không còn entity TypeORM — G-LAY: layout nằm trong `contract_templates` (kind='layout'), xem
  * `ContractTemplate` và `layout/contract-layout.mapper.ts`. Không còn đăng ký trong
  * `forFeature`; giữ class/collection cũ để migration 025 đọc và rollback.
  */
-@Entity('contract_layout_profiles')
-@Index(['profileKey', 'version'], { unique: true })
-@Index(['profileKey', 'status'])
-@Index(['legalProfile', 'status', 'templateKey'])
 export class ContractLayoutProfile {
-  @ObjectIdColumn()
   _id!: ObjectId
 
-  @Column()
   profileKey!: string
 
-  @Column()
   version!: number
 
-  @Column({ type: 'string', default: 'draft' })
   status!: ContractLayoutStatus
 
-  @Column()
   legalProfile!: LegalProfile
 
-  @Column({ nullable: true })
   templateKey?: string | null
 
-  @Column('json')
   blocks!: ContractLayoutBlock[]
 
-  @Column('json')
   supplementaryClauses!: ContractLayoutSupplementaryClause[]
 
-  @Column('json')
   disclosures!: ContractLayoutDisclosure[]
 
-  @Column()
   contentHash!: string
 
-  @Column({ default: 1 })
   draftRevision!: number
 
-  @Column()
   createdBy!: string
 
-  @Column({ nullable: true })
   updatedBy?: string | null
 
-  @Column({ nullable: true })
   publishedBy?: string | null
 
-  @Column({ nullable: true })
   publishedAt?: Date | null
 
-  @CreateDateColumn()
   createdAt!: Date
 
-  @UpdateDateColumn()
   updatedAt!: Date
 }

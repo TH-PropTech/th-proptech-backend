@@ -2,7 +2,7 @@ import { ObjectId } from 'mongodb'
 import { ContractAmendmentService } from './contract-amendment.service'
 import { OccupantChangeRequestService } from './occupant-change-request.service'
 import type { Contract } from '../schemas/contract.schema'
-import type { ContractAmendment } from '../schemas/contract-amendment.schema'
+import type { ContractAmendment } from '../schemas/contract-amendment.types'
 import type { OccupantChangeRequest } from '../schemas/occupant-change-request.schema'
 
 const contractId = new ObjectId('507f1f77bcf86cd799439031')

@@ -5,7 +5,7 @@ import type {
   Contract,
   ContractCommercialDraft,
 } from '../schemas/contract.schema'
-import type { ContractAmendment } from '../schemas/contract-amendment.schema'
+import type { ContractAmendment } from '../schemas/contract-amendment.types'
 import type { LedgerOutbox } from '../../fabric/schemas/ledger-outbox.schema'
 import { LedgerOutboxService } from '../../fabric/services/ledger-outbox.service'
 

@@ -4,7 +4,7 @@ import type { Repository } from 'typeorm'
 import { RentalExecutionPoliciesService } from './rental-execution-policies.service'
 import type { RentalFlowConfig } from '../schemas/rental-flow-config.schema'
 import { ConfigAuditService } from '../../activity-log/services/config-audit.service'
-import type { ConfigAudit } from '../../activity-log/schemas/config-audit.schema'
+import type { ConfigAudit } from '../../activity-log/schemas/config-audit.types'
 import {
   DEFAULT_RENTAL_EXECUTION_POLICY_INPUTS,
   computeRentalExecutionPolicyHash,

@@ -10,7 +10,7 @@ import {
 import type {
   FlowChangeClassification,
   FlowProfileSteps,
-} from '../schemas/rental-flow-profile.schema'
+} from '../schemas/rental-flow-profile.types'
 
 export class SaveFlowProfileDraftDto {
   @IsString()

@@ -10,13 +10,13 @@ import {
 import type {
   ListingReviewStatus,
   ListingReviewType,
-} from './listing-review-case.schema'
+} from './listing-review-case.types'
 import type {
   SafetyReportCategory,
   SafetyReportRiskLevel,
   SafetyReportStatus,
   SafetyReportTargetType,
-} from '../insights/schemas/safety-report.schema'
+} from '../insights/schemas/safety-report.types'
 
 /** Phân loại hàng đợi kiểm duyệt; mọi truy vấn bắt buộc lọc theo kind. */
 export type ReviewCaseKind = 'listing' | 'safety'

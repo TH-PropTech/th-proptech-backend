@@ -12,7 +12,7 @@ import {
 import { IsString, IsOptional, IsNumber } from 'class-validator'
 import { Response } from 'express'
 import { AiConsultationService } from '../services/ai-consultation.service'
-import { AiConsultationLog } from '../schemas/ai-consultation-log.schema'
+import { AiConsultationLog } from '../schemas/ai-consultation-log.types'
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard'
 import { RolesGuard } from '../../../common/guards/roles.guard'
 import { Roles } from '../../../common/decorators/roles.decorator'

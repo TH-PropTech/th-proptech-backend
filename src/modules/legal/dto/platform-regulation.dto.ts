@@ -24,7 +24,7 @@ import {
   type RegulationCategory,
   type RegulationSeverity,
 } from '../utils/legal-sources.types'
-import type { PlatformRegulation } from '../schemas/platform-regulation.schema'
+import type { PlatformRegulation } from '../schemas/platform-regulation.types'
 
 export class RegulationChecklistItemDto {
   @IsString()

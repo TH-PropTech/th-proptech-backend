@@ -4,7 +4,7 @@ import { PaginationQueryDto } from '../../../common/dto/pagination-query.dto'
 import type {
   ListingReviewStatus,
   ListingReviewType,
-} from '../schemas/listing-review-case.schema'
+} from '../schemas/listing-review-case.types'
 
 const REVIEW_TYPES = [
   'stale',

@@ -8,7 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import { ObjectId } from 'mongodb'
-import type { SafetyReport } from '../schemas/safety-report.schema'
+import type { SafetyReport } from '../schemas/safety-report.types'
 import { ReviewCase } from '../../schemas/review-case.schema'
 import { KindScopedReviewCaseRepository } from '../../utils/review-case.repository'
 import {

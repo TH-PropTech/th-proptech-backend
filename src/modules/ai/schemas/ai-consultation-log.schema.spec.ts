@@ -1,4 +1,4 @@
-import { AiConsultationLog } from './ai-consultation-log.schema'
+import { AiConsultationLog } from './ai-consultation-log.types'
 
 describe('AiConsultationLog', () => {
   it('models the consultation lifecycle fields with safe defaults', () => {

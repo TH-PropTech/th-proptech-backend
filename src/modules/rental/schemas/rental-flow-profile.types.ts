@@ -1,11 +1,4 @@
-import {
-  Entity,
-  ObjectIdColumn,
-  ObjectId,
-  Column,
-  CreateDateColumn,
-  UpdateDateColumn,
-} from 'typeorm'
+import type { ObjectId } from 'typeorm'
 
 export type FlowProfileStatus = 'draft' | 'published' | 'archived'
 export type FlowChangeClassification =
@@ -96,58 +89,40 @@ export interface FlowProfileSteps {
 }
 
 /**
- * @deprecated Đã hợp nhất vào `RentalFlowConfig` (kind 'profile'); giữ lại để đọc collection cũ và migration 014. Không đăng ký forFeature, không ghi mới. Các kiểu StepNConfig và FlowProfileSteps vẫn dùng chung.
+ * Chỉ còn kiểu dữ liệu, không còn entity TypeORM — Đã hợp nhất vào `RentalFlowConfig` (kind 'profile'); giữ lại để đọc collection cũ và migration 014. Không đăng ký forFeature, không ghi mới. Các kiểu StepNConfig và FlowProfileSteps vẫn dùng chung.
  */
-@Entity('rental_flow_profiles')
 export class RentalFlowProfile {
-  @ObjectIdColumn()
   _id!: ObjectId
 
-  @Column()
   profileId!: string
 
-  @Column()
   name!: string
 
-  @Column()
   description!: string
 
-  @Column({ type: 'string', default: 'draft' })
   status!: FlowProfileStatus
 
-  @Column({ nullable: true })
   version!: number | null
 
-  @Column({ default: 1 })
   draftRevision!: number
 
-  @Column({ nullable: true })
   contentHash!: string | null
 
-  @Column({ default: 1 })
   schemaVersion!: number
 
-  @Column({ type: 'string', default: 'PRESENTATION' })
   changeClassification!: FlowChangeClassification
 
-  @Column('json')
   steps!: FlowProfileSteps
 
-  @Column({ nullable: true })
   createdBy?: string | null
 
-  @Column({ nullable: true })
   updatedBy?: string | null
 
-  @Column({ nullable: true })
   publishedBy?: string | null
 
-  @Column({ nullable: true })
   publishedAt?: Date | null
 
-  @CreateDateColumn()
   createdAt!: Date
 
-  @UpdateDateColumn()
   updatedAt!: Date
 }

@@ -11,7 +11,7 @@ import {
 import type {
   SafetyReportCategory,
   SafetyReportTargetType,
-} from '../schemas/safety-report.schema'
+} from '../schemas/safety-report.types'
 
 export class CreateSafetyReportDto {
   @ApiProperty({ enum: ['listing', 'user', 'message'] })

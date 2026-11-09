@@ -23,7 +23,7 @@ import {
 } from './lease-template.manifest'
 import { resolveLegalProfile, LegalProfile } from './legal-profile.resolver'
 import type { ContractTemplate } from '../schemas/contract-template.schema'
-import type { ContractLayoutProfile } from '../schemas/contract-layout-profile.schema'
+import type { ContractLayoutProfile } from '../schemas/contract-layout-profile.types'
 import {
   ContractDocumentSectionDto,
   ContractDocumentAnnexDto,

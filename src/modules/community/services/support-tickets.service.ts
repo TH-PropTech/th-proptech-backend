@@ -21,7 +21,7 @@ import {
   TicketPriority,
   TransferHistoryItem,
 } from '../schemas/support-ticket.schema'
-import { TicketMessage } from '../schemas/ticket-message.schema'
+import { TicketMessage } from '../schemas/ticket-message.types'
 import {
   CreateSupportTicketDto,
   AddTicketMessageDto,

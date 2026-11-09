@@ -1,5 +1,5 @@
 import type { CheckResult } from './groq-probe'
-import type { GroqKeyStatus } from '../schemas/groq-api-key.schema'
+import type { GroqKeyStatus } from '../schemas/groq-api-key.types'
 
 export type GroqKeyAction = 'disable' | 'enable' | 'reset'
 

@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common'
 import type {
   JobRunHistory,
   JobRunTrigger,
-} from './schemas/job-run-history.schema'
+} from './schemas/job-run-history.types'
 
 /** Kho lịch sử chạy job (facade trên `activity_logs`, kind 'job-run'). */
 export interface JobRunHistoryStore {

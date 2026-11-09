@@ -24,11 +24,10 @@ import type {
 import type {
   LegalTermsReviewStatus,
   LegalTermsSection,
-} from './legal-terms-document.schema'
-import type { LegalKnowledgeDoc } from './legal-knowledge-doc.schema'
-import type { LegalSource } from './legal-source.schema'
-import type { PlatformRegulation } from './platform-regulation.schema'
-import type { LegalTermsDocument } from './legal-terms-document.schema'
+} from './legal-terms-document.types'
+import type { LegalSource } from './legal-source.types'
+import type { PlatformRegulation } from './platform-regulation.types'
+import type { LegalTermsDocument } from './legal-terms-document.types'
 
 /**
  * G-LEG: hợp nhất `LegalKnowledgeDoc` (kind='knowledge'), `LegalSource`
@@ -375,3 +374,46 @@ export type TermsLegalDocument = LegalDocument &
     | 'publishedBy'
     | 'publishedAt'
   > & { kind: 'terms' }
+
+/** Hình bản ghi văn bản pháp lý (kind='knowledge'), nay nằm trong `legal_documents`. */
+interface LegalKnowledgeDoc {
+  _id: ObjectId
+
+  title: string
+
+  category: LegalDocCategory
+
+  /** Số hiệu văn bản, e.g. "27/2023/QH15". */
+  docNumber?: string | undefined
+
+  /** Cơ quan ban hành. */
+  issuer?: string | undefined
+
+  sourceUrl?: string | undefined
+
+  keywords: string[]
+
+  /** Distilled (or manually pasted) knowledge text, Markdown-like with Chương/Mục/Điều headings. */
+  content: string
+
+  summary?: string | undefined
+
+  contentSource: 'link' | 'manual'
+
+  /** When the source page was downloaded (contentSource = link). */
+  fetchedAt?: Date | undefined
+
+  effectiveDate?: Date | undefined
+
+  expiryDate?: Date | undefined
+
+  status: LegalDocStatus
+
+  chunkCount: number
+
+  createdBy?: string | undefined
+
+  createdAt: Date
+
+  updatedAt: Date
+}

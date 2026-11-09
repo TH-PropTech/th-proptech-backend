@@ -1,12 +1,12 @@
-import type { AiConsultationLog } from '../../ai/schemas/ai-consultation-log.schema'
-import type { BlockchainLog } from '../../fabric/schemas/blockchain-log.schema'
-import type { JobRunHistory } from '../../jobs/schemas/job-run-history.schema'
-import type { RecommendationHistory } from '../../properties/recommendations/schemas/recommendation-history.schema'
+import type { AiConsultationLog } from '../../ai/schemas/ai-consultation-log.types'
+import type { BlockchainLog } from '../../fabric/schemas/blockchain-log.types'
+import type { JobRunHistory } from '../../jobs/schemas/job-run-history.types'
+import type { RecommendationHistory } from '../../properties/recommendations/schemas/recommendation-history.types'
 import type {
   ActivityLog,
   ActivityLogKind,
 } from '../schemas/activity-log.schema'
-import type { ConfigAudit } from '../schemas/config-audit.schema'
+import type { ConfigAudit } from '../schemas/config-audit.types'
 
 /** Hình JSON của ActivityLog HTTP (không có `kind`). */
 export type HttpActivityLog = Omit<ActivityLog, 'kind'>

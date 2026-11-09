@@ -12,7 +12,7 @@ import type {
   ContractLayoutBlock,
   ContractLayoutDisclosure,
   ContractLayoutSupplementaryClause,
-} from './contract-layout-profile.schema'
+} from './contract-layout-profile.types'
 
 /**
  * G-LAY: `contract_templates` gom thêm `ContractLayoutProfile` (kind='layout').

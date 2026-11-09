@@ -11,7 +11,7 @@ import type {
   FlowChangeClassification,
   FlowProfileStatus,
   FlowProfileSteps,
-} from './rental-flow-profile.schema'
+} from './rental-flow-profile.types'
 import type { HandoverTemplateContent } from '../utils/handover-template.util'
 import type {
   RentalExecutionPolicyDisclosure,

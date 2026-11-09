@@ -24,7 +24,7 @@ import {
 import {
   ContractAmendment,
   type ContractAmendmentChange,
-} from '../schemas/contract-amendment.schema'
+} from '../schemas/contract-amendment.types'
 import { Payment } from '../../payments/schemas/payment.schema'
 import { PaymentsService } from '../../payments/services/payments.service'
 import { LedgerOutboxService } from '../../fabric/services/ledger-outbox.service'

@@ -12,7 +12,7 @@ import type {
   UtilityRates,
 } from '../../properties/utils/rental-package.util'
 import type { RentalExecutionPolicyRef } from '../../rental/utils/rental-execution-policy.util'
-import type { EmbeddedContractAmendment } from './contract-amendment.schema'
+import type { EmbeddedContractAmendment } from './contract-amendment.types'
 
 /** Trần số phụ lục nhúng mỗi hợp đồng (G-AMD). Vượt trần thì trả 409, không cắt dữ liệu. */
 export const MAX_CONTRACT_AMENDMENTS = 100

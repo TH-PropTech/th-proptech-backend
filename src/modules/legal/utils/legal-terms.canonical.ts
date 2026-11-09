@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { LegalTermsSection } from '../schemas/legal-terms-document.schema'
+import type { LegalTermsSection } from '../schemas/legal-terms-document.types'
 
 export interface CanonicalTermsInput {
   key: string

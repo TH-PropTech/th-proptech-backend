@@ -7,8 +7,7 @@ import {
   ObjectIdColumn,
   UpdateDateColumn,
 } from 'typeorm'
-import type { ContractArtifact } from './contract-artifact.schema'
-import type { ContractSignedArtifact } from './contract-signed-artifact.schema'
+import type { ContractArtifact } from './contract-artifact.types'
 
 export type ContractDocumentKind = 'canonical' | 'signed'
 
@@ -194,3 +193,32 @@ export type SignedContractDocument = ContractDocument &
     | 'signerPem'
     | 'chainPem'
   > & { kind: 'signed' }
+
+/** Hình bản ghi PDF đã ký (kind='signed'), nay nằm trong `contract_documents`. */
+interface ContractSignedArtifact {
+  _id: ObjectId
+  contractId: string
+  signerId: string
+  signerRole: 'tenant' | 'landlord'
+  /** Hash của canonical artifact mà bản đã ký này dựa trên. */
+  canonicalHash: string
+  /** Số thứ tự bản đã ký của contract (bên ký sau tạo revision kế tiếp). */
+  revision: number
+  status: 'prepared' | 'ready' | 'failed'
+  errorCode?: string | null
+  sessionId?: string | null
+  /** PDF đã có placeholder và /ByteRange, đợi chữ ký. */
+  preparedFileId: ObjectId
+  contentDigest: string
+  signedAttrsDigest: string
+  signingTime: Date
+  /** Chứng thư công khai của người ký (không phải secret), cần để dựng CMS. */
+  signerPem: string
+  chainPem: string[]
+  signedFileId?: ObjectId
+  /** SHA-256 của bản đã ký. */
+  sha256?: string | null
+  byteLength?: number | null
+  createdAt: Date
+  updatedAt: Date
+}

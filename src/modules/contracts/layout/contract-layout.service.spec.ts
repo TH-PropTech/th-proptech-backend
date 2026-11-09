@@ -2,8 +2,8 @@ import type { ActivityLog } from '../../activity-log/schemas/activity-log.schema
 import type { Repository } from 'typeorm'
 import { ObjectId } from 'mongodb'
 import { ConfigAuditService } from '../../activity-log/services/config-audit.service'
-import type { ConfigAudit } from '../../activity-log/schemas/config-audit.schema'
-import type { ContractLayoutProfile } from '../schemas/contract-layout-profile.schema'
+import type { ConfigAudit } from '../../activity-log/schemas/config-audit.types'
+import type { ContractLayoutProfile } from '../schemas/contract-layout-profile.types'
 import {
   ContractTemplate,
   type ContractTemplateEntityKind,

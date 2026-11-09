@@ -7,8 +7,8 @@ import {
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository, FindOptionsWhere } from 'typeorm'
 import { ObjectId } from 'mongodb'
-import type { CommunityPost } from '../schemas/community-post.schema'
-import type { CommunityComment } from '../schemas/community-comment.schema'
+import type { CommunityPost } from '../schemas/community-post.types'
+import type { CommunityComment } from '../schemas/community-comment.types'
 import {
   CommunityEntry,
   PostEntry,

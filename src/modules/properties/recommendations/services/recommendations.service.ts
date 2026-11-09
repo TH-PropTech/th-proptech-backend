@@ -11,7 +11,7 @@ import {
   SyncResponse,
 } from '../interfaces/recommendation.interface'
 import { NaiveBayesEngine } from '../engine/naive-bayes.engine'
-import type { RecommendationHistory } from '../schemas/recommendation-history.schema'
+import type { RecommendationHistory } from '../schemas/recommendation-history.types'
 import { ActivityLog } from '../../../activity-log/schemas/activity-log.schema'
 import { KindScopedActivityLogRepository } from '../../../activity-log/utils/kind-scoped-activity-log.repository'
 import { toRecommendationHistory } from '../../../activity-log/utils/legacy-log.mapper'

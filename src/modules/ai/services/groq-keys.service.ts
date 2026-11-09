@@ -28,7 +28,7 @@ import type {
   GroqKeyAction,
   GroqKeyItem,
 } from '../utils/groq-keys.types'
-import type { GroqApiKey } from '../schemas/groq-api-key.schema'
+import type { GroqApiKey } from '../schemas/groq-api-key.types'
 import { GroqKeyRepository } from '../utils/groq-key.repository'
 
 const DEFAULT_COOLDOWN_S = 600

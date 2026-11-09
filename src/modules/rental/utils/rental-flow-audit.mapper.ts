@@ -1,8 +1,18 @@
 import type { ObjectId } from 'typeorm'
-import type { ConfigAudit } from '../../activity-log/schemas/config-audit.schema'
-import type { FlowAuditAction } from '../schemas/rental-flow-audit.schema'
+import type { ConfigAudit } from '../../activity-log/schemas/config-audit.types'
 
 /** Hình JSON cũ của audit luồng thuê (không lộ `scope`/`key`). */
+type FlowAuditAction =
+  | 'DRAFT_SAVED'
+  | 'PROFILE_PUBLISHED'
+  | 'PROFILE_RESTORED'
+  | 'ASSIGNMENT_ACTIVATED'
+  | 'ASSIGNMENT_SUPERSEDED'
+  | 'CONTRACT_RECONCILED'
+  | 'EXECUTION_POLICY_DRAFT_SAVED'
+  | 'EXECUTION_POLICY_PUBLISHED'
+  | 'EXECUTION_POLICY_ARCHIVED'
+
 export type RentalFlowAuditView = {
   _id: ObjectId
   action: FlowAuditAction

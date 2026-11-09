@@ -1,4 +1,4 @@
-import type { ContractArtifact } from './contract-artifact.schema'
+import type { ContractArtifact } from './contract-artifact.types'
 import type { ContractDocument } from './contract-document.schema'
 
 const CANONICAL_FIELDS = [

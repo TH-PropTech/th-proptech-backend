@@ -5,7 +5,7 @@ import { JwtAuthGuard } from '../guards/jwt-auth.guard'
 import { CurrentUser } from '../../../common/decorators/current-user.decorator'
 import { SmartOtpService } from '../services/smart-otp.service'
 import { OtpActionType } from '../enums/otp-action-type.enum'
-import { DeviceBinding } from '../schemas/device-binding.schema'
+import { DeviceBinding } from '../schemas/device-binding.types'
 
 export class BindDeviceDto {
   @IsString()

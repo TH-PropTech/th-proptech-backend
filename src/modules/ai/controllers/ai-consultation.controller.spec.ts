@@ -1,5 +1,5 @@
 import { AiConsultationController } from './ai-consultation.controller'
-import type { AiConsultationLog } from '../schemas/ai-consultation-log.schema'
+import type { AiConsultationLog } from '../schemas/ai-consultation-log.types'
 import type { AiConsultationService } from '../services/ai-consultation.service'
 
 describe('AiConsultationController', () => {

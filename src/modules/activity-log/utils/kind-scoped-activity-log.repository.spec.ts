@@ -1,11 +1,11 @@
 import { ObjectId } from 'mongodb'
 import type { Repository } from 'typeorm'
-import type { BlockchainLog } from '../../fabric/schemas/blockchain-log.schema'
+import type { BlockchainLog } from '../../fabric/schemas/blockchain-log.types'
 import type { ActivityLog } from '../schemas/activity-log.schema'
 import { KindScopedActivityLogRepository } from './kind-scoped-activity-log.repository'
 import { ActivityLogMemoryRepository } from './activity-log-memory-repository.fixtures'
 import { toAiConsultationLog } from './legacy-log.mapper'
-import type { AiConsultationLog } from '../../ai/schemas/ai-consultation-log.schema'
+import type { AiConsultationLog } from '../../ai/schemas/ai-consultation-log.types'
 import { toBlockchainLog } from './legacy-log.mapper'
 
 describe('KindScopedActivityLogRepository', () => {

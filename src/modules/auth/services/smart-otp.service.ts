@@ -9,7 +9,7 @@ import { TotpService } from './totp.service'
 import { SignatureService } from './signature.service'
 import { OtpActionType } from '../enums/otp-action-type.enum'
 import { OtpSessionStatus } from '../enums/otp-session-status.enum'
-import { DeviceBinding } from '../schemas/device-binding.schema'
+import { DeviceBinding } from '../schemas/device-binding.types'
 import { DeviceStatus } from '../enums/device-status.enum'
 
 @Injectable()

@@ -1,6 +1,6 @@
 import type { Repository } from 'typeorm'
 import type { ActivityLog } from '../schemas/activity-log.schema'
-import type { ConfigAuditScope } from '../schemas/config-audit.schema'
+import type { ConfigAuditScope } from '../schemas/config-audit.types'
 import { ConfigAuditService } from './config-audit.service'
 
 type Where = {
