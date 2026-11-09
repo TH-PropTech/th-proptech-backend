@@ -13,7 +13,7 @@ import { Roles } from '../../../common/decorators/roles.decorator'
 import { RolesGuard } from '../../../common/guards/roles.guard'
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard'
 import type { JobRunOutcome } from '../base-job'
-import type { JobRunHistory } from '../schemas/job-run-history.schema'
+import type { JobRunHistory } from '../../activity-log/schemas/activity-log.schema'
 import {
   JobManagerService,
   type JobStatus,

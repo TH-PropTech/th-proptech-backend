@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import type { MongoRepository } from 'typeorm'
 import { SystemConfig } from '../../properties/schemas/system-config.schema'
-import type { GroqApiKey } from '../schemas/groq-api-key.schema'
+import type { GroqApiKey } from './groq-keys.types'
 
 /** Giá trị `SystemConfig.scope` của khóa Groq. */
 export const GROQ_KEY_SCOPE = 'groq-key' as const

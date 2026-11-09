@@ -9,7 +9,7 @@ import {
   ValidationOptions,
 } from 'class-validator'
 import { ApiProperty } from '@nestjs/swagger'
-import { EngineStrategy } from '../schemas/recommendation-config.schema'
+import { EngineStrategy } from '../engine/naive-bayes.types'
 
 /**
  * Custom validator: ensures nbWeight + ruleWeight === 1.0 (within float tolerance).

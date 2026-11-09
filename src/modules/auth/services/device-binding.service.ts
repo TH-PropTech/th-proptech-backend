@@ -8,7 +8,7 @@ import { MongoRepository } from 'typeorm'
 import { createHash } from 'crypto'
 import { ObjectId } from 'mongodb'
 import { User, type DeviceBindingInfo } from '../../users/schemas/user.schema'
-import { DeviceBinding } from '../schemas/device-binding.schema'
+import { DeviceBinding } from '../../users/schemas/user.schema'
 import { DeviceStatus } from '../enums/device-status.enum'
 
 const DEVICES_PATH = 'smartOTP.devices'

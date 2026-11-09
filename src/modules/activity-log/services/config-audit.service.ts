@@ -5,7 +5,7 @@ import { ActivityLog } from '../schemas/activity-log.schema'
 import {
   ConfigAudit,
   type ConfigAuditScope,
-} from '../schemas/config-audit.schema'
+} from '../schemas/activity-log.schema'
 import { KindScopedActivityLogRepository } from '../utils/kind-scoped-activity-log.repository'
 import { toConfigAudit } from '../utils/legacy-log.mapper'
 

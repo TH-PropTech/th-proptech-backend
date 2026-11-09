@@ -1,6 +1,6 @@
 import type { ObjectId } from 'typeorm'
-import type { ConfigAudit } from '../../activity-log/schemas/config-audit.schema'
-import type { ContractTemplateAuditAction } from '../schemas/contract-template-audit.schema'
+import type { ConfigAudit } from '../../activity-log/schemas/activity-log.schema'
+import type { ContractTemplateAuditAction } from '../schemas/contract-template.schema'
 
 /** Hình JSON cũ của `GET /contract-templates/:templateKey/audits` (không lộ `scope`/`key`). */
 export type ContractTemplateAuditView = {

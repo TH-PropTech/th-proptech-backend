@@ -17,7 +17,6 @@ import {
   type LayoutFurnitureKind,
   type LayoutItemOverride,
 } from '../utils/apartment-layout'
-import type { ReviewRatings } from './review.schema'
 
 /** Phiếu bảo trì nhúng trong căn hộ (thay cho collection `maintenance_tickets`). */
 export interface MaintenanceTicketEntry {
@@ -315,4 +314,11 @@ export class Apartment {
   stripMaintenanceTickets?(): void {
     delete this.maintenanceTickets
   }
+}
+
+export interface ReviewRatings {
+  responsiveness: number // Mức độ phản hồi
+  quality: number // Chất lượng căn hộ/phòng
+  maintenance: number // Mức độ hỗ trợ bảo trì
+  commitment: number // Mức độ thực hiện cam kết
 }

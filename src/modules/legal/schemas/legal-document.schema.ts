@@ -21,14 +21,6 @@ import type {
   LegalDocCategory,
   LegalDocStatus,
 } from '../utils/legal-knowledge.types'
-import type {
-  LegalTermsReviewStatus,
-  LegalTermsSection,
-} from './legal-terms-document.schema'
-import type { LegalKnowledgeDoc } from './legal-knowledge-doc.schema'
-import type { LegalSource } from './legal-source.schema'
-import type { PlatformRegulation } from './platform-regulation.schema'
-import type { LegalTermsDocument } from './legal-terms-document.schema'
 
 /**
  * G-LEG: hợp nhất `LegalKnowledgeDoc` (kind='knowledge'), `LegalSource`
@@ -375,3 +367,193 @@ export type TermsLegalDocument = LegalDocument &
     | 'publishedBy'
     | 'publishedAt'
   > & { kind: 'terms' }
+
+/** Hình bản ghi văn bản pháp lý (kind='knowledge'), nay nằm trong `legal_documents`. */
+interface LegalKnowledgeDoc {
+  _id: ObjectId
+
+  title: string
+
+  category: LegalDocCategory
+
+  /** Số hiệu văn bản, e.g. "27/2023/QH15". */
+  docNumber?: string | undefined
+
+  /** Cơ quan ban hành. */
+  issuer?: string | undefined
+
+  sourceUrl?: string | undefined
+
+  keywords: string[]
+
+  /** Distilled (or manually pasted) knowledge text, Markdown-like with Chương/Mục/Điều headings. */
+  content: string
+
+  summary?: string | undefined
+
+  contentSource: 'link' | 'manual'
+
+  /** When the source page was downloaded (contentSource = link). */
+  fetchedAt?: Date | undefined
+
+  effectiveDate?: Date | undefined
+
+  expiryDate?: Date | undefined
+
+  status: LegalDocStatus
+
+  chunkCount: number
+
+  createdBy?: string | undefined
+
+  createdAt: Date
+
+  updatedAt: Date
+}
+
+/**
+ * Chỉ còn kiểu dữ liệu, không còn entity TypeORM — G-LEG: dữ liệu nay nằm ở `LegalDocument{kind:'regulation'}`
+ * (collection `legal_documents`). Giữ lại làm kiểu hình và để migration 020 /
+ * rollback tham chiếu collection cũ `platform_regulations`; entity này KHÔNG còn
+ * nằm trong `TypeOrmModule.forFeature`.
+ *
+ * Quy định nền tảng do Admin quản trị, có thể liên kết tới một nguồn pháp lý
+ */
+export class PlatformRegulation {
+  _id!: ObjectId
+
+  code!: string
+
+  title!: string
+
+  summary!: string
+
+  category!: RegulationCategory
+
+  severity!: RegulationSeverity
+
+  scope!: PropertyScope[]
+
+  /** `key` của LegalSource được tham chiếu */
+  linkedSourceKey?: string | null
+
+  checklistItems!: RegulationChecklistItem[]
+
+  order!: number
+
+  isActive!: boolean
+
+  isDefault!: boolean
+
+  updatedBy?: string
+
+  createdAt!: Date
+
+  updatedAt!: Date
+}
+
+/**
+ * Chỉ còn kiểu dữ liệu, không còn entity TypeORM — G-LEG: dữ liệu nay nằm ở `LegalDocument{kind:'source'}`
+ * (collection `legal_documents`, `kind` cũ nằm ở `docKind`). Giữ lại làm kiểu hình
+ * và để migration 020 / rollback tham chiếu collection cũ `legal_sources`; entity
+ * này KHÔNG còn nằm trong `TypeOrmModule.forFeature`.
+ *
+ * Nguồn pháp lý / thủ tục Dịch vụ công hiển thị trên contract workspace
+ * và được Admin quản trị.
+ */
+export class LegalSource {
+  _id!: ObjectId
+
+  /** Định danh ổn định, bất biến sau khi tạo (vd `1.004194`, `housing-law-2023`) */
+  key!: string
+
+  kind!: LegalSourceKind
+
+  code!: string
+
+  title!: string
+
+  subtitle!: string
+
+  agency!: string
+
+  duration!: string
+
+  fee!: string
+
+  externalUrl!: string
+
+  icon!: LegalSourceIcon
+
+  description!: string
+
+  dossierItems!: DossierItem[]
+
+  steps!: ExecutionStep[]
+
+  legalGrounds!: LegalGround[]
+
+  notes!: string[]
+
+  showInContractPanel!: boolean
+
+  order!: number
+
+  isActive!: boolean
+
+  updatedBy?: string
+
+  createdAt!: Date
+
+  updatedAt!: Date
+}
+
+/** Trạng thái duyệt bản nháp điều khoản; vắng mặt = 'editing'. */
+export type LegalTermsReviewStatus = 'editing' | 'in_review' | 'approved'
+
+export interface LegalTermsSection {
+  id: string
+  heading: string
+  body: string
+  order: number
+  /** `key` của các bản ghi Nguồn pháp lý (kind='source') làm căn cứ cho điều khoản này. */
+  sourceKeys?: string[]
+}
+
+/**
+ * Chỉ còn kiểu dữ liệu, không còn entity TypeORM — G-LEG: dữ liệu nay nằm ở `LegalDocument{kind:'terms'}`
+ * (collection `legal_documents`). Giữ lại làm kiểu hình và để migration 020 /
+ * rollback tham chiếu collection cũ `legal_terms_documents`; entity này KHÔNG còn
+ * nằm trong `TypeOrmModule.forFeature`.
+ */
+export class LegalTermsDocument {
+  _id!: ObjectId
+
+  key!: string
+
+  version!: number
+
+  title!: string
+
+  summary!: string
+
+  sections!: LegalTermsSection[]
+
+  contentHash!: string
+
+  status!: 'draft' | 'published'
+
+  draftRevision!: number
+
+  createdBy?: string
+
+  updatedBy?: string
+
+  publishedBy?: string
+
+  publishedAt?: Date
+
+  createdAt!: Date
+
+  updatedAt!: Date
+}

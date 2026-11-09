@@ -15,7 +15,7 @@ import type {
   ListingReviewCase,
   ListingReviewStatus,
   ListingReviewType,
-} from '../schemas/listing-review-case.schema'
+} from '../schemas/review-case.schema'
 import { ReviewCase } from '../schemas/review-case.schema'
 import { KindScopedReviewCaseRepository } from '../utils/review-case.repository'
 import { toListingReviewCase } from '../utils/review-case.mapper'

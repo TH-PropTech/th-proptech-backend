@@ -8,7 +8,7 @@ import type {
   FlowChangeClassification,
   FlowProfileStatus,
   FlowProfileSteps,
-} from '../schemas/rental-flow-profile.schema'
+} from '../schemas/rental-flow-config.schema'
 import type {
   RentalExecutionPolicyDisclosure,
   RentalExecutionPolicyStatus,

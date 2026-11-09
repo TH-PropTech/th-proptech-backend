@@ -7,8 +7,6 @@ import {
   ObjectIdColumn,
   UpdateDateColumn,
 } from 'typeorm'
-import type { ContractArtifact } from './contract-artifact.schema'
-import type { ContractSignedArtifact } from './contract-signed-artifact.schema'
 
 export type ContractDocumentKind = 'canonical' | 'signed'
 
@@ -194,3 +192,74 @@ export type SignedContractDocument = ContractDocument &
     | 'signerPem'
     | 'chainPem'
   > & { kind: 'signed' }
+
+/** Hình bản ghi PDF đã ký (kind='signed'), nay nằm trong `contract_documents`. */
+interface ContractSignedArtifact {
+  _id: ObjectId
+  contractId: string
+  signerId: string
+  signerRole: 'tenant' | 'landlord'
+  /** Hash của canonical artifact mà bản đã ký này dựa trên. */
+  canonicalHash: string
+  /** Số thứ tự bản đã ký của contract (bên ký sau tạo revision kế tiếp). */
+  revision: number
+  status: 'prepared' | 'ready' | 'failed'
+  errorCode?: string | null
+  sessionId?: string | null
+  /** PDF đã có placeholder và /ByteRange, đợi chữ ký. */
+  preparedFileId: ObjectId
+  contentDigest: string
+  signedAttrsDigest: string
+  signingTime: Date
+  /** Chứng thư công khai của người ký (không phải secret), cần để dựng CMS. */
+  signerPem: string
+  chainPem: string[]
+  signedFileId?: ObjectId
+  /** SHA-256 của bản đã ký. */
+  sha256?: string | null
+  byteLength?: number | null
+  createdAt: Date
+  updatedAt: Date
+}
+
+/**
+ * Chỉ còn kiểu dữ liệu, không còn entity TypeORM — G-DOC: dữ liệu nay nằm ở `ContractDocument{kind:'canonical'}`
+ * (collection `contract_documents`). Giữ lại làm kiểu hình trả về và để
+ * migration 011 / rollback tham chiếu collection cũ `contract_artifacts`; entity
+ * này KHÔNG còn nằm trong `TypeOrmModule.forFeature`.
+ */
+export class ContractArtifact {
+  _id!: ObjectId
+
+  contractId!: string
+
+  revision!: number
+
+  templateRef!: {
+    key: string
+    version: number
+    contentHash: string
+  }
+
+  legalProfile!: string
+
+  gridFsFileId!: ObjectId
+
+  artifactHash!: string
+
+  canonicalContentHash?: string | null
+
+  rendererVersion?: string | null
+
+  sourceSchemaVersion?: number | null
+
+  amendmentId?: string | null
+
+  byteLength!: number
+
+  contentType!: 'application/pdf'
+
+  lockedAt?: Date | null
+
+  createdAt!: Date
+}

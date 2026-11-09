@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
-import type { FlowProfileSteps } from '../schemas/rental-flow-profile.schema'
+import type { FlowProfileSteps } from '../schemas/rental-flow-config.schema'
 import {
   RentalFlowConfig,
   type FlowAssignmentScope,

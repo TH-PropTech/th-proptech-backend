@@ -7,7 +7,7 @@ import {
   IsString,
   Min,
 } from 'class-validator'
-import type { FlowAssignmentScope } from '../schemas/rental-flow-assignment.schema'
+import type { FlowAssignmentScope } from '../schemas/rental-flow-config.schema'
 
 export class ActivateFlowAssignmentDto {
   @IsEnum(['GLOBAL', 'DURATION', 'PACKAGE'])

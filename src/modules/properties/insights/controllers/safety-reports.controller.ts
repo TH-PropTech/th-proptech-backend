@@ -26,7 +26,7 @@ import {
   AppealReportDto,
 } from '../dto/update-report-status.dto'
 import { SafetyReportQueryDto } from '../dto/safety-report-query.dto'
-import { SafetyReport } from '../schemas/safety-report.schema'
+import { SafetyReport } from '../../schemas/review-case.schema'
 import { UserPayload } from '../../../auth/interfaces/auth.interface'
 import { RequirePermission } from '../../../rbac/guards/require-permission.decorator'
 

@@ -73,7 +73,7 @@ import { SmartCaSigningService } from '../services/smartca-signing.service'
 import { SignedArtifactService } from '../signed-artifact/signed-artifact.service'
 import { DepositAgreementsService } from '../services/deposit-agreements.service'
 import { DepositAgreement } from '../schemas/deposit-agreement.schema'
-import type { ContractArtifact } from '../schemas/contract-artifact.schema'
+import type { ContractArtifact } from '../schemas/contract-document.schema'
 import type { Response } from 'express'
 import {
   CreateSmartCaSigningSessionDto,

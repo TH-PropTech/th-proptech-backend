@@ -1,7 +1,7 @@
 import type {
   LegalTermsReviewStatus,
   LegalTermsSection,
-} from '../schemas/legal-terms-document.schema'
+} from '../schemas/legal-document.schema'
 
 export interface PublicLegalTermsResponse {
   key: string

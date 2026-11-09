@@ -8,13 +8,12 @@ import { createHash } from 'node:crypto'
 import { Repository } from 'typeorm'
 import type { LegalProfile } from '../legal/legal-profile.resolver'
 import { ConfigAuditService } from '../../activity-log/services/config-audit.service'
-import type { ContractLayoutAuditAction } from '../schemas/contract-layout-audit.schema'
 import type {
   ContractLayoutBlock,
   ContractLayoutDisclosure,
   ContractLayoutProfile,
   ContractLayoutSupplementaryClause,
-} from '../schemas/contract-layout-profile.schema'
+} from '../schemas/contract-template.schema'
 import { ContractTemplate } from '../schemas/contract-template.schema'
 import { ContractTemplateKindRepository } from '../utils/contract-template-kind.repository'
 import { toContractLayoutProfile } from './contract-layout.mapper'
@@ -287,3 +286,11 @@ export class ContractLayoutService {
     })
   }
 }
+
+type ContractLayoutAuditAction =
+  | 'draft-created'
+  | 'draft-updated'
+  | 'validated'
+  | 'published'
+  | 'archived'
+  | 'protected-change-denied'

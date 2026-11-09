@@ -18,7 +18,7 @@ import {
 import type {
   LegalTermsReviewStatus,
   LegalTermsSection,
-} from '../schemas/legal-terms-document.schema'
+} from '../schemas/legal-document.schema'
 import { LegalDocumentScope } from '../utils/legal-document.scope'
 import { computeCanonicalTermsHash } from '../utils/legal-terms.canonical'
 import { LegalSourcesService } from './legal-sources.service'

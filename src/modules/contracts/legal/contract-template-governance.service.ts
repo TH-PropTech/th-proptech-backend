@@ -14,7 +14,7 @@ import {
   type ContractTemplateClause,
 } from '../schemas/contract-template.schema'
 import { ConfigAuditService } from '../../activity-log/services/config-audit.service'
-import type { ContractTemplateAuditAction } from '../schemas/contract-template-audit.schema'
+import type { ContractTemplateAuditAction } from '../schemas/contract-template.schema'
 import { ContractTemplateKindRepository } from '../utils/contract-template-kind.repository'
 import {
   toContractTemplateAuditView,

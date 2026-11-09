@@ -159,3 +159,183 @@ export class ActivityLog {
   @CreateDateColumn() createdAt!: Date
   @UpdateDateColumn() updatedAt!: Date
 }
+
+/** Phân loại bản ghi kiểm toán cấu hình; mọi truy vấn đọc bắt buộc lọc theo scope. */
+export type ConfigAuditScope =
+  | 'contract-layout'
+  | 'contract-template'
+  | 'platform-fee'
+  | 'rental-flow'
+
+/**
+ * Kiểm toán thay đổi cấu hình quản trị (chỉ ghi nối đuôi, không sửa/xóa).
+ * Hợp nhất ContractLayoutAudit, ContractTemplateAudit, PlatformFeeAudit, RentalFlowAudit.
+ * `key` = profileKey | templateKey | scheduleId | targetId tùy `scope`.
+ *
+ * Chỉ còn kiểu dữ liệu, không còn entity TypeORM — G-AUD: đã chuyển sang `ActivityLog` với `kind: 'config-audit'` (`activity_logs`,
+ * migration 031). Lớp này chỉ còn làm kiểu của hình JSON cũ (`ConfigAuditService`, mapper);
+ * không đăng ký `forFeature`. Collection `config_audits` không bị xóa.
+ */
+export class ConfigAudit {
+  _id!: ObjectId
+
+  scope!: ConfigAuditScope
+
+  key!: string
+
+  version?: number | null
+
+  action!: string
+
+  actorId!: string
+
+  reason?: string | null
+
+  beforeHash?: string | null
+
+  afterHash?: string | null
+
+  /** Chỉ dùng cho scope `rental-flow` (profile | assignment | contract | execution-policy). */
+  targetType?: string | null
+
+  /** Trường riêng theo scope: deniedField, reviewReference, metadata, changedFields, hoặc details của rental-flow. */
+  details?: Record<string, unknown> | null
+
+  createdAt!: Date
+}
+
+/**
+ * Chỉ còn kiểu dữ liệu, không còn entity TypeORM — G-LOG: gộp vào `ActivityLog` (collection `activity_logs`, `kind: 'ai-consultation'`).
+ * Giữ lại để đọc collection cũ và migration 023. Không đăng ký forFeature, không ghi mới.
+ */
+export class AiConsultationLog {
+  _id!: ObjectId
+
+  logId!: string
+
+  userId?: string | null
+
+  messages!: MessageItem[]
+
+  status!:
+    | 'pending'
+    | 'email_sent'
+    | 'in_progress'
+    | 'completed'
+    | 'transferred'
+    | 'failed'
+
+  result!: 'interested' | 'not_interested' | 'registered' | 'completed'
+
+  recommendedPackage?: string | null
+
+  duration!: number
+
+  notes?: string | null
+
+  systemPrompt?: string | null
+
+  createdAt!: Date
+
+  updatedAt!: Date
+}
+
+/**
+ * Chỉ còn kiểu dữ liệu, không còn entity TypeORM — G-LOG: gộp vào `ActivityLog` (collection `activity_logs`, `kind: 'blockchain'`).
+ * Giữ lại để đọc collection cũ và migration 023. Không đăng ký forFeature, không ghi mới.
+ */
+export class BlockchainLog {
+  _id!: ObjectId
+
+  action!: string
+
+  contractId!: string | null
+
+  paymentId!: string | null
+
+  depositId?: string | null
+
+  /** PROP-399 D6: tham chiếu tra cứu bổ sung cho Audit Center — tùy chọn, chỉ phục vụ lookup. */
+  governanceSnapshotId?: string | null
+
+  settlementId?: string | null
+
+  handoverRevision?: number | null
+
+  schemaVersion?: number | null
+
+  payloadHash?: string | null
+
+  eventType?: string
+
+  networkMode?: 'simulation' | 'fabric'
+
+  status?: 'pending' | 'confirmed' | 'failed'
+
+  retryCount?: number | null
+
+  txHash!: string
+
+  blockNumber!: number | null
+
+  network!: string
+
+  details!: Record<string, unknown>
+
+  createdAt!: Date
+}
+
+export type JobRunTrigger = 'cron' | 'manual'
+
+/** Lịch sử mỗi lần job nền chạy (bắt đầu / kết thúc / lỗi). */
+/**
+ * Chỉ còn kiểu dữ liệu, không còn entity TypeORM — G-LOG: gộp vào `ActivityLog` (collection `activity_logs`, `kind: 'job-run'`).
+ * Giữ lại để đọc collection cũ và migration 023. Không đăng ký forFeature, không ghi mới.
+ */
+export class JobRunHistory {
+  _id!: ObjectId
+  jobName!: string
+  trigger!: JobRunTrigger
+  status!: JobRunStatus
+  startedAt!: Date
+  finishedAt!: Date | null
+  durationMs!: number | null
+  result!: unknown
+  error!: string | null
+  createdAt!: Date
+  updatedAt!: Date
+}
+
+/**
+ * Chỉ còn kiểu dữ liệu, không còn entity TypeORM — G-LOG: gộp vào `ActivityLog` (collection `activity_logs`, `kind: 'recommendation'`).
+ * Giữ lại để đọc collection cũ và migration 023. Không đăng ký forFeature, không ghi mới.
+ */
+export class RecommendationHistory {
+  _id!: ObjectId
+
+  userAge!: number
+
+  userIncome!: number
+
+  preferredDistrict!: string
+
+  preferredBedrooms!: number
+
+  requiresGym!: number // 0 | 1
+
+  requiresParking!: number // 0 | 1
+
+  rentedApartmentId!: string
+
+  satisfactionScore?: number
+
+  createdAt!: Date
+}
+
+export interface MessageItem {
+  role: 'user' | 'assistant' | 'system'
+  content: string
+  timestamp: Date
+}
+
+export type JobRunStatus = 'running' | 'success' | 'error'

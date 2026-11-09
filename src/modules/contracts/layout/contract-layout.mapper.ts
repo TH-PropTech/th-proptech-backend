@@ -1,4 +1,4 @@
-import type { ContractLayoutProfile } from '../schemas/contract-layout-profile.schema'
+import type { ContractLayoutProfile } from '../schemas/contract-template.schema'
 import type { ContractTemplate } from '../schemas/contract-template.schema'
 
 /** Đúng các khóa của hình `ContractLayoutProfile` cũ (không có `kind` và trường riêng của mẫu). */

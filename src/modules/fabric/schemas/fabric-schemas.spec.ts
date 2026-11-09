@@ -1,5 +1,4 @@
 import { getMetadataArgsStorage } from 'typeorm'
-import { BlockchainLog } from './blockchain-log.schema'
 import { LedgerOutbox } from './ledger-outbox.schema'
 import { FabricGovernanceSnapshot } from './fabric-governance-snapshot.schema'
 import { LedgerReconciliationRun } from './ledger-reconciliation-run.schema'
@@ -33,28 +32,6 @@ describe('fabric module persistence schema (PROP-399)', () => {
     expect(legacy.dependencyKeys).toBeUndefined()
     legacy.dependencyKeys = ['contract:c1:contract.activated']
     expect(legacy.dependencyKeys).toHaveLength(1)
-  })
-
-  it('extends blockchain_logs with optional indexed evidence references (D6)', () => {
-    const columns = getColumnNames(BlockchainLog)
-    expect(columns).toEqual(
-      expect.arrayContaining([
-        'governanceSnapshotId',
-        'settlementId',
-        'handoverRevision',
-        'schemaVersion',
-        'payloadHash',
-      ])
-    )
-    const legacy = new BlockchainLog()
-    expect(legacy.governanceSnapshotId).toBeUndefined()
-    expect(getIndexColumns(BlockchainLog)).toEqual(
-      expect.arrayContaining([
-        ['contractId', 'createdAt'],
-        ['eventType', 'createdAt'],
-        ['txHash'],
-      ])
-    )
   })
 
   it('persists an immutable, versioned governance snapshot manifest (D2)', () => {

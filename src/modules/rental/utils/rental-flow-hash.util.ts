@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { FlowProfileSteps } from '../schemas/rental-flow-profile.schema'
+import type { FlowProfileSteps } from '../schemas/rental-flow-config.schema'
 
 export interface CanonicalFlowProfileInput {
   profileId: string

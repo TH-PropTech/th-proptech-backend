@@ -11,7 +11,7 @@ import {
   Min,
 } from 'class-validator'
 import { Type } from 'class-transformer'
-import type { AlertFrequency } from '../schemas/saved-search.schema'
+import type { AlertFrequency } from '../schemas/saved-search-record.schema'
 
 export class SavedSearchFiltersDto {
   @ApiPropertyOptional()

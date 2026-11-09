@@ -1,5 +1,5 @@
 import { DEPOSIT_REFUND_DUE_TEXT } from './deposit-refund.constants'
-import type { FlowProfileSteps } from '../schemas/rental-flow-profile.schema'
+import type { FlowProfileSteps } from '../schemas/rental-flow-config.schema'
 
 export const SAFE_DEFAULT_FLOW_PROFILE_ID = 'safe-default-profile'
 

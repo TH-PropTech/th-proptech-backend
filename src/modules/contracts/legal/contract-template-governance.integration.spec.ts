@@ -13,7 +13,7 @@ import { buildReviewedLeaseTemplateSeed } from './lease-template.seed'
 import { resolveLegalProfile } from './legal-profile.resolver'
 import type { Contract } from '../schemas/contract.schema'
 import { ConfigAuditService } from '../../activity-log/services/config-audit.service'
-import { ConfigAudit } from '../../activity-log/schemas/config-audit.schema'
+import { ConfigAudit } from '../../activity-log/schemas/activity-log.schema'
 
 function getMethodTarget(prototype: object, methodName: string): object {
   const descriptor = Object.getOwnPropertyDescriptor(prototype, methodName)
