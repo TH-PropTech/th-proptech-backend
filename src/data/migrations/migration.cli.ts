@@ -151,6 +151,11 @@ import {
   type ApartmentIndexDatabase,
 } from './037-apartment-read-indexes'
 import {
+  migrateUserTypeRoleId,
+  rollbackUserTypeRoleId,
+  type UserTypeRoleIdDatabase,
+} from './038-user-type-role-id'
+import {
   MigrationRunner,
   type MigrationCheckpointStore,
   type MigrationStep,
@@ -206,6 +211,7 @@ export type CliMigrationId =
   | '035'
   | '036'
   | '037'
+  | '038'
 
 export type CliArgs = {
   apply: boolean
@@ -244,6 +250,7 @@ const ALL: CliMigrationId[] = [
   '035',
   '036',
   '037',
+  '038',
 ]
 
 /**
@@ -610,6 +617,14 @@ function steps(db: CliDb, only: readonly CliMigrationId[]): MigrationStep[] {
           ),
       },
     ],
+    [
+      '038',
+      {
+        id: '038-user-type-role-id',
+        run: o =>
+          migrateUserTypeRoleId(db as unknown as UserTypeRoleIdDatabase, o),
+      },
+    ],
   ]
   return all.filter(([id]) => only.includes(id)).map(([, step]) => step)
 }
@@ -751,6 +766,10 @@ export async function runMigrationCli(
         ),
       '037': () =>
         rollbackApartmentReadIndexes(db as unknown as ApartmentIndexDatabase, {
+          dryRun,
+        }),
+      '038': () =>
+        rollbackUserTypeRoleId(db as unknown as UserTypeRoleIdDatabase, {
           dryRun,
         }),
     }

@@ -5,7 +5,6 @@ import { ReadCacheService } from '../../health/services/read-cache.service'
 import { Booking } from '../../bookings/schemas/booking.schema'
 import { KycService } from '../../users/services/kyc.service'
 import { Apartment } from '../../properties/schemas/apartment.schema'
-import { SupportTicket } from '../../community/schemas/support-ticket.schema'
 
 export interface OperationsStats {
   bookings: {
@@ -26,12 +25,6 @@ export interface OperationsStats {
     pending: number
     available: number
     rejected: number
-  }
-  tickets: {
-    total: number
-    open: number
-    inProgress: number
-    resolved: number
   }
 }
 
@@ -64,8 +57,6 @@ export class OperationsService {
     private readonly kycService: KycService,
     @InjectRepository(Apartment)
     private readonly apartmentRepo: MongoRepository<Apartment>,
-    @InjectRepository(SupportTicket)
-    private readonly ticketRepo: MongoRepository<SupportTicket>,
     private readonly readCache: ReadCacheService
   ) {}
 
@@ -98,12 +89,11 @@ export class OperationsService {
   private async loadStats(): Promise<OperationsStats> {
     this.logger.log('Fetching operations stats')
 
-    const [bookings, kycCounts, apartments, tickets] = await Promise.all([
+    const [bookings, kycCounts, apartments] = await Promise.all([
       countByStatus(this.bookingRepo),
       // KYC nhúng trong users.kyc (G-KYC): đếm qua KycService
       this.kycService.countByStatus(),
       countByStatus(this.apartmentRepo),
-      countByStatus(this.ticketRepo),
     ])
 
     return {
@@ -125,12 +115,6 @@ export class OperationsService {
         pending: apartments.of('pending'),
         available: apartments.of('available'),
         rejected: apartments.of('rejected'),
-      },
-      tickets: {
-        total: tickets.total,
-        open: tickets.of('open'),
-        inProgress: tickets.of('in_progress', 'waiting_staff'),
-        resolved: tickets.of('resolved', 'closed'),
       },
     }
   }

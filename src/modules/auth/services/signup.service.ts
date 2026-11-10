@@ -24,7 +24,7 @@ export class SignupDto {
   fullName!: string
 
   @IsIn(['tenant', 'landlord'], { message: 'Vai trò không hợp lệ' })
-  role!: 'tenant' | 'landlord'
+  userType!: 'tenant' | 'landlord'
 
   @IsString({ message: 'Mã OTP phải là chuỗi' })
   otp!: string
@@ -136,7 +136,7 @@ export class SignupService {
       phone: dto.phone,
       fullName: dto.fullName,
       passwordHash,
-      role: dto.role,
+      userType: dto.userType,
       status: UserStatus.ACTIVE,
       kycStatus: 'not-started',
       twoFactor: {

@@ -21,11 +21,11 @@ describe('isAllowed (staff policy)', () => {
 
   it('an exact entry beats manage on the subject', () => {
     const entries = [
-      { action: 'manage', subject: 'SupportTicket', allowed: true },
-      { action: 'update', subject: 'SupportTicket', allowed: false },
+      { action: 'manage', subject: 'Dispute', allowed: true },
+      { action: 'update', subject: 'Dispute', allowed: false },
     ]
-    expect(isAllowed(entries, 'update', 'SupportTicket')).toBe(false)
-    expect(isAllowed(entries, 'read', 'SupportTicket')).toBe(true)
+    expect(isAllowed(entries, 'update', 'Dispute')).toBe(false)
+    expect(isAllowed(entries, 'read', 'Dispute')).toBe(true)
   })
 
   it('falls back to manage on the subject, then the action on all, then manage on all', () => {

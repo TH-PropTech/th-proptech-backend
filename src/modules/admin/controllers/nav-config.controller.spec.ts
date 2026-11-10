@@ -61,9 +61,9 @@ describe('UpdateNavConfigDto', () => {
       .length
 
   it('accepts a list of kebab-case ids, including an empty list', async () => {
-    expect(
-      await errorsOf({ hiddenForStaff: ['community', 'support-tickets'] })
-    ).toBe(0)
+    expect(await errorsOf({ hiddenForStaff: ['community', 'disputes'] })).toBe(
+      0
+    )
     expect(await errorsOf({ hiddenForStaff: [] })).toBe(0)
   })
 

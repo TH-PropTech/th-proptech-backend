@@ -281,7 +281,7 @@ export class UsersController {
   }
 
   /**
-   * Admin cập nhật role của user
+   * Admin cập nhật loại người dùng (userType)
    * [uc_admin_rbac]
    */
   @ApiOperation({ summary: 'Admin cập nhật role của user' })
@@ -290,8 +290,8 @@ export class UsersController {
   @Roles('admin')
   async updateRole(
     @Param('id') id: string,
-    @Body('role') role: 'tenant' | 'landlord' | 'staff' | 'admin'
-  ): Promise<{ success: boolean; userId: string; role: string }> {
+    @Body('userType') userType: 'tenant' | 'landlord' | 'staff' | 'admin'
+  ): Promise<{ success: boolean; userId: string; userType: string }> {
     let objectId: ObjectId
     try {
       objectId = new ObjectId(id)
@@ -310,11 +310,11 @@ export class UsersController {
     // Ghi từng trường (không save toàn document) để không ghi đè smartOTP.devices.
     // Đổi vai trò gốc thì bỏ vai trò tùy chỉnh (nó chỉ hợp lệ với đúng vai trò gốc cũ).
     await this.userRepository.update(user._id, {
-      role,
-      ...(user.role !== role ? { permissionProfile: null } : {}),
+      userType,
+      ...(user.userType !== userType ? { roleId: null } : {}),
       updatedAt: new Date(),
     })
 
-    return { success: true, userId: id, role }
+    return { success: true, userId: id, userType }
   }
 }

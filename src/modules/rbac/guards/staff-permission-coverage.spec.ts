@@ -6,7 +6,6 @@ import {
 } from '@nestjs/common/constants'
 import { BookingsController } from '../../bookings/controllers/bookings.controller'
 import { CommunityController } from '../../community/controllers/community.controller'
-import { SupportTicketsController } from '../../community/controllers/support-tickets.controller'
 import { ContractAmendmentController } from '../../contracts/controllers/contract-amendment.controller'
 import { ContractsController } from '../../contracts/controllers/contracts.controller'
 import { DepositAgreementsController } from '../../contracts/controllers/deposit-agreements.controller'
@@ -18,7 +17,6 @@ import { SafetyReportsController } from '../../properties/insights/controllers/s
 import { KycController } from '../../users/controllers/kyc.controller'
 import { OperationsController } from '../../admin/controllers/operations.controller'
 import { FabricController } from '../../fabric/controllers/fabric.controller'
-import { ViewingNotesController } from '../../bookings/controllers/viewing-notes.controller'
 import { SavedSearchesController } from '../../properties/controllers/saved-searches.controller'
 import { RentalApplicationsController } from '../../rental/controllers/rental-applications.controller'
 import { PayoutsController } from '../../wallets/controllers/payouts.controller'
@@ -96,16 +94,6 @@ const TABLE: Array<[string, Ctor, Expect[]]> = [
       ['PATCH', 'posts/:id/status', 'approve', 'CommunityPost'],
       ['DELETE', 'posts/:id', 'delete', 'CommunityPost'],
       ['DELETE', 'comments/:id', 'delete', 'CommunityPost'],
-    ],
-  ],
-  [
-    'SupportTicketsController',
-    SupportTicketsController,
-    [
-      ['GET', 'queue', 'read', 'SupportTicket'],
-      ['PATCH', ':id/assign', 'update', 'SupportTicket'],
-      ['PATCH', ':id/escalate', 'update', 'SupportTicket'],
-      ['PATCH', ':id/resolve', 'update', 'SupportTicket'],
     ],
   ],
   [
@@ -226,16 +214,6 @@ const TABLE_EXTRA: Array<[string, Ctor, Expect[]]> = [
     ],
   ],
   [
-    'SupportTicketsController (requesters)',
-    SupportTicketsController,
-    [
-      ['POST', '/', 'create', 'SupportTicket'],
-      ['GET', 'my', 'read', 'SupportTicket'],
-      ['POST', ':id/messages', 'create', 'SupportTicket'],
-      ['PATCH', ':id/close', 'update', 'SupportTicket'],
-    ],
-  ],
-  [
     'SafetyReportsController (reporters)',
     SafetyReportsController,
     [
@@ -291,17 +269,6 @@ const TABLE_EXTRA: Array<[string, Ctor, Expect[]]> = [
       ['GET', 'reconciliation-runs', 'read', 'AuditLog'],
       ['GET', 'reconciliation-runs/:id', 'read', 'AuditLog'],
       ['GET', 'reconciliation-runs/:id/findings', 'read', 'AuditLog'],
-    ],
-  ],
-  [
-    'ViewingNotesController',
-    ViewingNotesController,
-    [
-      ['POST', '/', 'create', 'ViewingNote'],
-      ['GET', '/', 'read', 'ViewingNote'],
-      ['GET', ':id', 'read', 'ViewingNote'],
-      ['PATCH', ':id', 'update', 'ViewingNote'],
-      ['DELETE', ':id', 'delete', 'ViewingNote'],
     ],
   ],
   [

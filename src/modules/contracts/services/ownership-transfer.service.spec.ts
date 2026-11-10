@@ -42,7 +42,7 @@ describe('OwnershipTransferService', () => {
     const target = {
       _id: { toString: () => 'target-id' },
       email: 'owner@example.com',
-      role: 'landlord' as const,
+      userType: 'landlord' as const,
       status: UserStatus.ACTIVE,
       passwordHash: 'must-never-leak',
     } as User
@@ -113,7 +113,7 @@ describe('OwnershipTransferService', () => {
     userRepository.findOne.mockResolvedValue({
       _id: { toString: () => 'target-id' },
       email: 'owner@example.com',
-      role: 'tenant',
+      userType: 'tenant',
       status: UserStatus.INACTIVE,
     } as User)
 
@@ -157,7 +157,7 @@ describe('OwnershipTransferService', () => {
     const target = {
       _id: { toString: () => targetId },
       email: 'owner@example.com',
-      role: 'landlord' as const,
+      userType: 'landlord' as const,
       status: UserStatus.ACTIVE,
     } as User
     const transfer = {
@@ -298,7 +298,7 @@ describe('OwnershipTransferService', () => {
     userRepository.findOne.mockResolvedValue({
       _id: { toString: () => targetId },
       email: 'owner@example.com',
-      role: 'landlord',
+      userType: 'landlord',
       status: UserStatus.ACTIVE,
     } as User)
     userRepository.find.mockResolvedValue([])

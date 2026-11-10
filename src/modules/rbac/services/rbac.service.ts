@@ -72,6 +72,8 @@ interface PolicySnapshot {
   at: number
   byRole: Map<string, PolicyEntry[]>
   customBase: Map<string, ManagedRole>
+  /** Tên role tùy chỉnh đang bật theo `_id` (giá trị `User.roleId`). */
+  nameById: Map<string, string>
 }
 
 @Injectable()
@@ -175,7 +177,7 @@ export class RbacService implements OnModuleInit {
         throw new BadRequestException('Không thể đổi tên role mặc định')
       }
       if (role.baseRole) {
-        // Mã vai trò tùy chỉnh được lưu trên từng người dùng (permissionProfile), nên cố định.
+        // Mã vai trò tùy chỉnh là định danh hiển thị gắn với người dùng (roleId), nên cố định.
         throw new BadRequestException('Không thể đổi mã vai trò tùy chỉnh')
       }
       await this.assertNameAvailable(dto.name)
@@ -217,8 +219,8 @@ export class RbacService implements OnModuleInit {
     if (role.baseRole) {
       // Người dùng đang gán vai trò này trở về quyền của vai trò gốc.
       await this.userRepository.updateMany(
-        { permissionProfile: role.name },
-        { $set: { permissionProfile: null } }
+        { roleId: role._id.toString() },
+        { $set: { roleId: null } }
       )
     }
     this.invalidate()
@@ -264,7 +266,7 @@ export class RbacService implements OnModuleInit {
   /**
    * Người dùng có các vai trò `roleNames` có được `action` trên `subject` không.
    *
-   * - Người dùng được gán vai trò tùy chỉnh (`userId` có `permissionProfile`) thì dùng bảng quyền
+   * - Người dùng được gán vai trò tùy chỉnh (`userId` có `roleId`) thì dùng bảng quyền
    *   của vai trò đó, miễn là vai trò gốc của nó khớp với một vai trò của người dùng.
    * - Ngược lại: được nếu BẤT KỲ vai trò quản lý được (khách thuê, chủ nhà, nhân viên) của họ cho phép.
    * - Không có vai trò nào trong số đó thì không bị ma trận chi phối.
@@ -279,8 +281,9 @@ export class RbacService implements OnModuleInit {
   ): Promise<boolean> {
     const managed = managedRolesOf(roleNames)
     if (managed.length === 0) return true
-    const { byRole, customBase } = await this.loadPolicies()
-    const profile = userId ? await this.profileOf(userId) : null
+    const { byRole, customBase, nameById } = await this.loadPolicies()
+    const roleId = userId ? await this.profileOf(userId) : null
+    const profile = roleId ? nameById.get(roleId) : undefined
     const base = profile ? customBase.get(profile) : undefined
     if (profile && base && managed.includes(base)) {
       return isAllowed(byRole.get(profile) ?? [], action, subject)
@@ -378,7 +381,7 @@ export class RbacService implements OnModuleInit {
     if (objectIds.length > 0) {
       const eligible = await this.userRepository.countBy({
         _id: { $in: objectIds },
-        role: role.baseRole,
+        userType: role.baseRole,
       })
       if (eligible !== objectIds.length) {
         throw new BadRequestException(
@@ -387,14 +390,14 @@ export class RbacService implements OnModuleInit {
       }
     }
     const removed = (await this.userRepository.updateMany(
-      { permissionProfile: role.name, _id: { $nin: objectIds } },
-      { $set: { permissionProfile: null } }
+      { roleId: role._id.toString(), _id: { $nin: objectIds } },
+      { $set: { roleId: null } }
     )) as UpdateResult
     const assigned =
       objectIds.length > 0
         ? ((await this.userRepository.updateMany(
             { _id: { $in: objectIds } },
-            { $set: { permissionProfile: role.name } }
+            { $set: { roleId: role._id.toString() } }
           )) as UpdateResult)
         : null
     this.profiles.clear()
@@ -413,10 +416,10 @@ export class RbacService implements OnModuleInit {
       const rows = (await this.userRepository
         .aggregate([
           { $match: { _id: new ObjectId(userId) } },
-          { $project: { permissionProfile: 1 } },
+          { $project: { roleId: 1 } },
         ])
-        .toArray()) as Array<{ permissionProfile?: string | null }>
-      const profile = rows[0]?.permissionProfile ?? null
+        .toArray()) as Array<{ roleId?: string | null }>
+      const profile = rows[0]?.roleId ?? null
       this.profiles.set(userId, { profile, at: Date.now() })
       return profile
     } catch (error) {
@@ -440,12 +443,16 @@ export class RbacService implements OnModuleInit {
     try {
       const roles = await this.roleRepository.find()
       const customBase = new Map<string, ManagedRole>()
+      const nameById = new Map<string, string>()
       const relevant = roles.filter(role => {
         const custom =
           role.baseRole && role.isActive !== false
             ? MANAGED_ROLES.find(r => r === role.baseRole)
             : undefined
-        if (custom) customBase.set(role.name, custom)
+        if (custom) {
+          customBase.set(role.name, custom)
+          nameById.set(role._id.toString(), role.name)
+        }
         return (
           custom || (MANAGED_ROLES as readonly string[]).includes(role.name)
         )
@@ -463,14 +470,26 @@ export class RbacService implements OnModuleInit {
           })),
         ])
       )
-      const snapshot: PolicySnapshot = { at: Date.now(), byRole, customBase }
+      const snapshot: PolicySnapshot = {
+        at: Date.now(),
+        byRole,
+        customBase,
+        nameById,
+      }
       this.policies = snapshot
       return snapshot
     } catch (error) {
       this.logger.warn(
         `Failed to load role permissions: ${error instanceof Error ? error.message : 'unknown'}`
       )
-      return cached ?? { at: 0, byRole: new Map(), customBase: new Map() }
+      return (
+        cached ?? {
+          at: 0,
+          byRole: new Map(),
+          customBase: new Map(),
+          nameById: new Map(),
+        }
+      )
     }
   }
 

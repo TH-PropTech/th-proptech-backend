@@ -20,7 +20,7 @@ describe('TwoFactorService', () => {
     fullName: 'Test User',
     passwordHash: 'hashedpassword',
     phone: '0987654321',
-    role: 'tenant',
+    userType: 'tenant',
     twoFactor: {
       enabled: false,
       secret: undefined,

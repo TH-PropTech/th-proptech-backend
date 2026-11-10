@@ -142,10 +142,10 @@ function setup(
   }
 
   const userRepo = {
-    find: jest.fn(({ where }: { where: { role: string } }) =>
+    find: jest.fn(({ where }: { where: { userType: string } }) =>
       Promise.resolve(
         activeUsers
-          .filter(u => u.role === where.role)
+          .filter(u => u.role === where.userType)
           .map(u => ({ _id: new ObjectId(u.id) }))
       )
     ),
@@ -811,7 +811,7 @@ describe('DesignRequestsService', () => {
       const { service, userRepo } = setup()
       await service.create(landlord, createDto)
       expect(userRepo.find).toHaveBeenCalledWith({
-        where: { role: 'staff', status: UserStatus.ACTIVE },
+        where: { userType: 'staff', status: UserStatus.ACTIVE },
         take: 100,
       })
     })

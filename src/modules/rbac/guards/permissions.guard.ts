@@ -25,7 +25,6 @@ const SUBJECT_LABELS: Record<string, string> = {
   Apartment: 'căn hộ',
   Booking: 'lịch hẹn',
   CommunityPost: 'bài cộng đồng',
-  SupportTicket: 'hỗ trợ',
   SafetyReport: 'báo cáo an toàn',
   DesignRequest: 'yêu cầu thiết kế 3D',
   Payment: 'thanh toán',

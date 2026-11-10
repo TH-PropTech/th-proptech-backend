@@ -79,7 +79,7 @@ describe('Auth & Sessions Lifecycle Integration', () => {
     email: 'user@example.com',
     phone: '0912345678',
     passwordHash: '',
-    role: 'tenant',
+    userType: 'tenant',
     status: UserStatus.ACTIVE,
     kycStatus: 'verified',
     walletAddress: null,

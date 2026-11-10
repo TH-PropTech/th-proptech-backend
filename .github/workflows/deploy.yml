@@ -1,0 +1,39 @@
+name: Deploy
+
+# Chạy ở repo cá nhân: mirror.yml đẩy code sang đây, Backend CI chạy lại ở đây,
+# CI pass thì SSH vào EC2 để pull và build lại.
+on:
+  workflow_run:
+    workflows: ['Backend CI']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      no_cache:
+        type: boolean
+        default: false
+
+concurrency: deploy
+
+jobs:
+  deploy:
+    if: >-
+      github.repository_owner == 'thachtaro2210' &&
+      (github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: appleboy/ssh-action@v1.2.0
+        env:
+          NO_CACHE: ${{ inputs.no_cache && '1' || '' }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          envs: NO_CACHE
+          script: |
+            set -e
+            cd ~/backend
+            git fetch --prune origin main
+            git reset --hard FETCH_HEAD
+            bash scripts/deploy.sh

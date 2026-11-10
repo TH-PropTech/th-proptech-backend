@@ -23,7 +23,6 @@ export const RBAC_SUBJECTS = [
   'Wallet',
   'Payout',
   'Dispute',
-  'SupportTicket',
   'Notification',
   'LegalSource',
   'Role',
@@ -34,7 +33,6 @@ export const RBAC_SUBJECTS = [
   'AuditLog',
   'Report',
   'SavedSearch',
-  'ViewingNote',
 ] as const
 
 /** Vai trò mà ma trận phân quyền điều chỉnh được. Admin luôn toàn quyền, không nằm trong danh sách. */
@@ -82,7 +80,6 @@ export const DEFAULT_ROLES: DefaultRole[] = [
     permissions: [
       ...can('read', 'User', 'Booking', 'Contract', 'Payment'),
       ...can('approve', 'Kyc', 'Apartment', 'Dispute'),
-      ...can('manage', 'SupportTicket'),
       ...can('read', 'Kyc', 'Apartment', 'Dispute'),
     ],
   },
@@ -102,7 +99,7 @@ export const DEFAULT_ROLES: DefaultRole[] = [
       ...can('read', 'Apartment', 'Project'),
       ...can('manage', 'Booking', 'RentalApplication'),
       ...can('read', 'Contract'),
-      ...can('create', 'Payment', 'Dispute', 'SupportTicket'),
+      ...can('create', 'Payment', 'Dispute'),
     ],
   },
 ]

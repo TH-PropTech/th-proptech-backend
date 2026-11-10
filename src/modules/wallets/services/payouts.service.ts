@@ -437,7 +437,7 @@ export class PayoutsService {
     const id = payout._id.toHexString()
     await this.safeNotify(async () => {
       const admins = await users.find({
-        where: { role: 'admin', status: UserStatus.ACTIVE } as never,
+        where: { userType: 'admin', status: UserStatus.ACTIVE } as never,
         take: MAX_ADMIN_RECIPIENTS,
       })
       for (const admin of admins) {
