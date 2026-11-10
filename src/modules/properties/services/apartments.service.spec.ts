@@ -5,7 +5,6 @@ import { ApartmentsService } from './apartments.service'
 import { Apartment } from '../schemas/apartment.schema'
 import { User } from '../../users/schemas/user.schema'
 import type { NotificationsService } from '../../notifications/services/notifications.service'
-import type { ProjectsService } from './projects.service'
 import type { SavedSearchesService } from './saved-searches.service'
 
 describe('ApartmentsService current landlord projection', () => {
@@ -46,7 +45,6 @@ describe('ApartmentsService current landlord projection', () => {
       apartmentRepository,
       userRepository,
       {} as NotificationsService,
-      {} as ProjectsService,
       {} as SavedSearchesService
     )
 
@@ -157,7 +155,6 @@ describe('ApartmentsService.reserveRentalApplication', () => {
       apartmentRepository,
       userRepository,
       {} as NotificationsService,
-      {} as ProjectsService,
       {} as SavedSearchesService
     )
 

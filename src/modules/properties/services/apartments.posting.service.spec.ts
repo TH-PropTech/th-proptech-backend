@@ -64,7 +64,6 @@ function createContext(apartment: Apartment | null = buildApartment()): {
   }
   userRepository: { find: jest.Mock }
   notifications: { createNotification: jest.Mock }
-  projects: { findOrCreate: jest.Mock }
   savedSearches: { generateAlertsForApartment: jest.Mock }
 } {
   const repository = {
@@ -82,12 +81,6 @@ function createContext(apartment: Apartment | null = buildApartment()): {
   const notifications = {
     createNotification: jest.fn().mockResolvedValue(undefined),
   }
-  const projects = {
-    findOrCreate: jest.fn().mockResolvedValue({
-      _id: new ObjectId('507f1f77bcf86cd799439012'),
-      name: 'Vinhomes Grand Park',
-    }),
-  }
   const savedSearches = {
     generateAlertsForApartment: jest.fn().mockResolvedValue(undefined),
   }
@@ -95,7 +88,6 @@ function createContext(apartment: Apartment | null = buildApartment()): {
     repository as never,
     userRepository as never,
     notifications as never,
-    projects as never,
     savedSearches as never
   )
   return {
@@ -103,7 +95,6 @@ function createContext(apartment: Apartment | null = buildApartment()): {
     repository,
     userRepository,
     notifications,
-    projects,
     savedSearches,
   }
 }
@@ -121,17 +112,13 @@ describe('ApartmentsService listing posting', () => {
       expect(repository.save).toHaveBeenCalledTimes(1)
     })
 
-    it('find-or-creates project when only name are given', async () => {
-      const { service, projects } = createContext()
+    it('stores the project name as free text', async () => {
+      const { service } = createContext()
       const result = await service.create(
-        buildCreateDto({
-          projectName: 'vinhomes grand park',
-        }),
+        buildCreateDto({ projectName: 'Vinhomes Grand Park' }),
         'landlord-1'
       )
 
-      expect(projects.findOrCreate).toHaveBeenCalledTimes(1)
-      expect(result.projectId).toBe('507f1f77bcf86cd799439012')
       expect(result.projectName).toBe('Vinhomes Grand Park')
     })
 
@@ -207,19 +194,6 @@ describe('ApartmentsService listing posting', () => {
       expect(result.electricity).toBe('')
       expect(result.water).toBe('')
       expect(result.internet).toBe('')
-    })
-
-    it('skips find-or-create when ids are already provided', async () => {
-      const { service, projects } = createContext()
-      await service.create(
-        buildCreateDto({
-          projectId: 'p-1',
-          projectName: 'Existing',
-        }),
-        'landlord-1'
-      )
-
-      expect(projects.findOrCreate).not.toHaveBeenCalled()
     })
 
     it('notifies every staff member of the new listing', async () => {

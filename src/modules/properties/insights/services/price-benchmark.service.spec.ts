@@ -14,7 +14,6 @@ function createApartment(
   return {
     _id: new ObjectId(),
     title: 'Căn hộ kiểm thử',
-    projectId: null,
     projectName: null,
     category: 'apartment',
     description: 'Căn hộ có dữ liệu benchmark',

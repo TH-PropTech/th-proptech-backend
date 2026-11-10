@@ -34,7 +34,6 @@ import {
 import { UpdateApartmentMediaDto } from '../dto/update-apartment-media.dto'
 import { NotificationsService } from '../../notifications/services/notifications.service'
 import { recordPriceChange } from '../utils/price-history.util'
-import { ProjectsService } from './projects.service'
 import { SavedSearchesService } from './saved-searches.service'
 import { RentalExecutionPoliciesService } from '../../rental/services/rental-execution-policies.service'
 
@@ -204,7 +203,6 @@ export class ApartmentsService {
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
     private readonly notificationsService: NotificationsService,
-    private readonly projectsService: ProjectsService,
     private readonly savedSearchesService: SavedSearchesService,
     @Optional()
     private readonly executionPoliciesService?: RentalExecutionPoliciesService,
@@ -740,24 +738,9 @@ export class ApartmentsService {
     )
     const packages = await this.resolveExecutionPolicies(pricing.packages)
 
-    // Auto find-or-create Project nếu có tên nhưng không có ID
-    let resolvedProjectId = dto.projectId || null
-    let resolvedProjectName = dto.projectName || ''
-    if (!resolvedProjectId && resolvedProjectName) {
-      const project = await this.projectsService.findOrCreate({
-        name: resolvedProjectName,
-        city: dto.city,
-        district: dto.district ?? '',
-        location: resolveLocation(dto),
-      })
-      resolvedProjectId = project._id.toString()
-      resolvedProjectName = project.name
-    }
-
     const apartment = this.apartmentRepository.create({
       title: dto.title,
-      projectId: resolvedProjectId,
-      projectName: resolvedProjectName,
+      projectName: dto.projectName || '',
       category: dto.category,
       description: dto.description ?? '',
       ownershipCertificate: dto.ownershipCertificate?.trim() || null,
@@ -925,7 +908,6 @@ export class ApartmentsService {
     // Cập nhật thông tin mới
     Object.assign(apartment, {
       title: dto.title,
-      projectId: dto.projectId || null,
       projectName: dto.projectName || '',
       category: dto.category,
       description: dto.description ?? '',

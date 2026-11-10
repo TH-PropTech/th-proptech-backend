@@ -54,8 +54,8 @@ export class ApartmentInsightsService {
     now: Date
   ): Promise<PriceTrendSeriesDto> {
     const monthEnds = this.monthEnds(now)
-    const projectPeers = apartment.projectId
-      ? await this.findPeers({ projectId: apartment.projectId })
+    const projectPeers = apartment.projectName
+      ? await this.findPeers({ projectName: apartment.projectName })
       : []
     const districtPeers = apartment.district
       ? await this.findPeers({
@@ -81,7 +81,7 @@ export class ApartmentInsightsService {
   }
 
   private async findPeers(
-    where: Partial<Pick<Apartment, 'projectId' | 'district' | 'city'>>
+    where: Partial<Pick<Apartment, 'projectName' | 'district' | 'city'>>
   ): Promise<Apartment[]> {
     const records = await this.apartments.find({
       where: where as never,

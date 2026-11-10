@@ -37,7 +37,6 @@ function buildApartment(overrides: Partial<Apartment> = {}): Apartment {
     approvedAt: null,
     expiresAt: null,
     projectName: 'Vinhomes Grand Park',
-    projectId: 'p-1',
     pricingMode: 'legacy',
     pricingRevision: 0,
     rentalPackages: [],
@@ -95,7 +94,6 @@ describe('ApartmentResponseMapper.toLandlordJson', () => {
       electricity: 'Giá nhà nước',
       water: 'Giá nhà nước',
       internet: 'Miễn phí',
-      projectId: 'p-1',
       status: 'rejected',
       rejectedReason: 'Ảnh không rõ ràng',
     })
@@ -127,7 +125,6 @@ describe('ApartmentResponseMapper.toLandlordJson', () => {
         vrUrl: undefined,
         amenities: undefined,
         projectName: undefined,
-        projectId: undefined,
         rejectedReason: undefined,
         submittedAt: undefined,
         expiresAt: undefined,
@@ -141,7 +138,6 @@ describe('ApartmentResponseMapper.toLandlordJson', () => {
     expect(json.vrUrl).toBe('')
     expect(json.amenities).toEqual([])
     expect(json.projectName).toBe('')
-    expect(json.projectId).toBeNull()
     expect(json.rejectedReason).toBeNull()
     expect(json.submittedAt).toBeNull()
     expect(json.expiresAt).toBeNull()

@@ -7,7 +7,6 @@ import type { Apartment } from '../../properties/schemas/apartment.schema'
 import { ApartmentCacheInvalidator } from './apartment-cache-invalidator.service'
 import { ApartmentChangeNotifier } from './apartment-change-notifier.service'
 import { ApartmentsService } from '../../properties/services/apartments.service'
-import type { ProjectsService } from '../../properties/services/projects.service'
 import type { SavedSearchesService } from '../../properties/services/saved-searches.service'
 
 describe('ApartmentChangeNotifier', () => {
@@ -86,7 +85,6 @@ describe('ApartmentsService write side', () => {
       apartmentRepository as unknown as Repository<Apartment>,
       {} as Repository<User>,
       {} as NotificationsService,
-      {} as ProjectsService,
       savedSearches as unknown as SavedSearchesService,
       undefined,
       notifier as unknown as ApartmentChangeNotifier
@@ -114,7 +112,6 @@ describe('ApartmentsService write side', () => {
       apartmentRepository as unknown as Repository<Apartment>,
       {} as Repository<User>,
       {} as NotificationsService,
-      {} as ProjectsService,
       {} as SavedSearchesService,
       undefined,
       notifier as unknown as ApartmentChangeNotifier

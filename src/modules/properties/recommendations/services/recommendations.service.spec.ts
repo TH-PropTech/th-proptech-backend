@@ -33,7 +33,6 @@ describe('RecommendationsService', () => {
     {
       _id: new ObjectId('60d5ec4b8f72a43b64f78e41'),
       title: 'Vinhomes Central Park',
-      projectId: 'p1',
       projectName: 'Vinhomes',
       category: 'Chung cư cao cấp',
       description: 'Căn hộ view sông',
@@ -67,7 +66,6 @@ describe('RecommendationsService', () => {
     {
       _id: new ObjectId('60d5ec4b8f72a43b64f78e42'),
       title: 'Masteri Thảo Điền',
-      projectId: 'p2',
       projectName: 'Masteri',
       category: 'Chung cư cao cấp',
       description: 'Căn hộ view xa lộ',
