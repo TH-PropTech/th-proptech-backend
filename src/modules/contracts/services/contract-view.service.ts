@@ -545,6 +545,10 @@ export class ContractViewService {
           : '',
         executionMethod: contract.executionMethod || 'POC_ECONSENT',
         notarizationStatus: contract.notarizationStatus || 'not-requested',
+        terminationRequestId: contract.terminationRequestId ?? null,
+        terminationEffectiveAt: contract.terminationEffectiveAt
+          ? new Date(contract.terminationEffectiveAt).toISOString()
+          : null,
         executionPolicy,
       },
       document,
@@ -727,6 +731,10 @@ export class ContractViewService {
       ...(context.settlement ? { settlement: context.settlement } : {}),
       ...(context.fees ? { fees: context.fees } : {}),
       ...(context.moveOut ? { moveOut: context.moveOut } : {}),
+      termination: {
+        requestId: contract.terminationRequestId ?? null,
+        effectiveAt: contract.terminationEffectiveAt ?? null,
+      },
     }
   }
 }

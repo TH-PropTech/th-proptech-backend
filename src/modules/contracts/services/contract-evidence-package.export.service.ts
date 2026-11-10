@@ -28,6 +28,7 @@ import { Payment } from '../../payments/schemas/payment.schema'
 import { MoveInSettlement } from '../../rental/schemas/move-in-settlement.schema'
 import { MoveOutHandover } from '../../rental/schemas/move-out-handover.schema'
 import { DepositSettlementStatement } from '../../rental/schemas/deposit-settlement-statement.schema'
+import { ContractTerminationRequest } from '../schemas/contract-termination-request.schema'
 import { FabricService } from '../../fabric/services/fabric.service'
 import { FabricGovernanceService } from '../../fabric/services/fabric-governance.service'
 import { LedgerEvidenceQueryService } from '../../fabric/services/ledger-evidence-query.service'
@@ -70,6 +71,9 @@ export class ContractEvidencePackageExportService {
     private readonly moveOutHandoverRepository: Repository<MoveOutHandover>,
     @InjectRepository(DepositSettlementStatement)
     private readonly depositStatementRepository: Repository<DepositSettlementStatement>,
+    @Optional()
+    @InjectRepository(ContractTerminationRequest)
+    private readonly terminationRequestRepository?: Repository<ContractTerminationRequest>,
     @Optional()
     private readonly governanceService?: FabricGovernanceService,
     @Optional()
@@ -274,6 +278,7 @@ export class ContractEvidencePackageExportService {
       governance,
       moveOutHandover,
       depositStatement,
+      terminationRequest,
     ] = await Promise.all([
       this.ledgerEvidenceQueryService
         .getContractLedgerEvidence(contractId, contract)
@@ -285,6 +290,17 @@ export class ContractEvidencePackageExportService {
       this.loadGovernance(contract),
       this.moveOutHandoverRepository.findOne({ where: { contractId } }),
       this.depositStatementRepository.findOne({ where: { contractId } }),
+      this.terminationRequestRepository
+        ? contract.terminationRequestId &&
+          ObjectId.isValid(contract.terminationRequestId)
+          ? this.terminationRequestRepository.findOne({
+              where: { _id: new ObjectId(contract.terminationRequestId) },
+            })
+          : this.terminationRequestRepository.findOne({
+              where: { contractId },
+              order: { createdAt: 'DESC' },
+            })
+        : null,
     ])
 
     const mode = this.fabricService.getStatus().mode
@@ -336,13 +352,44 @@ export class ContractEvidencePackageExportService {
           ledgerStatus: amendment.ledgerStatus ?? null,
           ledgerTxHash: amendment.ledgerTxHash ?? null,
         })),
-      termination: contract.terminatedAt
-        ? {
-            reasonCode: contract.terminationReasonCode ?? null,
-            terminatedAt: contract.terminatedAt,
-            ledgerTxHash: contract.terminationTxHash ?? null,
-          }
-        : null,
+      termination:
+        contract.terminatedAt || terminationRequest
+          ? {
+              reasonCode:
+                terminationRequest?.groundCode ??
+                contract.terminationReasonCode ??
+                null,
+              // Chỉ xuất lý do nằm trong thông báo/đề nghị (hai bên đều đã thấy); lý do tự do ở hợp đồng là dữ liệu riêng tư.
+              reason: terminationRequest?.reason ?? null,
+              terminatedAt: contract.terminatedAt ?? null,
+              ledgerTxHash: contract.terminationTxHash ?? null,
+              ...(terminationRequest
+                ? {
+                    requestId: terminationRequest._id.toHexString(),
+                    mode: terminationRequest.mode,
+                    initiatorRole: terminationRequest.initiatorRole,
+                    groundCode: terminationRequest.groundCode,
+                    effectiveDate: terminationRequest.effectiveDate,
+                    deliveredAt: terminationRequest.deliveredAt,
+                    status: terminationRequest.status,
+                    response: terminationRequest.response,
+                    documentHash: terminationRequest.documentHash,
+                    agreementDocumentHash:
+                      terminationRequest.agreementDocumentHash ?? null,
+                    initiatorSignature: terminationRequest.initiatorSignature
+                      ? {
+                          role: terminationRequest.initiatorSignature.role,
+                          signedAt:
+                            terminationRequest.initiatorSignature.signedAt,
+                          documentHash:
+                            terminationRequest.initiatorSignature.documentHash,
+                        }
+                      : null,
+                    attachments: terminationRequest.attachments,
+                  }
+                : {}),
+            }
+          : null,
       settlement: settlement
         ? {
             settlementId: settlement._id.toHexString(),

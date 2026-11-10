@@ -27,6 +27,7 @@ import {
 } from '../schemas/contract.schema'
 import { Payment } from '../../payments/schemas/payment.schema'
 import { PaymentsService } from '../../payments/services/payments.service'
+import { rentPeriodLabel } from '../../payments/utils/rent-label.util'
 import { LedgerOutboxService } from '../../fabric/services/ledger-outbox.service'
 import { ContractArtifactService } from './contract-artifact.service'
 import { ContractAmendmentStore } from './contract-amendment.store'
@@ -477,7 +478,7 @@ export class ContractAmendmentService {
       )
         continue
       payment.amount = monthlyRent
-      payment.description = `Rent ${payment.periodKey ?? ''}`.trim()
+      payment.description = rentPeriodLabel(payment.periodKey)
       payment.governingAmendmentId = amendment._id.toHexString()
       payment.governingAmendmentHash = amendment.contentHash ?? null
       await this.paymentRepository.save(payment)

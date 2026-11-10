@@ -18,6 +18,7 @@ import { LedgerOutboxService } from '../../fabric/services/ledger-outbox.service
 import { NotificationsService } from '../../notifications/services/notifications.service'
 import { generatePaymentSchedule } from '../utils/payment-schedule.util'
 import { reminderDateKey, vietnamDateKey } from '../utils/payment-reminder.util'
+import { rentPeriodLabel } from '../utils/rent-label.util'
 import { Payment } from '../schemas/payment.schema'
 import { OwnershipTransferResolver } from '../../contracts/services/ownership-transfer.resolver'
 import { resolveEffectiveCommercial } from '../../contracts/commercial/resolve-effective-commercial'
@@ -180,7 +181,7 @@ export class PaymentsService {
         tenantId: contract.tenantId,
         landlordId: contract.landlordId,
         amount: item.amount,
-        description: `Rent ${item.periodKey}`,
+        description: rentPeriodLabel(item.periodKey),
         dueDate: item.dueDate,
         paidAt: null,
         status: item.status,
@@ -240,8 +241,8 @@ export class PaymentsService {
         amount: line.amount,
         description:
           line.feeKind === 'LANDLORD_COMMISSION'
-            ? 'Landlord platform commission'
-            : 'Tenant service fee',
+            ? 'Phí hoa hồng nền tảng (chủ nhà)'
+            : 'Phí dịch vụ nền tảng (khách thuê)',
         dueDate,
         paidAt: null,
         status: 'unpaid',
@@ -550,8 +551,8 @@ export class PaymentsService {
             : payment.tenantId
         await this.notificationsService.createNotification(
           recipientId,
-          'Rent payment reminder',
-          `Rent invoice ${payment.periodKey ?? payment._id.toString()} is due on ${dueDateKey}.`,
+          'Nhắc thanh toán tiền thuê',
+          `Khoản thanh toán ${payment.periodKey ?? payment._id.toString()} đến hạn vào ngày ${dueDateKey}.`,
           'PAYMENT_REMINDER',
           {
             paymentId: payment._id.toString(),

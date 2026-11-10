@@ -11,7 +11,8 @@ import {
 import { User } from '../../users/schemas/user.schema'
 import { isTestSignBypassEnabled } from '../utils/test-sign-bypass'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
+import { In, Repository } from 'typeorm'
+import { ContractTerminationRequest } from '../schemas/contract-termination-request.schema'
 import { ObjectId } from 'mongodb'
 import * as crypto from 'crypto'
 import {
@@ -208,7 +209,10 @@ export class ContractsService {
     @InjectRepository(User)
     private readonly userRepository?: Repository<User>,
     @Optional()
-    private readonly apartmentChangeNotifier?: ApartmentChangeNotifier
+    private readonly apartmentChangeNotifier?: ApartmentChangeNotifier,
+    @Optional()
+    @InjectRepository(ContractTerminationRequest)
+    private readonly terminationRequestRepository?: Repository<ContractTerminationRequest>
   ) {}
 
   private async recordTransactionEvent(input: {
@@ -1116,9 +1120,9 @@ export class ContractsService {
     idempotencyKey: string
   ): Promise<Contract> {
     const contract = await this.findOne(contractId)
-    const normalizedKey = idempotencyKey.trim()
-    const normalizedReasonCode = reasonCode.trim().toUpperCase()
-    const normalizedReason = reason.trim()
+    const normalizedKey = idempotencyKey?.trim() ?? ''
+    const normalizedReasonCode = reasonCode?.trim().toUpperCase() ?? ''
+    const normalizedReason = reason?.trim() ?? ''
 
     if (!normalizedKey || !normalizedReasonCode || !normalizedReason) {
       throw new BadRequestException('TERMINATION_FIELDS_REQUIRED')
@@ -1135,17 +1139,49 @@ export class ContractsService {
       throw new ConflictException('CONTRACT_TERMINATION_REQUIRES_ACTIVE')
     }
 
-    if (!ObjectId.isValid(contract.propertyId)) {
-      throw new BadRequestException('CONTRACT_PROPERTY_ID_INVALID')
-    }
-    const apartment = await this.apartmentRepository.findOne({
-      where: { _id: new ObjectId(contract.propertyId) },
+    return this.applyTermination(contract, {
+      actorId,
+      reasonCode: normalizedReasonCode,
+      reason: normalizedReason,
+      idempotencyKey: normalizedKey,
     })
-    if (!apartment) {
-      throw new NotFoundException('CONTRACT_PROPERTY_NOT_FOUND')
+  }
+
+  /**
+   * D5/D6: Áp dụng chấm dứt hợp đồng (đặt status = terminated, ghi nhận ledger).
+   * Không nhả căn hộ ngay; căn hộ chỉ được nhả khi biên bản trả nhà hoàn tất.
+   */
+  async applyTermination(
+    contract: Contract,
+    input: {
+      actorId: string
+      reasonCode: string
+      reason: string
+      idempotencyKey: string
+      terminationRequestId?: string | null
+      effectiveAt?: Date | null
+    }
+  ): Promise<Contract> {
+    const normalizedKey = input.idempotencyKey.trim()
+    const normalizedReasonCode = input.reasonCode.trim().toUpperCase()
+    const normalizedReason = input.reason.trim()
+
+    if (contract.status === 'terminated') {
+      if (
+        contract.terminationIdempotencyKey === normalizedKey ||
+        (input.terminationRequestId &&
+          contract.terminationRequestId === input.terminationRequestId)
+      ) {
+        return contract
+      }
+      throw new ConflictException('CONTRACT_ALREADY_TERMINATED')
     }
 
-    const terminatedAt = new Date()
+    if (contract.status !== 'active') {
+      throw new ConflictException('CONTRACT_TERMINATION_REQUIRES_ACTIVE')
+    }
+
+    const terminatedAt = input.effectiveAt ?? new Date()
     const reasonHash = crypto
       .createHash('sha256')
       .update(
@@ -1161,8 +1197,55 @@ export class ContractsService {
     contract.terminationReason = normalizedReason
     contract.terminationReasonCode = normalizedReasonCode
     contract.terminationIdempotencyKey = normalizedKey
-    contract.terminatedBy = actorId
+    contract.terminatedBy = input.actorId
     contract.terminationTxHash = null
+    if (input.terminationRequestId) {
+      contract.terminationRequestId = input.terminationRequestId
+    } else {
+      contract.terminationRequestId = null
+    }
+    contract.terminationEffectiveAt = terminatedAt
+
+    await this.contractRepository.save(contract)
+    if (!input.terminationRequestId) {
+      await this.cancelOpenTerminationRequests(contract)
+    }
+    await this.enqueueTerminationLedgerEvent(contract, input.actorId, {
+      reasonCode: normalizedReasonCode,
+      reasonHash,
+      terminatedAt,
+    })
+    return contract
+  }
+
+  /** Staff chấm dứt: các yêu cầu chấm dứt đang mở không còn hiệu lực. */
+  private async cancelOpenTerminationRequests(
+    contract: Contract
+  ): Promise<void> {
+    if (!this.terminationRequestRepository) return
+    const open = await this.terminationRequestRepository.find({
+      where: {
+        contractId: contract._id.toHexString(),
+        status: In(['delivered', 'accepted', 'pending-counterparty']),
+      },
+    })
+    for (const request of open) {
+      request.status = 'cancelled'
+      await this.terminationRequestRepository.save(request)
+    }
+  }
+
+  /**
+   * D6: Nhả căn hộ khi biên bản trả nhà của hợp đồng terminated hoàn tất.
+   */
+  async releaseApartmentForContract(contract: Contract): Promise<void> {
+    if (!contract.propertyId || !ObjectId.isValid(contract.propertyId)) {
+      return
+    }
+    const apartment = await this.apartmentRepository.findOne({
+      where: { _id: new ObjectId(contract.propertyId) },
+    })
+    if (!apartment) return
 
     apartment.status = 'available'
     apartment.isVerified = true
@@ -1172,15 +1255,8 @@ export class ContractsService {
     ) {
       apartment.rentalReservation = null
     }
-    await this.contractRepository.save(contract)
     await this.apartmentRepository.save(apartment)
     await this.apartmentChangeNotifier?.changed()
-    await this.enqueueTerminationLedgerEvent(contract, actorId, {
-      reasonCode: normalizedReasonCode,
-      reasonHash,
-      terminatedAt,
-    })
-    return contract
   }
 
   private async enqueueTerminationLedgerEvent(

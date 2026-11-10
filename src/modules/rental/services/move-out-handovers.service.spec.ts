@@ -40,6 +40,7 @@ type Ctx = {
   service: MoveOutHandoversService
   repo: ReturnType<typeof createMemoryRepo<MoveOutHandover>>
   support: ReturnType<typeof createSupportMock>
+  contractsService: { releaseApartmentForContract: jest.Mock }
 }
 
 function setup(
@@ -49,6 +50,7 @@ function setup(
     baselineMeter?: { electricity: number; water: number }
     anchor?: boolean
     existing?: MoveOutHandover[]
+    contractsService?: { releaseApartmentForContract: jest.Mock }
   } = {}
 ): Ctx {
   const contract =
@@ -87,13 +89,18 @@ function setup(
   )
   const repo = createMemoryRepo<MoveOutHandover>(options.existing ?? [])
   const support = createSupportMock(options.anchor ?? true)
+  const contractsService = options.contractsService ?? {
+    releaseApartmentForContract: jest.fn().mockResolvedValue(undefined),
+  }
   const service = new MoveOutHandoversService(
     repo as never,
     contractRepo as never,
     settlementRepo as never,
-    support as never
+    support as never,
+    undefined,
+    contractsService as never
   )
-  return { service, repo, support }
+  return { service, repo, support, contractsService }
 }
 
 describe('MoveOutHandoversService', () => {
@@ -360,6 +367,28 @@ describe('MoveOutHandoversService', () => {
       const saves = repo.save.mock.calls.length
       await service.confirm(CID, 'tenant', rec.handoverHash, NOW)
       expect(repo.save.mock.calls.length).toBe(saves)
+    })
+
+    it('releases apartment via contractsService when contract is terminated upon completion', async () => {
+      const { service, contractsService } = setup({
+        contract: { status: 'terminated' },
+      })
+      const rec = await service.record(CID, 'landlord', INPUT, NOW)
+      await service.confirm(CID, 'tenant', rec.handoverHash, NOW)
+      expect(contractsService.releaseApartmentForContract).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'terminated' })
+      )
+    })
+
+    it('does not release apartment when contract status is active', async () => {
+      const { service, contractsService } = setup({
+        contract: { status: 'active' },
+      })
+      const rec = await service.record(CID, 'landlord', INPUT, NOW)
+      await service.confirm(CID, 'tenant', rec.handoverHash, NOW)
+      expect(
+        contractsService.releaseApartmentForContract
+      ).not.toHaveBeenCalled()
     })
 
     it('rejects a stale hash, an open discrepancy, a landlord and a disputed record', async () => {

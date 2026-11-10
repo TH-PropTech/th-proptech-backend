@@ -414,13 +414,8 @@ export class ContractEvidencePackageService {
         ? jsonEntry(
             'evidence/termination.json',
             'termination',
-            pick(input.termination, [
-              'reasonCode',
-              'reasonHash',
-              'terminatedAt',
-              'ledgerStatus',
-              'ledgerTxHash',
-            ])
+            this.terminationEntry(input.termination),
+            SENSITIVE_KEY
           )
         : null
     )
@@ -719,6 +714,40 @@ export class ContractEvidencePackageService {
           )
         : null
     return { handover, statement, refunds }
+  }
+
+  private terminationEntry(termination: Dict): Dict {
+    const out: Dict = {}
+    for (const key of [
+      'reasonCode',
+      'reasonHash',
+      'terminatedAt',
+      'ledgerStatus',
+      'ledgerTxHash',
+      'requestId',
+      'mode',
+      'initiatorRole',
+      'groundCode',
+      'reason',
+      'effectiveDate',
+      'deliveredAt',
+      'status',
+      'documentHash',
+      'agreementDocumentHash',
+      'initiatorSignature',
+    ]) {
+      if (termination[key] !== undefined) out[key] = termination[key]
+    }
+    if (termination.response && typeof termination.response === 'object') {
+      const resp = termination.response as Dict
+      out.response = {
+        kind: resp.kind,
+        at: resp.at,
+        ...(resp.note ? { note: resp.note } : {}),
+        ...(resp.signatureHash ? { signatureHash: resp.signatureHash } : {}),
+      }
+    }
+    return out
   }
 
   private settlementEntry(settlement: Dict): Dict {

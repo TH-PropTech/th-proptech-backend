@@ -1,0 +1,641 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common'
+import { InjectRepository } from '@nestjs/typeorm'
+import { Repository } from 'typeorm'
+import { ObjectId } from 'mongodb'
+import { createHash } from 'node:crypto'
+import { Contract } from '../schemas/contract.schema'
+import {
+  ContractTerminationRequest,
+  CONTRACT_TERMINATION_OPEN_STATUSES,
+  type TerminationMode,
+  type TerminationRequestStatus,
+} from '../schemas/contract-termination-request.schema'
+import {
+  getTerminationGroundsForRole,
+  isGroundAllowedForRole,
+  type TerminationPartyRole,
+  type TerminationGroundCode,
+} from '../legal/termination-grounds'
+import {
+  calculateNoticeDaysApplied,
+  startOfDayVietnam,
+  validateTerminationEffectiveDate,
+} from '../utils/termination-dates'
+import { renderTerminationNoticePdf } from '../utils/termination-notice-pdf.renderer'
+import { LedgerOutboxService } from '../../fabric/services/ledger-outbox.service'
+import { NotificationsService } from '../../notifications/services/notifications.service'
+import { ContractsService } from './contracts.service'
+
+export interface CreateTerminationRequestInput {
+  mode: TerminationMode
+  groundCode: TerminationGroundCode
+  reason: string
+  effectiveDate: Date | string
+  attachments?: string[]
+  idempotencyKey: string
+  /** Người gửi ký xác nhận; phải là true */
+  confirmSignature?: boolean | null | undefined
+}
+
+export interface AcceptTerminationInput {
+  signatureHash: string
+}
+
+export interface RejectTerminationInput {
+  note?: string
+}
+
+export interface ObjectionTerminationInput {
+  note: string
+}
+
+@Injectable()
+export class ContractTerminationService {
+  private readonly logger = new Logger(ContractTerminationService.name)
+
+  constructor(
+    @InjectRepository(Contract)
+    private readonly contractRepository: Repository<Contract>,
+    @InjectRepository(ContractTerminationRequest)
+    private readonly requestRepository: Repository<ContractTerminationRequest>,
+    private readonly contractsService: ContractsService,
+    @Optional() private readonly ledgerOutboxService?: LedgerOutboxService,
+    @Optional() private readonly notificationsService?: NotificationsService
+  ) {}
+
+  /**
+   * Lấy danh mục căn cứ pháp lý theo vai của người gọi (Design D2)
+   */
+  async getGrounds(
+    contractId: string,
+    actorId: string,
+    isStaff: boolean
+  ): Promise<Array<{ code: string; citation: string; description: string }>> {
+    void isStaff
+    const contract = await this.findContractOrFail(contractId)
+    const role = this.resolvePartyRole(contract, actorId)
+    if (!role) {
+      if (isStaff) {
+        return getTerminationGroundsForRole('landlord')
+      }
+      throw new ForbiddenException('CONTRACT_TERMINATION_ACCESS_DENIED')
+    }
+    return getTerminationGroundsForRole(role)
+  }
+
+  /**
+   * Lấy danh sách các yêu cầu chấm dứt của hợp đồng (mới nhất trước)
+   */
+  async getRequests(
+    contractId: string,
+    actorId: string,
+    isStaff: boolean
+  ): Promise<ContractTerminationRequest[]> {
+    void isStaff
+    const contract = await this.findContractOrFail(contractId)
+    this.assertParticipantOrStaff(contract, actorId, isStaff)
+
+    return this.requestRepository.find({
+      where: { contractId },
+      order: { createdAt: 'DESC' },
+    })
+  }
+
+  /**
+   * Tạo yêu cầu thỏa thuận hoặc thông báo đơn phương chấm dứt hợp đồng
+   */
+  async create(
+    contractId: string,
+    input: CreateTerminationRequestInput,
+    actorId: string,
+    isStaff: boolean
+  ): Promise<ContractTerminationRequest> {
+    void isStaff
+    const contract = await this.findContractOrFail(contractId)
+
+    // Quyền (403) kiểm trước trạng thái (409); staff không tạo thay bên tham gia
+    const initiatorRole = this.resolvePartyRole(contract, actorId)
+    if (!initiatorRole) {
+      throw new ForbiddenException('CONTRACT_TERMINATION_ACCESS_DENIED')
+    }
+    if (contract.status !== 'active') {
+      throw new ConflictException('CONTRACT_TERMINATION_REQUIRES_ACTIVE')
+    }
+
+    const counterpartyId =
+      initiatorRole === 'tenant' ? contract.landlordId : contract.tenantId
+    const normalizedKey = input.idempotencyKey?.trim() ?? ''
+    if (!normalizedKey) {
+      throw new BadRequestException('IDEMPOTENCY_KEY_REQUIRED')
+    }
+    if (input.confirmSignature !== true) {
+      throw new BadRequestException('TERMINATION_SIGNATURE_REQUIRED')
+    }
+
+    // Kiểm tra yêu cầu đang mở (OPEN)
+    const existingRequests = await this.requestRepository.find({
+      where: { contractId },
+    })
+    const openRequest = existingRequests.find(r =>
+      CONTRACT_TERMINATION_OPEN_STATUSES.has(r.status)
+    )
+    if (openRequest) {
+      if (openRequest.idempotencyKey === normalizedKey) {
+        return openRequest
+      }
+      throw new ConflictException('CONTRACT_TERMINATION_ALREADY_OPEN')
+    }
+
+    // Kiểm tra căn cứ theo vai
+    if (input.mode === 'agreement') {
+      if (input.groundCode !== 'MUTUAL') {
+        throw new BadRequestException('TERMINATION_GROUND_NOT_ALLOWED_FOR_ROLE')
+      }
+    } else if (input.mode === 'unilateral') {
+      if (
+        !isGroundAllowedForRole(input.groundCode, initiatorRole, 'unilateral')
+      ) {
+        throw new BadRequestException('TERMINATION_GROUND_NOT_ALLOWED_FOR_ROLE')
+      }
+    } else {
+      throw new BadRequestException('TERMINATION_MODE_INVALID')
+    }
+
+    // Kiểm tra ngày hiệu lực
+    const now = new Date()
+    const dateValidation = validateTerminationEffectiveDate({
+      mode: input.mode,
+      effectiveDate: input.effectiveDate,
+      deliveredAt: now,
+      contractNoticeDays: contract.terminationNoticeDays,
+      contractEndDate: contract.endDate,
+    })
+
+    if (!dateValidation.valid) {
+      throw new BadRequestException({
+        code: dateValidation.errorCode,
+        message: dateValidation.message,
+        earliestEffectiveDate: dateValidation.earliestEffectiveDate,
+      })
+    }
+
+    const effectiveDate = startOfDayVietnam(input.effectiveDate)
+    const noticeDaysApplied =
+      input.mode === 'unilateral'
+        ? calculateNoticeDaysApplied(contract.terminationNoticeDays)
+        : null
+    const status: TerminationRequestStatus =
+      input.mode === 'agreement' ? 'pending-counterparty' : 'delivered'
+    const deliveredAt = now
+
+    // D4: Render PDF thông báo / biên bản đề nghị
+    const tempRequest: Pick<
+      ContractTerminationRequest,
+      | 'mode'
+      | 'initiatorRole'
+      | 'groundCode'
+      | 'reason'
+      | 'effectiveDate'
+      | 'deliveredAt'
+      | 'noticeDaysApplied'
+      | 'status'
+      | 'response'
+      | 'idempotencyKey'
+      | 'createdAt'
+    > = {
+      mode: input.mode,
+      initiatorRole,
+      groundCode: input.groundCode,
+      reason: input.reason?.trim() ?? '',
+      effectiveDate,
+      deliveredAt,
+      noticeDaysApplied,
+      status,
+      response: null,
+      idempotencyKey: normalizedKey,
+      createdAt: now,
+    }
+
+    const pdfBuffer = await renderTerminationNoticePdf(contract, tempRequest)
+    const documentHash = createHash('sha256').update(pdfBuffer).digest('hex')
+
+    const request = this.requestRepository.create({
+      contractId,
+      mode: input.mode,
+      initiatorRole,
+      initiatorId: actorId,
+      counterpartyId,
+      groundCode: input.groundCode,
+      reason: input.reason?.trim() ?? '',
+      attachments: input.attachments ?? [],
+      effectiveDate,
+      noticeDaysApplied,
+      status,
+      deliveredAt,
+      response: null,
+      idempotencyKey: normalizedKey,
+      documentHash,
+      initiatorSignature: {
+        signerId: actorId,
+        role: initiatorRole,
+        signedAt: now,
+        documentHash,
+      },
+      agreementDocumentHash: null,
+      evidence: null,
+    })
+
+    const savedRequest = await this.requestRepository.save(request)
+
+    // Cập nhật hợp đồng để workspace hiển thị nhanh không cần join (D1)
+    contract.terminationRequestId = savedRequest._id.toHexString()
+    contract.terminationEffectiveAt = effectiveDate
+    await this.contractRepository.save(contract)
+
+    // D4: Enqueue ledger outbox
+    await this.enqueueLedgerEvent(
+      contract,
+      savedRequest,
+      input.mode === 'agreement'
+        ? 'contract.termination-proposal'
+        : 'contract.termination-notice',
+      documentHash
+    )
+
+    // Gửi thông báo cho bên còn lại
+    await this.notifyCounterparty(
+      contract,
+      counterpartyId,
+      input.mode === 'agreement'
+        ? 'Đề nghị thỏa thuận chấm dứt hợp đồng'
+        : 'Thông báo đơn phương chấm dứt hợp đồng',
+      input.mode === 'agreement'
+        ? `Bên kia đề nghị thỏa thuận chấm dứt hợp đồng vào ngày ${effectiveDate.toLocaleDateString('vi-VN')}. Vui lòng phản hồi.`
+        : `Bên kia đã gửi thông báo đơn phương chấm dứt hợp đồng, có hiệu lực từ ngày ${effectiveDate.toLocaleDateString('vi-VN')}.`
+    )
+
+    return savedRequest
+  }
+
+  /**
+   * Đồng ý thỏa thuận chấm dứt hợp đồng (ký xác nhận)
+   */
+  async accept(
+    contractId: string,
+    requestId: string,
+    input: AcceptTerminationInput,
+    actorId: string
+  ): Promise<ContractTerminationRequest> {
+    const contract = await this.findContractOrFail(contractId)
+    const request = await this.findRequestOrFail(contractId, requestId)
+
+    // Quyền (403) trước; staff không ký thay bên tham gia
+    this.assertCounterparty(request, actorId)
+    if (request.mode !== 'agreement') {
+      throw new BadRequestException('REQUEST_MODE_NOT_AGREEMENT')
+    }
+    if (request.status !== 'pending-counterparty') {
+      throw new ConflictException('TERMINATION_REQUEST_NOT_PENDING')
+    }
+    if (contract.status !== 'active') {
+      throw new ConflictException('CONTRACT_TERMINATION_REQUIRES_ACTIVE')
+    }
+    if (
+      startOfDayVietnam(request.effectiveDate).getTime() <
+      startOfDayVietnam(new Date()).getTime()
+    ) {
+      throw new BadRequestException('TERMINATION_EFFECTIVE_DATE_INVALID')
+    }
+
+    if (!input.signatureHash || input.signatureHash !== request.documentHash) {
+      throw new BadRequestException('TERMINATION_SIGNATURE_DIGEST_MISMATCH')
+    }
+
+    request.status = 'accepted'
+    request.response = {
+      kind: 'accepted',
+      at: new Date(),
+      signatureHash: input.signatureHash,
+    }
+
+    // Biên bản có thông tin đồng ý: hash riêng, không ghi đè documentHash của đề nghị
+    const agreementPdf = await renderTerminationNoticePdf(contract, request)
+    request.agreementDocumentHash = createHash('sha256')
+      .update(agreementPdf)
+      .digest('hex')
+
+    const saved = await this.requestRepository.save(request)
+
+    await this.enqueueLedgerEvent(
+      contract,
+      saved,
+      'contract.termination-agreed',
+      saved.agreementDocumentHash ?? saved.documentHash
+    )
+
+    // Thông báo cho cả hai bên
+    const effectiveText = request.effectiveDate.toLocaleDateString('vi-VN')
+    await this.notifyCounterparty(
+      contract,
+      request.initiatorId,
+      'Thỏa thuận chấm dứt hợp đồng đã được đồng ý',
+      `Bên kia đã ký xác nhận đồng ý thỏa thuận chấm dứt hợp đồng ngày ${effectiveText}.`
+    )
+    await this.notifyCounterparty(
+      contract,
+      request.counterpartyId,
+      'Bạn đã đồng ý chấm dứt hợp đồng',
+      `Bạn đã ký xác nhận đồng ý thỏa thuận chấm dứt hợp đồng, có hiệu lực ngày ${effectiveText}.`
+    )
+
+    return saved
+  }
+
+  /**
+   * Từ chối thỏa thuận chấm dứt hợp đồng
+   */
+  async reject(
+    contractId: string,
+    requestId: string,
+    input: RejectTerminationInput,
+    actorId: string
+  ): Promise<ContractTerminationRequest> {
+    const contract = await this.findContractOrFail(contractId)
+    const request = await this.findRequestOrFail(contractId, requestId)
+
+    this.assertCounterparty(request, actorId)
+    if (request.mode !== 'agreement') {
+      throw new BadRequestException('REQUEST_MODE_NOT_AGREEMENT')
+    }
+    if (request.status !== 'pending-counterparty') {
+      throw new ConflictException('TERMINATION_REQUEST_NOT_PENDING')
+    }
+
+    request.status = 'rejected'
+    request.response = {
+      kind: 'rejected',
+      note: input.note?.trim() || null,
+      at: new Date(),
+    }
+
+    const saved = await this.requestRepository.save(request)
+
+    // Khôi phục trạng thái contract nếu request này đang gắn
+    if (contract.terminationRequestId === saved._id.toHexString()) {
+      contract.terminationRequestId = null
+      contract.terminationEffectiveAt = null
+      await this.contractRepository.save(contract)
+    }
+
+    // Thông báo cho người đề nghị
+    await this.notifyCounterparty(
+      contract,
+      request.initiatorId,
+      'Đề nghị thỏa thuận chấm dứt bị từ chối',
+      `Bên kia đã từ chối đề nghị thỏa thuận chấm dứt hợp đồng.${input.note ? ` Lý do: ${input.note}` : ''}`
+    )
+
+    return saved
+  }
+
+  /**
+   * Người đề nghị tự hủy đề nghị thỏa thuận đang chờ
+   */
+  async cancel(
+    contractId: string,
+    requestId: string,
+    actorId: string
+  ): Promise<ContractTerminationRequest> {
+    const contract = await this.findContractOrFail(contractId)
+    const request = await this.findRequestOrFail(contractId, requestId)
+
+    if (actorId !== request.initiatorId) {
+      throw new ForbiddenException('CONTRACT_TERMINATION_ACCESS_DENIED')
+    }
+    if (request.mode !== 'agreement') {
+      throw new BadRequestException('REQUEST_MODE_NOT_AGREEMENT')
+    }
+    if (request.status !== 'pending-counterparty') {
+      throw new ConflictException('TERMINATION_REQUEST_NOT_PENDING')
+    }
+
+    request.status = 'cancelled'
+    const saved = await this.requestRepository.save(request)
+
+    if (contract.terminationRequestId === saved._id.toHexString()) {
+      contract.terminationRequestId = null
+      contract.terminationEffectiveAt = null
+      await this.contractRepository.save(contract)
+    }
+
+    return saved
+  }
+
+  /**
+   * Bên nhận ghi nhận "đã nhận" thông báo đơn phương
+   */
+  async acknowledge(
+    contractId: string,
+    requestId: string,
+    actorId: string
+  ): Promise<ContractTerminationRequest> {
+    await this.findContractOrFail(contractId)
+    const request = await this.findRequestOrFail(contractId, requestId)
+
+    this.assertCounterparty(request, actorId)
+    if (request.mode !== 'unilateral') {
+      throw new BadRequestException('REQUEST_MODE_NOT_UNILATERAL')
+    }
+    if (request.status !== 'delivered') {
+      throw new ConflictException('TERMINATION_REQUEST_NOT_DELIVERED')
+    }
+
+    request.response = {
+      kind: 'acknowledged',
+      at: new Date(),
+    }
+
+    return this.requestRepository.save(request)
+  }
+
+  /**
+   * Bên nhận phản đối thông báo đơn phương kèm lý do
+   */
+  async object(
+    contractId: string,
+    requestId: string,
+    input: ObjectionTerminationInput,
+    actorId: string
+  ): Promise<ContractTerminationRequest> {
+    await this.findContractOrFail(contractId)
+    const request = await this.findRequestOrFail(contractId, requestId)
+
+    this.assertCounterparty(request, actorId)
+    if (request.mode !== 'unilateral') {
+      throw new BadRequestException('REQUEST_MODE_NOT_UNILATERAL')
+    }
+    if (request.status !== 'delivered') {
+      throw new ConflictException('TERMINATION_REQUEST_NOT_DELIVERED')
+    }
+
+    const note = input.note?.trim() ?? ''
+    if (!note) {
+      throw new BadRequestException('OBJECTION_NOTE_REQUIRED')
+    }
+
+    request.response = {
+      kind: 'objection',
+      note,
+      at: new Date(),
+    }
+
+    return this.requestRepository.save(request)
+  }
+
+  /**
+   * Tải PDF của thông báo / biên bản thỏa thuận
+   */
+  async getPdf(
+    contractId: string,
+    requestId: string,
+    actorId: string,
+    isStaff: boolean
+  ): Promise<{ buffer: Buffer; filename: string }> {
+    const contract = await this.findContractOrFail(contractId)
+    const request = await this.findRequestOrFail(contractId, requestId)
+    this.assertParticipantOrStaff(contract, actorId, isStaff)
+
+    const buffer = await renderTerminationNoticePdf(contract, request)
+    const modeName = request.mode === 'agreement' ? 'thoa-thuan' : 'thong-bao'
+    const filename = `${modeName}-cham-dut-${contract.contractCode || contractId}.pdf`
+
+    return { buffer, filename }
+  }
+
+  // ── Private helpers ──────────────────────────────────────────────────────────
+
+  private async findContractOrFail(contractId: string): Promise<Contract> {
+    if (!ObjectId.isValid(contractId)) {
+      throw new NotFoundException('CONTRACT_NOT_FOUND')
+    }
+    const contract = await this.contractRepository.findOne({
+      where: { _id: new ObjectId(contractId) },
+    })
+    if (!contract) {
+      throw new NotFoundException('CONTRACT_NOT_FOUND')
+    }
+    return contract
+  }
+
+  private async findRequestOrFail(
+    contractId: string,
+    requestId: string
+  ): Promise<ContractTerminationRequest> {
+    if (!ObjectId.isValid(requestId)) {
+      throw new NotFoundException('TERMINATION_REQUEST_NOT_FOUND')
+    }
+    const request = await this.requestRepository.findOne({
+      where: { _id: new ObjectId(requestId), contractId },
+    })
+    if (!request) {
+      throw new NotFoundException('TERMINATION_REQUEST_NOT_FOUND')
+    }
+    return request
+  }
+
+  private resolvePartyRole(
+    contract: Contract,
+    actorId: string
+  ): TerminationPartyRole | null {
+    if (actorId === contract.tenantId) return 'tenant'
+    if (actorId === contract.landlordId) return 'landlord'
+    return null
+  }
+
+  /** Chỉ bên nhận (counterparty) của yêu cầu mới được phản hồi; staff và người gửi bị chặn. */
+  private assertCounterparty(
+    request: ContractTerminationRequest,
+    actorId: string
+  ): void {
+    if (actorId !== request.counterpartyId) {
+      throw new ForbiddenException('CONTRACT_TERMINATION_ACCESS_DENIED')
+    }
+  }
+
+  private assertParticipantOrStaff(
+    contract: Contract,
+    actorId: string,
+    isStaff: boolean
+  ): void {
+    if (
+      actorId !== contract.tenantId &&
+      actorId !== contract.landlordId &&
+      !isStaff
+    ) {
+      throw new ForbiddenException('CONTRACT_TERMINATION_ACCESS_DENIED')
+    }
+  }
+
+  private async enqueueLedgerEvent(
+    contract: Contract,
+    request: ContractTerminationRequest,
+    eventType: string,
+    documentHash: string
+  ): Promise<void> {
+    if (!this.ledgerOutboxService) return
+    try {
+      await this.ledgerOutboxService.enqueue({
+        aggregateType: 'contract',
+        aggregateId: contract._id.toHexString(),
+        eventType,
+        action: 'recordContractAmendment',
+        args: [contract._id.toHexString(), documentHash],
+        metadata: {
+          contractId: contract._id.toHexString(),
+          requestId: request._id.toHexString(),
+          mode: request.mode,
+          groundCode: request.groundCode,
+          effectiveDate: request.effectiveDate.toISOString(),
+          details: { documentHash },
+        },
+      })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      this.logger.warn(
+        `Failed to enqueue ledger outbox for termination request [${request._id.toHexString()}]: ${msg}`
+      )
+    }
+  }
+
+  private async notifyCounterparty(
+    contract: Contract,
+    recipientId: string,
+    title: string,
+    body: string
+  ): Promise<void> {
+    if (!this.notificationsService) return
+    try {
+      await this.notificationsService.createNotification(
+        recipientId,
+        title,
+        body,
+        'CONTRACT_TERMINATION',
+        {
+          contractId: contract._id.toHexString(),
+          contractCode: contract.contractCode,
+        }
+      )
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      this.logger.warn(`Failed to send notification: ${msg}`)
+    }
+  }
+}

@@ -17,6 +17,7 @@ import {
   RentalOpsProcessMoveOutDeadlinesJob,
   RentalOpsProcessPaymentRemindersJob,
 } from './rental-ops.job'
+import { ContractTerminationJob } from './contract-termination.job'
 
 describe('job schedules (unchanged from the former @Cron decorators)', () => {
   const svc = {
@@ -32,6 +33,7 @@ describe('job schedules (unchanged from the former @Cron decorators)', () => {
     applyDueAmendments: jest.fn().mockResolvedValue(1),
     processMoveOutHandoverDeadlines: jest.fn().mockResolvedValue(2),
     processDepositStatementDeadlines: jest.fn().mockResolvedValue(3),
+    processTerminationJob: jest.fn().mockResolvedValue(1),
   }
   const cases: Array<[BaseJob, string, string | undefined, keyof typeof svc]> =
     [
@@ -100,6 +102,22 @@ describe('job schedules (unchanged from the former @Cron decorators)', () => {
         CronExpression.EVERY_HOUR,
         undefined,
         'processMoveOutHandoverDeadlines',
+      ],
+      [
+        new ContractTerminationJob(
+          { findOne: jest.fn() } as never,
+          {
+            find: jest.fn().mockImplementation(async () => {
+              await svc.processTerminationJob()
+              return []
+            }),
+          } as never,
+          { find: jest.fn().mockResolvedValue([]) } as never,
+          { applyTermination: jest.fn() } as never
+        ),
+        CronExpression.EVERY_DAY_AT_1AM,
+        undefined,
+        'processTerminationJob',
       ],
     ]
 

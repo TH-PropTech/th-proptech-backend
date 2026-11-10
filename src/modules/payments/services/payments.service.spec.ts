@@ -110,6 +110,7 @@ describe('PaymentsService', () => {
         cycleMonths: 3,
         periodStart: new Date('2030-01-01T00:00:00.000Z'),
         periodEnd: new Date('2030-03-31T00:00:00.000Z'),
+        description: 'Tiền thuê tháng 01/2030',
       })
     )
   })
@@ -669,8 +670,8 @@ describe('PaymentsService', () => {
     ).resolves.toEqual({ overdue: 0, reminders: 1 })
     expect(notificationService.createNotification).toHaveBeenCalledWith(
       'tenant-1',
-      'Rent payment reminder',
-      expect.stringContaining('2030-03-10'),
+      'Nhắc thanh toán tiền thuê',
+      expect.stringMatching(/^(?!.*Rent).*2030-03-10/),
       'PAYMENT_REMINDER',
       expect.objectContaining({ paymentId: reminderPayment._id.toString() })
     )

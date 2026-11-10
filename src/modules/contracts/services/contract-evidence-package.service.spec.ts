@@ -284,6 +284,48 @@ describe('ContractEvidencePackageService manifest builder (PROP-399 tasks 9.2/9.
       expect(plan.entries.find(e => e.path === 'manifest.json')).toBeUndefined()
     })
 
+    it('preserves termination request details and counterparty response in evidence/termination.json', () => {
+      const plan = service.buildPlan(
+        baseInput({
+          termination: {
+            reasonCode: 'LNO_172_3_A',
+            reasonHash: HASH,
+            requestId: 'req-123',
+            mode: 'unilateral',
+            initiatorRole: 'tenant',
+            groundCode: 'LNO_172_3_A',
+            reason: 'Nha hu hong',
+            effectiveDate: '2026-12-01',
+            deliveredAt: '2026-11-01',
+            status: 'delivered',
+            response: {
+              kind: 'objection',
+              note: 'Chủ nhà phản đối yêu cầu bồi thường',
+              at: '2026-11-02T10:00:00.000Z',
+            },
+            documentHash: HASH,
+          },
+        })
+      )
+
+      const termEntry = plan.entries.find(
+        e => e.path === 'evidence/termination.json'
+      )
+      expect(termEntry).toBeDefined()
+      expect(termEntry?.source.type).toBe('json')
+      if (termEntry?.source.type === 'json') {
+        const parsed = JSON.parse(termEntry.source.content) as {
+          requestId: string
+          mode: string
+          response: { kind: string; note: string }
+        }
+        expect(parsed.requestId).toBe('req-123')
+        expect(parsed.mode).toBe('unilateral')
+        expect(parsed.response.kind).toBe('objection')
+        expect(parsed.response.note).toContain('Chủ nhà phản đối')
+      }
+    })
+
     it('lists every entry with media type, byte length and SHA-256 in the manifest', () => {
       const plan = service.buildPlan(baseInput())
       expect(plan.manifest.entries).toEqual(

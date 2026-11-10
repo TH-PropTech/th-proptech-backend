@@ -34,6 +34,7 @@ import {
   resolveMoveOutResponseDays,
 } from '../utils/move-out.util'
 import { MoveOutSupportService } from './move-out-support.service'
+import { ContractsService } from '../../contracts/services/contracts.service'
 
 const MOVE_OUT_CONTRACT_STATUSES: ReadonlySet<string> = new Set([
   'active',
@@ -72,7 +73,8 @@ export class MoveOutHandoversService {
     @InjectRepository(MoveInSettlement)
     private readonly settlementRepo: Repository<MoveInSettlement>,
     private readonly support: MoveOutSupportService,
-    @Optional() private readonly storage?: StorageService
+    @Optional() private readonly storage?: StorageService,
+    @Optional() private readonly contractsService?: ContractsService
   ) {}
 
   async findByContract(
@@ -355,6 +357,12 @@ export class MoveOutHandoversService {
         : 'Biên bản trả nhà đã hoàn tất: hai bên đã xác nhận.',
       this.dataOf(saved)
     )
+    if (this.contractsService) {
+      const contract = await loadContract(this.contractRepo, saved.contractId)
+      if (contract.status === 'terminated') {
+        await this.contractsService.releaseApartmentForContract(contract)
+      }
+    }
   }
 
   /** D8: neo khi hoàn tất, dùng lại action `recordHandover` với id biên bản trả nhà. */
