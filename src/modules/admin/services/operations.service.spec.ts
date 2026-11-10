@@ -63,18 +63,17 @@ function createService(
     rejected: number
     total: number
   },
-  data: { bookings?: Doc[]; apartments?: Doc[]; tickets?: Doc[] } = {}
+  data: { bookings?: Doc[]; apartments?: Doc[] } = {}
 ): {
   service: OperationsService
   kycService: { countByStatus: jest.Mock }
-  repositories: Record<'booking' | 'apartment' | 'ticket', { find: jest.Mock }>
+  repositories: Record<'booking' | 'apartment', { find: jest.Mock }>
 } {
   const kycService = {
     countByStatus: jest.fn().mockResolvedValue(kycCounts),
   }
   const booking = fakeRepository(data.bookings ?? [])
   const apartment = fakeRepository(data.apartments ?? [])
-  const ticket = fakeRepository(data.tickets ?? [])
   const readCache = {
     wrap: jest.fn(
       (
@@ -90,13 +89,12 @@ function createService(
   Reflect.set(service, 'logger', { log: jest.fn() })
   Reflect.set(service, 'bookingRepo', booking)
   Reflect.set(service, 'apartmentRepo', apartment)
-  Reflect.set(service, 'ticketRepo', ticket)
   Reflect.set(service, 'kycService', kycService)
   Reflect.set(service, 'readCache', readCache as unknown as ReadCacheService)
   return {
     service,
     kycService,
-    repositories: { booking, apartment, ticket },
+    repositories: { booking, apartment },
   }
 }
 
@@ -156,17 +154,9 @@ describe('OperationsService read side (tính ở phía DB)', () => {
     { status: 'rented' },
     { status: 'rejected' },
   ]
-  const tickets: Doc[] = [
-    { status: 'open' },
-    { status: 'in_progress' },
-    { status: 'waiting_staff' },
-    { status: 'resolved' },
-    { status: 'closed' },
-    { status: 'closed' },
-  ]
 
   it('cho số liệu giống cách đếm cũ trên cùng dữ liệu', async () => {
-    const { service } = createService(noKyc, { bookings, apartments, tickets })
+    const { service } = createService(noKyc, { bookings, apartments })
 
     const stats = await service.getStats()
 
@@ -183,19 +173,12 @@ describe('OperationsService read side (tính ở phía DB)', () => {
       available: 2,
       rejected: 1,
     })
-    expect(stats.tickets).toEqual({
-      total: 6,
-      open: 1,
-      inProgress: 2,
-      resolved: 3,
-    })
   })
 
   it('không còn nạp toàn bộ document vào bộ nhớ', async () => {
     const { service, repositories } = createService(noKyc, {
       bookings,
       apartments,
-      tickets,
     })
 
     await service.getStats()

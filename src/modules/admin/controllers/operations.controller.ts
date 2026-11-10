@@ -19,7 +19,7 @@ export class OperationsController {
 
   /**
    * GET /api/v1/operations/stats
-   * Tổng hợp số liệu vận hành: bookings, KYC, apartments, tickets.
+   * Tổng hợp số liệu vận hành: bookings, KYC, apartments.
    */
   @Get('stats')
   @RequirePermission('read', 'Report')

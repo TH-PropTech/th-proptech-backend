@@ -6,7 +6,6 @@ import { AiModule } from '../ai/ai.module'
 import { UsersModule } from '../users/users.module'
 import { LegalDocument } from '../legal/schemas/legal-document.schema'
 import { PropertiesModule } from '../properties/properties.module'
-import { SupportTicket } from '../community/schemas/support-ticket.schema'
 import { SystemConfig } from '../properties/schemas/system-config.schema'
 import { GroqKeysController } from './controllers/groq-keys.controller'
 import { ListingFreshnessController } from './controllers/listing-freshness.controller'
@@ -29,7 +28,6 @@ import { PlatformRegulationsService } from './services/platform-regulations.serv
       // OperationsService
       Booking,
       Apartment,
-      SupportTicket,
       // PlatformRegulationsService (G-LEG: legal_documents, kind regulation/source)
       LegalDocument,
       // NavConfigService (SystemConfig scope 'admin-nav')
