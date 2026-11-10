@@ -4,6 +4,10 @@ import type { MigrationOptions, MigrationReport } from './migration.types'
 /**
  * G-RBAC: nhúng collection `permissions` vào `roles.permissions[]`.
  *
+ * Lưu ý: change `rbac-permissions-separate-collection` đưa quyền về lại collection `permissions` riêng;
+ * chiều ngược (`rollbackRolePermissionsEmbed`, chạy bằng `--rollback --only=019 --apply`) là đường
+ * chuyển dữ liệu chính thức sang mô hình đó. Chiều xuôi giữ lại để hoàn tác.
+ *
  * - Mặc định chạy thử (dry-run); chỉ ghi khi truyền `{ dryRun: false }`.
  * - Idempotent theo role: role đã có `permissions` (đã nhúng, kể cả sau khi chuyển code)
  *   bị bỏ qua, nên quyền đã xóa sau chuyển code KHÔNG bị hồi sinh. Ghi bằng một
@@ -57,7 +61,7 @@ export interface RolePermissionsMigrationDb {
   collection(name: string): MigrationCollection
 }
 
-/** Quyền nhúng (khớp `RolePermission` của `role.schema.ts`). */
+/** Quyền nhúng trong `roles.permissions[]` (hình dạng của dữ liệu đã nhúng; entity `Role` không còn trường này). */
 export type EmbeddedRolePermission = {
   _id: ObjectId
   action: string
