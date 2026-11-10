@@ -553,9 +553,10 @@ export class AiChatsService {
             apartmentsWithLandlord
               .map(apt => {
                 const aptId = apt._id ? apt._id.toString() : 'unknown'
-                return `- ID: ${aptId}, Tiêu đề: ${apt.title}, Giá: ${apt.priceMonthly}đ/tháng, Diện tích: ${apt.area}m2, Địa chỉ: ${apt.location || ''}, Chủ nhà: ${apt.landlordName}, SĐT chủ nhà: ${apt.landlordPhone}`
+                return `- ID: ${aptId}, Tiêu đề: ${apt.title}, Giá: ${apt.priceMonthly}đ/tháng, Diện tích: ${apt.area}m2, Địa chỉ: ${apt.location || ''}, Chủ nhà: ${apt.landlordName}`
               })
-              .join('\n')
+              .join('\n') +
+            '\n\n(Lưu ý: Các căn hộ trên đã được hiển thị dạng Thẻ Căn Hộ trực quan ở giao diện; chỉ phản hồi ngắn gọn 1-2 câu dẫn nhập và hỏi khách muốn xem căn nào, TUYỆT ĐỐI KHÔNG vẽ bảng markdown, KHÔNG lặp lại chi tiết và KHÔNG cung cấp SĐT chủ nhà)'
 
           // Map all search results to return as metadata for visual carousel rendering
           const propertyCards = apartmentsWithLandlord.map(apt => {
@@ -569,7 +570,6 @@ export class AiChatsService {
                 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=600&q=80',
               location: apt.location || 'Chưa cập nhật',
               landlordName: apt.landlordName,
-              landlordPhone: apt.landlordPhone,
             }
           })
 
@@ -591,7 +591,6 @@ export class AiChatsService {
                   'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=600&q=80',
                 location: firstApt.location || 'Chưa cập nhật',
                 landlordName: firstApt.landlordName,
-                landlordPhone: firstApt.landlordPhone,
               },
               propertyCards,
             }
@@ -820,7 +819,7 @@ export class AiChatsService {
     }
 
     // Guardrail Sanitizer: Nếu metadata có propertyCard hoặc propertyCards (kết quả tìm kiếm căn hộ),
-    // nhưng câu thoại do LLM trả về bị rỗng hoặc là câu báo lỗi mặc định
+    // nhưng câu thoại do LLM trả về bị rỗng, là câu báo lỗi mặc định, hoặc chứa bảng markdown vỡ layout
     if (
       metadata?.propertyCard ||
       (metadata?.propertyCards && metadata.propertyCards.length > 0)
@@ -831,6 +830,26 @@ export class AiChatsService {
       if (isFallbackError) {
         const count = metadata.propertyCards?.length || 1
         finalAnswer = `Dưới đây là ${count} căn hộ phù hợp với yêu cầu tìm kiếm của bạn:`
+      } else if (
+        /\|[^\n]+\|\s*\n\s*\|?[\s:-]+-[\s:-]*\|/.test(finalAnswer) ||
+        (finalAnswer.match(/\|/g)?.length ?? 0) >= 4
+      ) {
+        // Loại bỏ các dòng của bảng markdown để tránh vỡ giao diện bong bóng chat
+        const cleaned = finalAnswer
+          .split('\n')
+          .filter(
+            line =>
+              !/^\s*\|.*\|\s*$/.test(line) && !/^\s*[-|:\s]{3,}\s*$/.test(line)
+          )
+          .join('\n')
+          .replace(/\n{3,}/g, '\n\n')
+          .trim()
+        if (cleaned.length >= 20) {
+          finalAnswer = cleaned
+        } else {
+          const count = metadata.propertyCards?.length || 1
+          finalAnswer = `Dưới đây là ${count} căn hộ phù hợp với yêu cầu của bạn, bạn có thể xem chi tiết hoặc đặt lịch xem trực tiếp bên dưới:`
+        }
       }
     }
 
