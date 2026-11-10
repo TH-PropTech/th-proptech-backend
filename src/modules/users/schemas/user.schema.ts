@@ -166,17 +166,17 @@ export class User {
   @Column({ nullable: true })
   gender?: string
 
-  // ── SYSTEM ROLE & STATUS ──
+  // ── USER TYPE, ROLE & STATUS ──
   @Column({ type: 'string' })
-  role!: 'tenant' | 'landlord' | 'staff' | 'admin'
+  userType!: 'tenant' | 'landlord' | 'staff' | 'admin'
 
   /**
-   * Tên vai trò tùy chỉnh (`Role.name`, có `baseRole`) gán cho người dùng. Vai trò gốc `role`
-   * vẫn quyết định route nào dùng được; hồ sơ này chỉ thay bảng bật/tắt thao tác (RBAC).
+   * `_id` (chuỗi) của vai trò tùy chỉnh (`Role`, có `baseRole`) gán cho người dùng. Loại người dùng
+   * `userType` vẫn quyết định route nào dùng được; vai trò này chỉ thay bảng bật/tắt thao tác (RBAC).
    * Chỉ ghi bằng `updateOne`/`update`, không `save(User)` toàn document.
    */
   @Column({ type: 'string', nullable: true })
-  permissionProfile?: string | null
+  roleId?: string | null
 
   @Column({
     type: 'string',

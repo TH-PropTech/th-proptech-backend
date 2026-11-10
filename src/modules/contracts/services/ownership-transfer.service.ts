@@ -385,7 +385,7 @@ export class OwnershipTransferService {
   }
 
   private assertEligibleTarget(target: User): void {
-    if (target.status !== UserStatus.ACTIVE || target.role !== 'landlord') {
+    if (target.status !== UserStatus.ACTIVE || target.userType !== 'landlord') {
       throw new ConflictException('Target account must be an active landlord')
     }
   }

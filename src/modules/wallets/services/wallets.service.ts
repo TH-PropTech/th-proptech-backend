@@ -173,7 +173,7 @@ export class WalletsService {
 
   /**
    * Staff/admin observability: every user who owns at least one apartment
-   * listing (the real "landlord" set — `User.role` is not authoritative,
+   * listing (the real "landlord" set — `User.userType` is not authoritative,
    * any role can own listings) plus their payout-wallet link status.
    */
   async listLandlordWallets(

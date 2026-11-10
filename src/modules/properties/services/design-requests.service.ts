@@ -723,7 +723,7 @@ export class DesignRequestsService {
 
   private async usersWithRole(role: 'staff' | 'admin'): Promise<string[]> {
     const users = await this.userRepository.find({
-      where: { role, status: UserStatus.ACTIVE } as never,
+      where: { userType: role, status: UserStatus.ACTIVE } as never,
       take: MAX_FAN_OUT,
     })
     return users.map(u => u._id.toString())

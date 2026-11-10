@@ -146,8 +146,7 @@ function mockUsers(profile: string | null = null): MockUsers {
     countBy: jest.fn().mockResolvedValue(0),
     updateMany: jest.fn().mockResolvedValue({ modifiedCount: 0 }),
     aggregate: jest.fn(() => ({
-      toArray: (): Promise<unknown[]> =>
-        Promise.resolve([{ permissionProfile: profile }]),
+      toArray: (): Promise<unknown[]> => Promise.resolve([{ roleId: profile }]),
     })),
   }
 }
@@ -937,8 +936,8 @@ describe('RbacService', () => {
       roles.findOne.mockResolvedValue(custom)
       await service.deleteRole(custom._id.toString())
       expect(users.updateMany).toHaveBeenCalledWith(
-        { permissionProfile: 'kyc-reviewer' },
-        { $set: { permissionProfile: null } }
+        { roleId: custom._id.toString() },
+        { $set: { roleId: null } }
       )
     })
 
@@ -958,17 +957,17 @@ describe('RbacService', () => {
 
       expect(users.countBy).toHaveBeenCalledWith({
         _id: { $in: [a] },
-        role: 'staff',
+        userType: 'staff',
       })
       expect(users.updateMany).toHaveBeenNthCalledWith(
         1,
-        { permissionProfile: 'kyc-reviewer', _id: { $nin: [a] } },
-        { $set: { permissionProfile: null } }
+        { roleId: custom._id.toString(), _id: { $nin: [a] } },
+        { $set: { roleId: null } }
       )
       expect(users.updateMany).toHaveBeenNthCalledWith(
         2,
         { _id: { $in: [a] } },
-        { $set: { permissionProfile: 'kyc-reviewer' } }
+        { $set: { roleId: custom._id.toString() } }
       )
       expect(out).toEqual({ assigned: 1, removed: 2 })
     })
@@ -1006,6 +1005,7 @@ describe('RbacService', () => {
       const UID3 = new ObjectId().toString()
       const UID4 = new ObjectId().toString()
       const UID5 = new ObjectId().toString()
+      const KYC_ROLE_ID = new ObjectId()
 
       const setup = (profile: string | null): void => {
         build(profile)
@@ -1015,16 +1015,15 @@ describe('RbacService', () => {
             'Kyc',
             true,
           ]),
-          grant(role({ name: 'kyc-reviewer', baseRole: 'staff' }), [
-            'approve',
-            'Apartment',
-            false,
-          ]),
+          grant(
+            role({ _id: KYC_ROLE_ID, name: 'kyc-reviewer', baseRole: 'staff' }),
+            ['approve', 'Apartment', false]
+          ),
         ])
       }
 
       it('uses the custom role table instead of the base role', async () => {
-        setup('kyc-reviewer')
+        setup(KYC_ROLE_ID.toString())
         await expect(
           service.roleCan(['staff'], 'approve', 'Apartment', UID1)
         ).resolves.toBe(false)
@@ -1041,16 +1040,17 @@ describe('RbacService', () => {
       })
 
       it('ignores a custom role whose base role does not match the user, or that is switched off', async () => {
-        setup('kyc-reviewer')
+        setup(KYC_ROLE_ID.toString())
         await expect(
           service.roleCan(['tenant'], 'approve', 'Apartment', UID3)
         ).resolves.toBe(true)
 
-        build('kyc-reviewer')
+        build(KYC_ROLE_ID.toString())
         roles.find.mockResolvedValue([
           role({ name: 'staff', isSystem: true }),
           grant(
             role({
+              _id: KYC_ROLE_ID,
               name: 'kyc-reviewer',
               baseRole: 'staff',
               isActive: false,
@@ -1064,13 +1064,13 @@ describe('RbacService', () => {
       })
 
       it('does not look the profile up when there is no user id', async () => {
-        setup('kyc-reviewer')
+        setup(KYC_ROLE_ID.toString())
         await service.roleCan(['staff'], 'read', 'Kyc')
         expect(users.aggregate).not.toHaveBeenCalled()
       })
 
       it('caches the profile per user within the window', async () => {
-        setup('kyc-reviewer')
+        setup(KYC_ROLE_ID.toString())
         const id = UID5
         await service.roleCan(['staff'], 'read', 'Kyc', id)
         await service.roleCan(['staff'], 'read', 'Apartment', id)
