@@ -7,9 +7,18 @@ on:
 jobs:
   mirror:
     runs-on: ubuntu-latest
+    env:
+      MIRROR_PAT: ${{ secrets.MIRROR_PAT }}
+      TARGET: thachtaro2210/Th_proptech_BE
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
+      - name: Check token
+        run: |
+          [ -n "$MIRROR_PAT" ] || { echo "MIRROR_PAT is empty"; exit 1; }
+          echo "token length: ${#MIRROR_PAT}"
+          curl -s -o /dev/null -w "api status: %{http_code}\n" -H "Authorization: Bearer $MIRROR_PAT" "https://api.github.com/repos/$TARGET"
       - name: Push to personal repo
-        run: git push --force https://x-access-token:${{ secrets.MIRROR_PAT }}@github.com/thachtaro2210/Th_proptech_BE.git HEAD:main
+        run: git push --force "https://x-access-token:${MIRROR_PAT}@github.com/${TARGET}.git" HEAD:main
