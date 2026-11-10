@@ -34,7 +34,6 @@ import { Apartment } from '../modules/properties/schemas/apartment.schema'
 import type { KycInfo } from '../modules/users/schemas/user.schema'
 import { ObjectId } from 'mongodb'
 import { Contract } from '../modules/contracts/schemas/contract.schema'
-import { Project } from '../modules/properties/schemas/project.schema'
 import type { RecommendationHistory } from '../modules/activity-log/schemas/activity-log.schema'
 import { ActivityLog } from '../modules/activity-log/schemas/activity-log.schema'
 import { KindScopedActivityLogRepository } from '../modules/activity-log/utils/kind-scoped-activity-log.repository'
@@ -55,9 +54,6 @@ async function bootstrap(): Promise<void> {
     const contractRepository = app.get<Repository<Contract>>(
       getRepositoryToken(Contract)
     )
-    const projectRepository = app.get<Repository<Project>>(
-      getRepositoryToken(Project)
-    )
     const historyRepository = new KindScopedActivityLogRepository(
       app.get<Repository<ActivityLog>>(getRepositoryToken(ActivityLog)),
       'recommendation',
@@ -77,7 +73,6 @@ async function bootstrap(): Promise<void> {
         ],
       } as any,
     })
-    await projectRepository.delete({ name: 'Vinhomes Central Park' })
 
     // 2. Tạo tài khoản người dùng mẫu
     const saltRounds = 10
@@ -229,58 +224,6 @@ async function bootstrap(): Promise<void> {
     })
     logger.log('Tạo hồ sơ KYC mẫu thành công!')
 
-    // 4. Tạo các dự án (Projects) mẫu
-    logger.log('Đang tạo các dự án mẫu...')
-    await projectRepository.delete({
-      name: { $in: ['Vinhomes Central Park', 'Masteri Thảo Điền'] } as any,
-    })
-
-    // Dự án 1: Vinhomes Central Park
-    const projectVinhomes = projectRepository.create({
-      name: 'Vinhomes Central Park',
-      description:
-        'Khu đô thị hiện đại và cao cấp bậc nhất Việt Nam với công viên ven sông 14ha.',
-      location: '208 Nguyễn Hữu Cảnh, Phường 22, Bình Thạnh, TP.HCM',
-      city: 'Hồ Chí Minh',
-      district: 'Bình Thạnh',
-      investor: 'Vingroup',
-      amenities: [
-        'Công viên 14ha',
-        'Bệnh viện Vinmec',
-        'Trường học Vinschool',
-        'Trung tâm thương mại Landmark 81',
-      ],
-      images: [
-        'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=1200',
-        'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=1200',
-      ],
-    })
-    const savedProject1 = await projectRepository.save(projectVinhomes)
-    logger.log(`Tạo dự án mẫu thành công: ${savedProject1.name}`)
-
-    // Dự án 2: Masteri Thảo Điền
-    const projectMasteri = projectRepository.create({
-      name: 'Masteri Thảo Điền',
-      description:
-        'Dự án căn hộ cao cấp tại trung tâm Quận 2 cũ, kết nối trực tiếp ga metro Bến Thành - Suối Tiên.',
-      location: '159 Xa lộ Hà Nội, Thảo Điền, Quận 2, TP.HCM',
-      city: 'Hồ Chí Minh',
-      district: 'Quận 2',
-      investor: 'Thảo Điền Investment',
-      amenities: [
-        'Hồ bơi cảnh quan',
-        'Khu BBQ ngoài trời',
-        'Phòng Gym hiện đại',
-        'Trung tâm thương mại Vincom Mega Mall',
-      ],
-      images: [
-        'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=1200',
-        'https://images.unsplash.com/photo-1564013799919-ab600027ffc6?w=1200',
-      ],
-    })
-    const savedProject2 = await projectRepository.save(projectMasteri)
-    logger.log(`Tạo dự án mẫu thành công: ${savedProject2.name}`)
-
     // 5. Tạo các căn hộ (Apartments) mẫu
     logger.log('Đang tạo các căn hộ mẫu...')
     await apartmentRepository.delete({})
@@ -334,8 +277,7 @@ async function bootstrap(): Promise<void> {
       status: 'available',
       isVerified: true,
       landlordId: savedLandlord._id.toHexString(),
-      projectId: savedProject1._id.toHexString(),
-      projectName: savedProject1.name,
+      projectName: 'Vinhomes Central Park',
     })
     const savedApartment1 = await apartmentRepository.save(apartment1)
     logger.log(`Tạo căn hộ 1 thành công: ${savedApartment1.title}`)
@@ -389,7 +331,6 @@ async function bootstrap(): Promise<void> {
       status: 'available',
       isVerified: true,
       landlordId: savedIndividualLandlord._id.toHexString(),
-      projectId: null,
       projectName: null,
     })
     const savedApartment2 = await apartmentRepository.save(apartment2)
@@ -444,7 +385,6 @@ async function bootstrap(): Promise<void> {
       status: 'available',
       isVerified: true,
       landlordId: savedIndividualLandlord._id.toHexString(),
-      projectId: null,
       projectName: null,
     })
     const savedApartment3 = await apartmentRepository.save(apartment3)
@@ -492,8 +432,7 @@ async function bootstrap(): Promise<void> {
       status: 'available',
       isVerified: true,
       landlordId: savedLandlord._id.toHexString(),
-      projectId: savedProject2._id.toHexString(),
-      projectName: savedProject2.name,
+      projectName: 'Masteri Thảo Điền',
     })
     const savedApartment4 = await apartmentRepository.save(apartment4)
     logger.log(`Tạo căn hộ 4 thành công: ${savedApartment4.title}`)
@@ -540,7 +479,6 @@ async function bootstrap(): Promise<void> {
       status: 'available',
       isVerified: true,
       landlordId: savedIndividualLandlord._id.toHexString(),
-      projectId: null,
       projectName: null,
     })
     const savedApartment5 = await apartmentRepository.save(apartment5)
@@ -595,8 +533,7 @@ async function bootstrap(): Promise<void> {
       status: 'available',
       isVerified: true,
       landlordId: savedLandlord._id.toHexString(),
-      projectId: savedProject1._id.toHexString(),
-      projectName: savedProject1.name,
+      projectName: 'Vinhomes Central Park',
     })
     const savedApartment6 = await apartmentRepository.save(apartment6)
     logger.log(`Tạo căn hộ 6 thành công: ${savedApartment6.title}`)
@@ -643,8 +580,7 @@ async function bootstrap(): Promise<void> {
       status: 'available',
       isVerified: true,
       landlordId: savedLandlord._id.toHexString(),
-      projectId: savedProject2._id.toHexString(),
-      projectName: savedProject2.name,
+      projectName: 'Masteri Thảo Điền',
     })
     const savedApartment7 = await apartmentRepository.save(apartment7)
     logger.log(`Tạo căn hộ 7 thành công: ${savedApartment7.title}`)
@@ -698,7 +634,6 @@ async function bootstrap(): Promise<void> {
       status: 'available',
       isVerified: true,
       landlordId: savedIndividualLandlord._id.toHexString(),
-      projectId: null,
       projectName: null,
     })
     const savedApartment8 = await apartmentRepository.save(apartment8)
@@ -747,7 +682,6 @@ async function bootstrap(): Promise<void> {
       status: 'available',
       isVerified: true,
       landlordId: savedIndividualLandlord._id.toHexString(),
-      projectId: null,
       projectName: null,
     })
     const savedApartment9 = await apartmentRepository.save(apartment9)

@@ -31,7 +31,6 @@ function createApartment(overrides: Partial<Apartment> = {}): Apartment {
   return {
     _id: new ObjectId(),
     title: 'Căn hộ mẫu',
-    projectId: null,
     projectName: null,
     category: 'apartment',
     description: 'Căn hộ đầy đủ tiện nghi gần trung tâm thành phố',

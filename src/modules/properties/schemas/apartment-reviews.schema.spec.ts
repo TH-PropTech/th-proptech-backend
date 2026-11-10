@@ -25,7 +25,6 @@ describe('Apartment.reviews (G-REV)', () => {
       _id: new ObjectId(APARTMENT_ID),
       title: 'A',
       category: 'apartment',
-      projectId: null,
       projectName: null,
       description: '',
       location: '',

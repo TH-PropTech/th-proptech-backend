@@ -107,7 +107,6 @@ function createApartment(overrides: Partial<Apartment> = {}): Apartment {
   return {
     _id: new ObjectId(),
     title: 'Two-bedroom apartment',
-    projectId: null,
     projectName: null,
     category: 'apartment',
     description: 'Bright apartment',

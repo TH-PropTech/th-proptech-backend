@@ -13,7 +13,6 @@ export const RBAC_SUBJECTS = [
   'all',
   'User',
   'Kyc',
-  'Project',
   'Apartment',
   'Booking',
   'RentalApplication',
@@ -87,7 +86,7 @@ export const DEFAULT_ROLES: DefaultRole[] = [
     name: 'landlord',
     description: 'Chủ nhà — quản lý tin đăng, hợp đồng và thu nhập của mình',
     permissions: [
-      ...can('manage', 'Apartment', 'Project'),
+      ...can('manage', 'Apartment'),
       ...can('read', 'Booking', 'RentalApplication', 'RentalTransaction'),
       ...can('manage', 'Contract', 'Payout', 'Wallet'),
     ],
@@ -96,7 +95,7 @@ export const DEFAULT_ROLES: DefaultRole[] = [
     name: 'tenant',
     description: 'Người thuê — đặt lịch, thuê nhà, thanh toán',
     permissions: [
-      ...can('read', 'Apartment', 'Project'),
+      ...can('read', 'Apartment'),
       ...can('manage', 'Booking', 'RentalApplication'),
       ...can('read', 'Contract'),
       ...can('create', 'Payment', 'Dispute'),

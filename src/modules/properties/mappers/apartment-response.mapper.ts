@@ -99,7 +99,6 @@ export interface MobileApartmentResponse {
   id: string
   title: string
   projectName: string | null
-  projectId: string | null
   location: string
   city: string
   district: string
@@ -181,7 +180,6 @@ export interface LandlordApartmentResponse {
   approvedAt: Date | null
   expiresAt: Date | null
   projectName: string
-  projectId: string | null
   pricingMode: 'packages' | 'legacy'
   pricingRevision: number
   rentalPackages: RentalPackageResponse[]
@@ -247,7 +245,6 @@ export class ApartmentResponseMapper {
       approvedAt: apartment.approvedAt ?? null,
       expiresAt: apartment.expiresAt ?? null,
       projectName: apartment.projectName ?? '',
-      projectId: apartment.projectId ?? null,
       pricingMode: apartment.pricingMode ?? 'legacy',
       pricingRevision: apartment.pricingRevision ?? 0,
       rentalPackages: ApartmentResponseMapper.mapRentalPackages(apartment),
@@ -439,7 +436,6 @@ export class ApartmentResponseMapper {
       id: apartment._id.toString(),
       title: apartment.title,
       projectName: apartment.projectName || null,
-      projectId: apartment.projectId || null,
       location: apartment.location,
       city: apartment.city,
       district: apartment.district,

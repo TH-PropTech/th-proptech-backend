@@ -309,11 +309,6 @@ export class CreateApartmentDto {
   @MaxLength(200)
   title!: string
 
-  @ApiPropertyOptional({ description: 'ID dự án' })
-  @IsString()
-  @IsOptional()
-  projectId?: string | null
-
   @ApiPropertyOptional({ description: 'Tên dự án' })
   @IsString()
   @IsOptional()

@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import { Apartment } from './schemas/apartment.schema'
-import { Project } from './schemas/project.schema'
 import { ReviewCase } from './schemas/review-case.schema'
 import { SavedSearchRecord } from './schemas/saved-search-record.schema'
 import { FavoriteApartment } from './schemas/favorite-apartment.schema'
@@ -19,7 +18,6 @@ import { MaintenanceTicketsService } from './services/maintenance-tickets.servic
 import { ListingQualityService } from './services/listing-quality.service'
 import { ApartmentMediaUploadService } from './services/apartment-media-upload.service'
 import { ApartmentExpirationService } from './services/apartment-expiration.service'
-import { ProjectsService } from './services/projects.service'
 import { ListingFreshnessService } from './services/listing-freshness.service'
 import { SavedSearchesService } from './services/saved-searches.service'
 import { FavoritesService } from './services/favorites.service'
@@ -32,7 +30,6 @@ import { RecommendationsService } from './recommendations/services/recommendatio
 import { RecommendationConfigService } from './recommendations/services/recommendation-config.service'
 import { NaiveBayesEngine } from './recommendations/engine/naive-bayes.engine'
 import { ApartmentsController } from './controllers/apartments.controller'
-import { ProjectsController } from './controllers/projects.controller'
 import { SavedSearchesController } from './controllers/saved-searches.controller'
 import { FavoritesController } from './controllers/favorites.controller'
 import { PriceBenchmarkController } from './insights/controllers/price-benchmark.controller'
@@ -46,7 +43,6 @@ import { NotificationsModule } from '../notifications/notifications.module'
       Apartment,
       Contract,
       User,
-      Project,
       ReviewCase,
       SavedSearchRecord,
       FavoriteApartment,
@@ -65,7 +61,6 @@ import { NotificationsModule } from '../notifications/notifications.module'
     DesignRequestsService,
     ApartmentMediaUploadService,
     ApartmentExpirationService,
-    ProjectsService,
     ListingFreshnessService,
     SavedSearchesService,
     FavoritesService,
@@ -80,7 +75,6 @@ import { NotificationsModule } from '../notifications/notifications.module'
     ApartmentsController,
     ApartmentDesignsController,
     DesignRequestsController,
-    ProjectsController,
     SavedSearchesController,
     FavoritesController,
     PriceBenchmarkController,
@@ -93,7 +87,6 @@ import { NotificationsModule } from '../notifications/notifications.module'
     ApartmentsService,
     ApartmentDesignsService,
     ApartmentExpirationService,
-    ProjectsService,
     ListingFreshnessService,
     SavedSearchesService,
     FavoritesService,

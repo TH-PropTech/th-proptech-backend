@@ -121,9 +121,6 @@ export class Apartment {
   @Column()
   title!: string
 
-  @Column({ nullable: true })
-  projectId!: string | null
-
   @Column({ default: '', nullable: true })
   projectName!: string | null
 
