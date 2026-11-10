@@ -1,0 +1,15 @@
+name: Mirror to personal
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Push to personal repo
+        run: git push --force https://x-access-token:${{ secrets.MIRROR_PAT }}@github.com/thachtaro2210/Th_proptech_BE.git HEAD:main
