@@ -32,33 +32,27 @@ describe('ContractTerminationController', () => {
           { code: 'LNO_172_3_A', citation: 'C1', description: 'D1' },
         ]),
       getRequests: vi.fn().mockResolvedValue([{ _id: requestId, contractId }]),
-      create: vi
-        .fn()
-        .mockResolvedValue({
-          _id: requestId,
-          contractId,
-          status: 'pending-counterparty',
-        }),
+      create: vi.fn().mockResolvedValue({
+        _id: requestId,
+        contractId,
+        status: 'pending-counterparty',
+      }),
       accept: vi.fn().mockResolvedValue({ _id: requestId, status: 'accepted' }),
       reject: vi.fn().mockResolvedValue({ _id: requestId, status: 'rejected' }),
       cancel: vi
         .fn()
         .mockResolvedValue({ _id: requestId, status: 'cancelled' }),
-      acknowledge: vi
-        .fn()
-        .mockResolvedValue({
-          _id: requestId,
-          response: { kind: 'acknowledged' },
-        }),
+      acknowledge: vi.fn().mockResolvedValue({
+        _id: requestId,
+        response: { kind: 'acknowledged' },
+      }),
       object: vi
         .fn()
         .mockResolvedValue({ _id: requestId, response: { kind: 'objection' } }),
-      getPdf: vi
-        .fn()
-        .mockResolvedValue({
-          buffer: Buffer.from('%PDF-1.4'),
-          filename: 'test.pdf',
-        }),
+      getPdf: vi.fn().mockResolvedValue({
+        buffer: Buffer.from('%PDF-1.4'),
+        filename: 'test.pdf',
+      }),
     } as any
 
     controller = new ContractTerminationController(
