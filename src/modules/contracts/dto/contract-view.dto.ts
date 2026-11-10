@@ -475,6 +475,12 @@ export class ContractOverviewSnapshotDto {
   @ApiProperty()
   notarizationStatus!: string
 
+  @ApiPropertyOptional({ nullable: true })
+  terminationRequestId?: string | null
+
+  @ApiPropertyOptional({ nullable: true })
+  terminationEffectiveAt?: string | null
+
   @ApiProperty({ type: ContractExecutionPolicyViewDto })
   executionPolicy!: ContractExecutionPolicyViewDto
 }

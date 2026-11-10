@@ -53,6 +53,7 @@ function setup(
     settlement?: Row | null
     moveOutHandover?: Row | null
     depositStatement?: Row | null
+    terminationRequest?: Row | null
     governance?: Row | null
     events?: Row[]
     recordFails?: boolean
@@ -143,6 +144,7 @@ function setup(
     repo(options.settlement ?? null) as never,
     repo(options.moveOutHandover ?? null) as never,
     repo(options.depositStatement ?? null) as never,
+    repo(options.terminationRequest ?? null) as never,
     {
       getById: jest.fn().mockResolvedValue(options.governance ?? undefined),
     } as never,
@@ -724,6 +726,46 @@ describe('ContractEvidencePackageExportService (PROP-399 tasks 9.5/9.6)', () => 
         const names = entries.map(e => e.name)
         expect(names).toContain('evidence/move-out-handover.json')
         expect(names).not.toContain('evidence/deposit-statement.json')
+      })
+
+      it('exports the termination request with signature and objection', async () => {
+        const { entries } = await exportZip(
+          setup({
+            terminationRequest: {
+              _id: new ObjectId(),
+              mode: 'unilateral',
+              initiatorRole: 'tenant',
+              groundCode: 'LNO_172_3_A',
+              reason: 'Hu hong nang',
+              effectiveDate: new Date('2026-12-15'),
+              deliveredAt: new Date('2026-11-10'),
+              status: 'delivered',
+              documentHash: 'd'.repeat(64),
+              agreementDocumentHash: null,
+              initiatorSignature: {
+                role: 'tenant',
+                signedAt: new Date('2026-11-10'),
+                documentHash: 'd'.repeat(64),
+              },
+              response: {
+                kind: 'objection',
+                note: 'Khong dong y',
+                at: new Date('2026-11-11'),
+              },
+            },
+          }),
+          admin
+        )
+        const termination = json(entries, 'evidence/termination.json') as Row
+        expect(termination.documentHash).toBe('d'.repeat(64))
+        expect(termination.initiatorSignature).toMatchObject({
+          role: 'tenant',
+          documentHash: 'd'.repeat(64),
+        })
+        expect(termination.response).toMatchObject({
+          kind: 'objection',
+          note: 'Khong dong y',
+        })
       })
 
       it('omits move-out entries when the contract has no move-out records', async () => {

@@ -22,8 +22,21 @@ describe('reviewed lease template seed', () => {
     expect(seed.clauses.every(clause => clause.contentHash.length === 64)).toBe(
       true
     )
-    expect(seed.reviewReference).toContain('PROP-321')
-    expect(seed.reviewReference).toContain('PENALTY-CITATIONS')
+    expect(seed.reviewReference).toContain('PROP-399')
+    expect(seed.reviewReference).toContain('PARTY-TERMINATION')
+  })
+
+  it('contains Housing Law 172 grounds (>= 03 months rent debt) and platform notification clause in Điều 11', () => {
+    const seed = buildReviewedLeaseTemplateSeed('PRIVATE_CIVIL_APARTMENT_LEASE')
+    const article11 = seed.clauses[10]!
+
+    expect(article11.heading).toBe('Chấm dứt hợp đồng và sự kiện bất khả kháng')
+    expect(article11.content).toContain('từ 03 tháng trở lên')
+    expect(article11.content).toContain('khoản 2 Điều 172 Luật Nhà ở 2023')
+    expect(article11.content).toContain('khoản 3 Điều 172 Luật Nhà ở 2023')
+    expect(article11.content).toContain(
+      'nền tảng TH-PropTech có giá trị pháp lý tương đương'
+    )
   })
 
   it('declares the move-out variable as allowed and referenced by Điều 9', () => {

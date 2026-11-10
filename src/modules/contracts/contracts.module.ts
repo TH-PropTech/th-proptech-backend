@@ -48,6 +48,9 @@ import { OccupantChangeRequest } from './schemas/occupant-change-request.schema'
 import { OccupantChangeRequestController } from './controllers/occupant-change-request.controller'
 import { OccupantChangeRequestService } from './services/occupant-change-request.service'
 import { DepositConfirmationResolver } from './services/deposit-confirmation.resolver'
+import { ContractTerminationRequest } from './schemas/contract-termination-request.schema'
+import { ContractTerminationService } from './services/contract-termination.service'
+import { ContractTerminationController } from './controllers/contract-termination.controller'
 import { FlowNotificationService } from './flow/flow-notification.service'
 import { NotificationsModule } from '../notifications/notifications.module'
 import { MoveInSettlement } from '../rental/schemas/move-in-settlement.schema'
@@ -90,6 +93,7 @@ import { WalletsModule } from '../wallets/wallets.module'
       RentalApplication,
       PropertyOwnershipTransfer,
       PropertyOwnershipTransferRecord,
+      ContractTerminationRequest,
     ]),
     LegalModule,
     FabricModule,
@@ -111,9 +115,11 @@ import { WalletsModule } from '../wallets/wallets.module'
     OccupantChangeRequestController,
     ContractLayoutsController,
     OwnershipTransferController,
+    ContractTerminationController,
   ],
   providers: [
     ContractsService,
+    ContractTerminationService,
     DepositAgreementsService,
     ContractArtifactService,
     ContractDocumentProjector,
@@ -164,6 +170,7 @@ import { WalletsModule } from '../wallets/wallets.module'
   ],
   exports: [
     ContractsService,
+    ContractTerminationService,
     DepositAgreementsService,
     ContractArtifactService,
     ContractDocumentProjector,

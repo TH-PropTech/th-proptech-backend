@@ -314,6 +314,12 @@ export class Contract {
   terminationTxHash?: string | null
 
   @Column({ nullable: true })
+  terminationRequestId?: string | null
+
+  @Column({ nullable: true })
+  terminationEffectiveAt?: Date | null
+
+  @Column({ nullable: true })
   packageSnapshot?: RentalPackageSnapshot | null
 
   @Column({ nullable: true })

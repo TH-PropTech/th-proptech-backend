@@ -1,0 +1,280 @@
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return , @typescript-eslint/require-await */
+import { ObjectId } from 'mongodb'
+import { CronExpression } from '@nestjs/schedule'
+import { ContractTerminationJob } from './contract-termination.job'
+import type { Contract } from '../../contracts/schemas/contract.schema'
+import type { ContractTerminationRequest } from '../../contracts/schemas/contract-termination-request.schema'
+import type { Payment } from '../../payments/schemas/payment.schema'
+
+describe('ContractTerminationJob', () => {
+  let job: ContractTerminationJob
+  let mockContractRepo: any
+  let mockRequestRepo: any
+  let mockPaymentRepo: any
+  let mockContractsService: any
+  let mockNotificationsService: any
+
+  const contractId = new ObjectId().toHexString()
+  const requestId = new ObjectId().toHexString()
+  const tenantId = 'tenant-1'
+  const landlordId = 'landlord-1'
+
+  beforeEach(() => {
+    mockContractRepo = {
+      findOne: vi.fn(),
+      save: vi.fn(),
+    }
+    mockRequestRepo = {
+      find: vi.fn(),
+      save: vi.fn().mockImplementation(async r => r),
+    }
+    mockPaymentRepo = {
+      find: vi.fn(),
+      save: vi.fn().mockImplementation(async p => p),
+    }
+    mockContractsService = {
+      applyTermination: vi.fn(),
+    }
+    mockNotificationsService = {
+      createNotification: vi.fn().mockResolvedValue(undefined),
+    }
+
+    job = new ContractTerminationJob(
+      mockContractRepo,
+      mockRequestRepo,
+      mockPaymentRepo,
+      mockContractsService,
+      mockNotificationsService
+    )
+  })
+
+  it('has correct name and cron schedule', () => {
+    expect(job.name).toBe('contract-termination-effective')
+    expect(job.cron).toBe(CronExpression.EVERY_DAY_AT_1AM)
+  })
+
+  it('processes due termination requests, terminates contracts, waives future unpaid rent, and marks request effective', async () => {
+    const effectiveDate = new Date('2026-11-10T00:00:00Z')
+    const today = new Date('2026-11-10T08:00:00Z')
+
+    const request: ContractTerminationRequest = {
+      _id: new ObjectId(requestId),
+      contractId,
+      mode: 'unilateral',
+      initiatorId: tenantId,
+      counterpartyId: landlordId,
+      groundCode: 'LNO_172_3_A',
+      reason: 'Hu hong nang',
+      effectiveDate,
+      status: 'delivered',
+    } as unknown as ContractTerminationRequest
+
+    mockRequestRepo.find.mockResolvedValue([request])
+
+    const contract: Contract = {
+      _id: new ObjectId(contractId),
+      contractCode: 'HD-001',
+      status: 'active',
+      tenantId,
+      landlordId,
+    } as unknown as Contract
+
+    mockContractRepo.findOne.mockResolvedValue(contract)
+
+    const pastPayment: Payment = {
+      _id: new ObjectId(),
+      contractId,
+      status: 'unpaid',
+      dueDate: new Date('2026-11-05T00:00:00Z'), // dueDate <= effectiveDate
+    } as unknown as Payment
+
+    const futurePayment: Payment = {
+      _id: new ObjectId(),
+      contractId,
+      status: 'unpaid',
+      dueDate: new Date('2026-11-20T00:00:00Z'), // dueDate > effectiveDate
+    } as unknown as Payment
+
+    mockPaymentRepo.find.mockResolvedValue([pastPayment, futurePayment])
+
+    const processed = await job.run(today)
+    expect(processed).toBe(1)
+
+    // 1. Contract terminated via applyTermination (without releasing apartment)
+    expect(mockContractsService.applyTermination).toHaveBeenCalledWith(
+      contract,
+      expect.objectContaining({
+        actorId: tenantId,
+        reasonCode: 'LNO_172_3_A',
+        terminationRequestId: requestId,
+      })
+    )
+
+    // 2. Future payment waived, past unpaid payment kept untouched
+    expect(futurePayment.status).toBe('waived')
+    expect(pastPayment.status).toBe('unpaid')
+    expect(mockPaymentRepo.save).toHaveBeenCalledWith(futurePayment)
+    expect(mockPaymentRepo.save).not.toHaveBeenCalledWith(pastPayment)
+
+    // 3. Request marked as effective
+    expect(request.status).toBe('effective')
+    expect(mockRequestRepo.save).toHaveBeenCalledWith(request)
+
+    // 4. Notifications sent to both parties
+    expect(mockNotificationsService.createNotification).toHaveBeenCalledTimes(2)
+  })
+
+  it('skips requests whose effectiveDate is in the future', async () => {
+    const futureDate = new Date('2026-11-20T00:00:00Z')
+    const today = new Date('2026-11-10T08:00:00Z')
+
+    const request: ContractTerminationRequest = {
+      _id: new ObjectId(requestId),
+      contractId,
+      effectiveDate: futureDate,
+      status: 'accepted',
+    } as unknown as ContractTerminationRequest
+
+    mockRequestRepo.find.mockResolvedValue([request])
+
+    const processed = await job.run(today)
+    expect(processed).toBe(0)
+    expect(mockContractsService.applyTermination).not.toHaveBeenCalled()
+  })
+
+  it('is idempotent when re-run on already terminated contract with same terminationRequestId', async () => {
+    const effectiveDate = new Date('2026-11-10T00:00:00Z')
+    const today = new Date('2026-11-10T08:00:00Z')
+
+    const request: ContractTerminationRequest = {
+      _id: new ObjectId(requestId),
+      contractId,
+      effectiveDate,
+      status: 'accepted',
+      initiatorId: tenantId,
+      counterpartyId: landlordId,
+    } as unknown as ContractTerminationRequest
+
+    mockRequestRepo.find.mockResolvedValue([request])
+
+    const contract: Contract = {
+      _id: new ObjectId(contractId),
+      contractCode: 'HD-001',
+      status: 'terminated',
+      terminationRequestId: requestId,
+    } as unknown as Contract
+
+    mockContractRepo.findOne.mockResolvedValue(contract)
+    mockPaymentRepo.find.mockResolvedValue([])
+
+    const processed = await job.run(today)
+    expect(processed).toBe(1)
+    // Does not call applyTermination again since contract is already terminated with same requestId
+    expect(mockContractsService.applyTermination).not.toHaveBeenCalled()
+    expect(request.status).toBe('effective')
+  })
+
+  it('keeps processing other requests when one request throws', async () => {
+    const today = new Date('2026-11-10T08:00:00Z')
+    const effectiveDate = new Date('2026-11-10T00:00:00Z')
+    const otherContractId = new ObjectId().toHexString()
+    const otherRequestId = new ObjectId().toHexString()
+
+    const failing = {
+      _id: new ObjectId(requestId),
+      contractId,
+      mode: 'unilateral',
+      initiatorId: tenantId,
+      counterpartyId: landlordId,
+      groundCode: 'LNO_172_3_A',
+      reason: 'x',
+      effectiveDate,
+      status: 'delivered',
+    } as unknown as ContractTerminationRequest
+    const healthy = {
+      ...failing,
+      _id: new ObjectId(otherRequestId),
+      contractId: otherContractId,
+    }
+    mockRequestRepo.find.mockResolvedValue([failing, healthy])
+
+    mockContractRepo.findOne.mockImplementation(
+      async ({ where }: { where: { _id: ObjectId } }) =>
+        ({
+          _id: where._id,
+          contractCode: 'HD',
+          status: 'active',
+        }) as unknown as Contract
+    )
+    mockContractsService.applyTermination
+      .mockRejectedValueOnce(new Error('ledger down'))
+      .mockResolvedValueOnce(undefined)
+    mockPaymentRepo.find.mockResolvedValue([])
+
+    const processed = await job.run(today)
+
+    expect(processed).toBe(1)
+    expect(failing.status).toBe('delivered')
+    expect(healthy.status).toBe('effective')
+  })
+
+  it.each(['completed', 'cancelled'])(
+    'cancels the request without waiving payments when the contract is %s',
+    async status => {
+      const today = new Date('2026-11-10T08:00:00Z')
+      const request = {
+        _id: new ObjectId(requestId),
+        contractId,
+        mode: 'unilateral',
+        initiatorId: tenantId,
+        counterpartyId: landlordId,
+        groundCode: 'LNO_172_3_A',
+        reason: 'x',
+        effectiveDate: new Date('2026-11-10T00:00:00Z'),
+        status: 'delivered',
+      } as unknown as ContractTerminationRequest
+      mockRequestRepo.find.mockResolvedValue([request])
+      mockContractRepo.findOne.mockResolvedValue({
+        _id: new ObjectId(contractId),
+        status,
+      })
+
+      const processed = await job.run(today)
+
+      expect(processed).toBe(0)
+      expect(request.status).toBe('cancelled')
+      expect(mockContractsService.applyTermination).not.toHaveBeenCalled()
+      expect(mockPaymentRepo.find).not.toHaveBeenCalled()
+    }
+  )
+
+  it('is a no-op when staff termination already cancelled the request (not returned by the open-status query)', async () => {
+    mockRequestRepo.find.mockResolvedValue([])
+
+    await expect(job.run(new Date('2026-11-10T08:00:00Z'))).resolves.toBe(0)
+
+    expect(mockContractRepo.findOne).not.toHaveBeenCalled()
+    expect(mockRequestRepo.save).not.toHaveBeenCalled()
+    expect(mockContractsService.applyTermination).not.toHaveBeenCalled()
+  })
+
+  it('cancels a leftover request when the contract was terminated by staff (null pointer)', async () => {
+    const request = {
+      _id: new ObjectId(requestId),
+      contractId,
+      effectiveDate: new Date('2026-11-10T00:00:00Z'),
+      status: 'delivered',
+    } as unknown as ContractTerminationRequest
+    mockRequestRepo.find.mockResolvedValue([request])
+    mockContractRepo.findOne.mockResolvedValue({
+      _id: new ObjectId(contractId),
+      status: 'terminated',
+      terminationRequestId: null,
+    })
+
+    await expect(job.run(new Date('2026-11-10T08:00:00Z'))).resolves.toBe(0)
+
+    expect(request.status).toBe('cancelled')
+    expect(mockPaymentRepo.find).not.toHaveBeenCalled()
+  })
+})

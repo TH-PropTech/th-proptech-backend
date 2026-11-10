@@ -19,6 +19,7 @@ type AmendmentTestSetup = {
     dueDate: Date
     amount: number
     periodKey: string
+    description?: string
     governingAmendmentId?: string
     governingAmendmentHash?: string | null
   }>
@@ -99,6 +100,7 @@ describe('ContractAmendmentService', () => {
       dueDate: Date
       amount: number
       periodKey: string
+      description?: string
       governingAmendmentId?: string
       governingAmendmentHash?: string | null
     }> = [
@@ -252,6 +254,7 @@ describe('ContractAmendmentService', () => {
       expect.objectContaining({ monthlyRent: 17_000_000 })
     )
     expect(payments[0]!.amount).toBe(17_000_000)
+    expect(payments[0]!.description).toBe('Tiền thuê tháng 10/2026')
     expect(payments[0]!.governingAmendmentId).toBe(amendment._id.toHexString())
     expect(payments[1]!.amount).toBe(15_000_000)
     expect(ledgerOutboxService.enqueue).toHaveBeenCalledWith(

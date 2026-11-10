@@ -706,8 +706,9 @@ describe('ContractsService.terminateContract', () => {
     }
   }
 
-  it('terminates an active contract, releases the apartment, and enqueues a sanitized ledger event', async () => {
+  it('terminates an active contract, keeps apartment reserved until move-out, and enqueues a sanitized ledger event', async () => {
     const context = createTerminationService()
+    context.apartment.status = 'rented'
 
     const result = await context.service.terminateContract(
       context.contract._id.toHexString(),
@@ -718,8 +719,7 @@ describe('ContractsService.terminateContract', () => {
     )
 
     expect(result.status).toBe('terminated')
-    expect(context.apartment.status).toBe('available')
-    expect(context.apartment.isVerified).toBe(true)
+    expect(context.apartment.status).toBe('rented') // apartment is NOT released immediately upon termination
     expect(context.ledgerOutboxService.enqueue).toHaveBeenCalledWith(
       expect.objectContaining({
         action: 'terminateContract',
@@ -732,6 +732,11 @@ describe('ContractsService.terminateContract', () => {
         ],
       })
     )
+
+    // D6: Apartment is released via releaseApartmentForContract
+    await context.service.releaseApartmentForContract(result)
+    expect(context.apartment.status).toBe('available')
+    expect(context.apartment.isVerified).toBe(true)
   })
 
   it('replays the same idempotency key without changing state or creating a second event', async () => {
@@ -754,7 +759,7 @@ describe('ContractsService.terminateContract', () => {
     )
 
     expect(context.contractRepository.save).toHaveBeenCalledTimes(1)
-    expect(context.apartmentRepository.save).toHaveBeenCalledTimes(1)
+    expect(context.apartmentRepository.save).not.toHaveBeenCalled()
     expect(context.ledgerOutboxService.enqueue).toHaveBeenCalledTimes(1)
   })
 
@@ -797,6 +802,118 @@ describe('ContractsService.terminateContract', () => {
         'term-1'
       )
     ).rejects.toThrow('TERMINATION_FIELDS_REQUIRED')
+  })
+})
+
+describe('ContractsService.terminateContract open termination requests (B2)', () => {
+  function setup(
+    requests: Array<{ status: string }>,
+    withRepo = true
+  ): {
+    service: ContractsService
+    contract: Contract
+    requestRepository: { find: jest.Mock; save: jest.Mock }
+  } {
+    const contract = {
+      _id: new ObjectId('507f1f77bcf86cd799439011'),
+      status: 'active' as const,
+      terminationRequestId: '6af2e459cb3d386b06988abf',
+      tenantId: 'tenant-1',
+      landlordId: 'landlord-1',
+    } as unknown as Contract
+    const requestRepository = {
+      find: jest.fn().mockResolvedValue(requests),
+      save: jest.fn((v: unknown): Promise<unknown> => Promise.resolve(v)),
+    }
+    const service = Object.create(
+      ContractsService.prototype
+    ) as ContractsService
+    Reflect.set(service, 'contractRepository', {
+      save: jest.fn((v: unknown): Promise<unknown> => Promise.resolve(v)),
+    })
+    Reflect.set(service, 'ledgerOutboxService', {
+      enqueue: jest.fn().mockResolvedValue({}),
+    })
+    if (withRepo) {
+      Reflect.set(service, 'terminationRequestRepository', requestRepository)
+    }
+    jest.spyOn(service, 'findOne').mockResolvedValue(contract)
+    return { service, contract, requestRepository }
+  }
+  const terminate = (
+    s: ContractsService,
+    c: Contract,
+    key = 'k1'
+  ): Promise<Contract> =>
+    s.terminateContract(c._id.toHexString(), 'staff-1', 'CODE', 'Reason', key)
+
+  it.each(['delivered', 'accepted', 'pending-counterparty'])(
+    'cancels an open %s request and clears the pointer',
+    async status => {
+      const request = { status }
+      const { service, contract, requestRepository } = setup([request])
+
+      const result = await terminate(service, contract)
+
+      expect(request.status).toBe('cancelled')
+      expect(requestRepository.save).toHaveBeenCalledWith(request)
+      expect(result.terminationRequestId).toBeNull()
+      expect(result.terminationEffectiveAt).toEqual(result.terminatedAt)
+      expect(requestRepository.find).toHaveBeenCalledWith({
+        where: {
+          contractId: contract._id.toHexString(),
+          status: expect.any(Object) as unknown,
+        },
+      })
+    }
+  )
+
+  it('saves nothing when there is no open request but still clears the pointer', async () => {
+    const { service, contract, requestRepository } = setup([])
+    const result = await terminate(service, contract)
+    expect(requestRepository.save).not.toHaveBeenCalled()
+    expect(result.terminationRequestId).toBeNull()
+  })
+
+  it('does not throw when the request repository is absent (Optional)', async () => {
+    const { service, contract } = setup([], false)
+    const result = await terminate(service, contract)
+    expect(result.status).toBe('terminated')
+    expect(result.terminationRequestId).toBeNull()
+  })
+
+  it('does not cancel twice on a same-key replay', async () => {
+    const { service, contract, requestRepository } = setup([
+      { status: 'delivered' },
+    ])
+    await terminate(service, contract)
+    requestRepository.find.mockClear()
+    requestRepository.save.mockClear()
+    await terminate(service, contract)
+    expect(requestRepository.find).not.toHaveBeenCalled()
+    expect(requestRepository.save).not.toHaveBeenCalled()
+  })
+
+  it('job path keeps the pointer and does not cancel its own request', async () => {
+    const { service, contract, requestRepository } = setup([
+      { status: 'delivered' },
+    ])
+    const result = await service.applyTermination(contract, {
+      actorId: 'u1',
+      reasonCode: 'CODE',
+      reason: 'Reason',
+      idempotencyKey: 'termination-job:abc',
+      terminationRequestId: 'req-1',
+    })
+    expect(result.terminationRequestId).toBe('req-1')
+    expect(requestRepository.find).not.toHaveBeenCalled()
+    expect(requestRepository.save).not.toHaveBeenCalled()
+  })
+
+  it('propagates repository errors', async () => {
+    const { service, contract, requestRepository } = setup([])
+    requestRepository.find.mockRejectedValue(new Error('db down'))
+    await expect(terminate(service, contract)).rejects.toThrow('db down')
   })
 })
 

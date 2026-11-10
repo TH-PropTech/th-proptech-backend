@@ -60,6 +60,11 @@ export interface ContractFlowFacts {
   fees?: { tenantDue: boolean; landlordDue: boolean }
   /** Biên bản trả nhà và bảng khấu trừ cọc; vắng mặt = chưa có bản ghi nào. */
   moveOut?: MoveOutFacts
+  /** Trạng thái yêu cầu chấm dứt của hợp đồng (D1) */
+  termination?: {
+    requestId: string | null
+    effectiveAt: Date | null
+  }
 }
 
 type StageEvaluation = {
