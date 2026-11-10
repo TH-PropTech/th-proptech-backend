@@ -570,7 +570,6 @@ export class AiChatsService {
                 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=600&q=80',
               location: apt.location || 'Chưa cập nhật',
               landlordName: apt.landlordName,
-              landlordPhone: apt.landlordPhone,
             }
           })
 
@@ -592,7 +591,6 @@ export class AiChatsService {
                   'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=600&q=80',
                 location: firstApt.location || 'Chưa cập nhật',
                 landlordName: firstApt.landlordName,
-                landlordPhone: firstApt.landlordPhone,
               },
               propertyCards,
             }

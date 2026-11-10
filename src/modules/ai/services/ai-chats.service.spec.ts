@@ -183,6 +183,8 @@ describe('AiChatsService', () => {
         'Dưới đây là 1 căn hộ phù hợp với yêu cầu tìm kiếm của bạn:'
       )
       expect(result.metadata?.propertyCards?.length).toBe(1)
+      expect(result.metadata?.propertyCards?.[0]?.landlordPhone).toBeUndefined()
+      expect(result.metadata?.propertyCard?.landlordPhone).toBeUndefined()
     })
 
     it('Lọc bỏ bảng markdown khi kết quả tìm kiếm có propertyCards', async () => {
@@ -239,6 +241,8 @@ describe('AiChatsService', () => {
         'Bạn có muốn tôi hỗ trợ đặt lịch xem căn hộ nào không?'
       )
       expect(result.metadata?.propertyCards?.length).toBe(1)
+      expect(result.metadata?.propertyCards?.[0]?.landlordPhone).toBeUndefined()
+      expect(result.metadata?.propertyCard?.landlordPhone).toBeUndefined()
     })
 
     it('Guardrail Sanitizer: Tự động phục hồi chi tiết lịch hẹn khi create_booking_draft thành công nhưng LLM turn 2 trả về câu lỗi mặc định', async () => {
