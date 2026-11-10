@@ -6,6 +6,7 @@ on:
 
 jobs:
   mirror:
+    if: github.repository_owner == 'TH-PropTech'
     runs-on: ubuntu-latest
     env:
       MIRROR_PAT: ${{ secrets.MIRROR_PAT }}
