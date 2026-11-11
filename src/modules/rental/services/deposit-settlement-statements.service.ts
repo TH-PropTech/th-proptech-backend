@@ -25,7 +25,10 @@ import {
   computeLatePenalty,
   daysLateBetween,
 } from '../../payments/utils/late-penalty'
-import { buildMoveInSettlementArgs } from '../../fabric/utils/ledger-action-args'
+import {
+  buildDepositRefundArgs,
+  buildDepositStatementArgs,
+} from '../../fabric/utils/ledger-action-args'
 import {
   DepositSettlementStatement,
   type DepositRefundLateInterest,
@@ -700,9 +703,9 @@ export class DepositSettlementStatementsService {
         aggregateType: 'deposit-statement',
         aggregateId: id,
         eventType: 'deposit-statement.submitted',
-        action: 'recordMoveInSettlement',
-        args: buildMoveInSettlementArgs({
-          settlementId: id,
+        action: 'recordDepositStatement',
+        args: buildDepositStatementArgs({
+          statementId: id,
           contractId: statement.contractId,
           manifestHash,
           manifestSchemaVersion: EVIDENCE_SCHEMA_VERSION,
@@ -743,9 +746,9 @@ export class DepositSettlementStatementsService {
         aggregateType: 'deposit-refund',
         aggregateId: id,
         eventType: `deposit-refund.${refund.id}`,
-        action: 'recordMoveInSettlement',
-        args: buildMoveInSettlementArgs({
-          settlementId: `${id}-${refund.id}`,
+        action: 'recordDepositRefund',
+        args: buildDepositRefundArgs({
+          refundKey: `${id}-${refund.id}`,
           contractId: statement.contractId,
           manifestHash,
           manifestSchemaVersion: EVIDENCE_SCHEMA_VERSION,

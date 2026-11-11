@@ -35,6 +35,9 @@ describe('LedgerAuditQueryService PROP-399 evidence families (task 5.5)', () => 
     ['recordMoveInSettlement', 'payment', /quyết toán/i],
     ['recordHandover', 'contract', /bàn giao/i],
     ['publishGovernanceSnapshot', 'contract', /cấu hình|quản trị/i],
+    ['recordDepositStatement', 'payment', /bảng khấu trừ cọc/i],
+    ['recordDepositRefund', 'payment', /hoàn cọc/i],
+    ['recordMoveOutHandover', 'contract', /biên bản trả nhà/i],
   ])(
     'labels %s with its own category and description (never the generic ledger bucket that drives the contract summary)',
     async (action, category, description) => {

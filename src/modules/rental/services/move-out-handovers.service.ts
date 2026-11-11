@@ -16,7 +16,7 @@ import {
   buildMoveInHandoverEvidenceEnvelope,
   hashMoveInHandoverEvidenceEnvelope,
 } from '../../fabric/utils/move-in-handover-evidence-envelope'
-import { buildHandoverArgs } from '../../fabric/utils/ledger-action-args'
+import { buildMoveOutHandoverArgs } from '../../fabric/utils/ledger-action-args'
 import { MoveInSettlement } from '../schemas/move-in-settlement.schema'
 import type {
   MoveOutHandover as MoveOutHandoverEntity,
@@ -365,7 +365,7 @@ export class MoveOutHandoversService {
     }
   }
 
-  /** D8: neo khi hoàn tất, dùng lại action `recordHandover` với id biên bản trả nhà. */
+  /** Neo khi hoàn tất bằng action `recordMoveOutHandover` (khóa MOVEOUT_<handoverId>). */
   private async anchor(handover: MoveOutHandoverEntity): Promise<void> {
     if (!this.support.canAnchor || !handover.completedAt) return
     try {
@@ -389,14 +389,13 @@ export class MoveOutHandoversService {
         aggregateType: 'move-out-handover',
         aggregateId: id,
         eventType: 'move-out-handover.completed',
-        action: 'recordHandover',
-        args: buildHandoverArgs({
-          settlementId: id,
+        action: 'recordMoveOutHandover',
+        args: buildMoveOutHandoverArgs({
+          handoverId: id,
           contractId: handover.contractId,
           handoverHash: handover.handoverHash,
           manifestSchemaVersion: envelope.schemaVersion,
           revision: handover.revision,
-          overrideUsed: false,
           occurredAt: completedAt,
         }),
         contractId: handover.contractId,

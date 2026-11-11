@@ -12,6 +12,10 @@ import {
   MoveInSettlement,
   type LedgerEvidenceRef,
 } from '../../rental/schemas/move-in-settlement.schema'
+import { DepositSettlementStatement } from '../../rental/schemas/deposit-settlement-statement.schema'
+import { MoveOutHandover } from '../../rental/schemas/move-out-handover.schema'
+
+const DEPOSIT_REFUND_EVENT_PREFIX = 'deposit-refund.'
 
 export interface ProjectionResultInput {
   txHash: string
@@ -23,6 +27,8 @@ export interface ProjectionResultInput {
 export interface ProjectionFailureEvent {
   aggregateType: string
   aggregateId: string
+  /** Cần để xác định hoàn cọc nào (`deposit-refund.<refundId>`); các aggregate khác bỏ qua. */
+  eventType?: string
   _id?: ObjectId
 }
 
@@ -44,7 +50,13 @@ export class LedgerProjectionService {
     private readonly governanceRepository?: Repository<FabricGovernanceSnapshot>,
     @Optional()
     @InjectRepository(MoveInSettlement)
-    private readonly settlementRepository?: Repository<MoveInSettlement>
+    private readonly settlementRepository?: Repository<MoveInSettlement>,
+    @Optional()
+    @InjectRepository(DepositSettlementStatement)
+    private readonly statementRepository?: Repository<DepositSettlementStatement>,
+    @Optional()
+    @InjectRepository(MoveOutHandover)
+    private readonly moveOutHandoverRepository?: Repository<MoveOutHandover>
   ) {}
 
   /**
@@ -90,6 +102,55 @@ export class LedgerProjectionService {
     if (!settlement || !current) return // không bịa bằng chứng khi bản ghi chưa có manifest
     settlement[field] = update(current)
     await this.settlementRepository.save(settlement)
+  }
+
+  private async projectStatementEvidence(
+    id: ObjectId,
+    update: (ref: LedgerEvidenceRef) => LedgerEvidenceRef
+  ): Promise<void> {
+    if (!this.statementRepository) return
+    const statement = await this.statementRepository.findOne({
+      where: { _id: id },
+    })
+    if (!statement?.evidence) return // không bịa bằng chứng khi chưa có manifest
+    statement.evidence = update(statement.evidence)
+    await this.statementRepository.save(statement)
+  }
+
+  /** Hoàn cọc nằm trong `refunds[]`; id hoàn cọc lấy từ hậu tố `eventType`. */
+  private async projectRefundEvidence(
+    id: ObjectId,
+    eventType: string | undefined,
+    update: (ref: LedgerEvidenceRef) => LedgerEvidenceRef
+  ): Promise<void> {
+    if (!this.statementRepository) return
+    if (!eventType?.startsWith(DEPOSIT_REFUND_EVENT_PREFIX)) {
+      this.logger.warn(
+        `Cannot identify deposit refund for statement [${id.toHexString()}]: eventType [${eventType ?? 'missing'}]`
+      )
+      return
+    }
+    const refundId = eventType.slice(DEPOSIT_REFUND_EVENT_PREFIX.length)
+    const statement = await this.statementRepository.findOne({
+      where: { _id: id },
+    })
+    const refund = statement?.refunds?.find(item => item.id === refundId)
+    if (!statement || !refund?.evidence) return
+    refund.evidence = update(refund.evidence)
+    await this.statementRepository.save(statement)
+  }
+
+  private async projectMoveOutHandoverEvidence(
+    id: ObjectId,
+    update: (ref: LedgerEvidenceRef) => LedgerEvidenceRef
+  ): Promise<void> {
+    if (!this.moveOutHandoverRepository) return
+    const handover = await this.moveOutHandoverRepository.findOne({
+      where: { _id: id },
+    })
+    if (!handover?.evidence) return
+    handover.evidence = update(handover.evidence)
+    await this.moveOutHandoverRepository.save(handover)
   }
 
   /** Bằng chứng lãi chậm trả nằm ở `Payment.assessmentEvidence`, tách khỏi `ledgerStatus` của biên nhận thanh toán. */
@@ -217,6 +278,30 @@ export class LedgerProjectionService {
           )
           break
         }
+        case 'deposit-statement': {
+          const fields = this.ledgerEvidenceFields(result)
+          await this.projectStatementEvidence(objId, ref => ({
+            ...ref,
+            ...fields,
+          }))
+          break
+        }
+        case 'deposit-refund': {
+          const fields = this.ledgerEvidenceFields(result)
+          await this.projectRefundEvidence(objId, event.eventType, ref => ({
+            ...ref,
+            ...fields,
+          }))
+          break
+        }
+        case 'move-out-handover': {
+          const fields = this.ledgerEvidenceFields(result)
+          await this.projectMoveOutHandoverEvidence(objId, ref => ({
+            ...ref,
+            ...fields,
+          }))
+          break
+        }
         default:
           this.logger.debug(
             `No projection handler for aggregateType [${event.aggregateType}]`
@@ -308,6 +393,24 @@ export class LedgerProjectionService {
             objId,
             ref => ({ ...ref, ledgerStatus: 'failed-terminal' })
           )
+          break
+        case 'deposit-statement':
+          await this.projectStatementEvidence(objId, ref => ({
+            ...ref,
+            ledgerStatus: 'failed-terminal',
+          }))
+          break
+        case 'deposit-refund':
+          await this.projectRefundEvidence(objId, event.eventType, ref => ({
+            ...ref,
+            ledgerStatus: 'failed-terminal',
+          }))
+          break
+        case 'move-out-handover':
+          await this.projectMoveOutHandoverEvidence(objId, ref => ({
+            ...ref,
+            ledgerStatus: 'failed-terminal',
+          }))
           break
         default:
           this.logger.debug(

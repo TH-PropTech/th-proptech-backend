@@ -10,8 +10,11 @@ export type MoveOutLedgerEvent = {
   aggregateType: 'move-out-handover' | 'deposit-statement' | 'deposit-refund'
   aggregateId: string
   eventType: string
-  /** Dùng lại action chaincode hiện có; xem báo cáo deviation về hành động riêng. */
-  action: 'recordHandover' | 'recordMoveInSettlement'
+  /** Action chaincode riêng cho bằng chứng cuối hợp đồng (khóa DEPSTMT_/DEPREFUND_/MOVEOUT_). */
+  action:
+    | 'recordMoveOutHandover'
+    | 'recordDepositStatement'
+    | 'recordDepositRefund'
   args: string[]
   contractId: string
   payloadHash: string

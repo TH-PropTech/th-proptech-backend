@@ -4,6 +4,8 @@ import type { Contract } from '../../contracts/schemas/contract.schema'
 import type { DepositAgreement } from '../../contracts/schemas/deposit-agreement.schema'
 import type { Payment } from '../../payments/schemas/payment.schema'
 import type { MoveInSettlement } from '../../rental/schemas/move-in-settlement.schema'
+import type { DepositSettlementStatement } from '../../rental/schemas/deposit-settlement-statement.schema'
+import type { MoveOutHandover } from '../../rental/schemas/move-out-handover.schema'
 import type { FabricGovernanceSnapshot } from '../schemas/fabric-governance-snapshot.schema'
 import type { LedgerReconciliationScope } from '../schemas/ledger-reconciliation-run.schema'
 
@@ -19,6 +21,8 @@ export type ExpectedEvent = {
   contractId: string | null
   expectedHash: string | null
   projection: 'confirmed' | 'pending' | 'failed' | 'missing'
+  /** Khóa đọc trên ledger khi khác `aggregateId` (hoàn cọc: `<statementId>-<refundId>`). */
+  ledgerKey?: string
 }
 
 type SourcePage = { rows: ExpectedEvent[]; lastId: string | null }
@@ -47,7 +51,22 @@ export const RECONCILIATION_EVENT_TYPES = [
   'governance.published',
   'move-in.settled',
   'handover.completed',
+  'deposit-statement.submitted',
+  'deposit-refund.recorded',
+  'move-out-handover.completed',
 ] as const
+
+/** Trạng thái bảng khấu trừ mà `anchorStatement` đã chạy (mọi trạng thái sau `draft`). */
+const SUBMITTED_STATEMENT_STATES = [
+  'awaiting-tenant',
+  'accepted',
+  'disputed',
+  'refund-recorded',
+  'closed',
+]
+
+/** Khóa MOVEIN_/DEPREFUND_ của hoàn cọc: `<statementId 24 hex>-<refundId>`. */
+const REFUND_KEY = /^([a-f0-9]{24})-(.+)$/
 
 type Where = Record<string, unknown>
 const asWhere = (where: Where): never => where as never
@@ -109,12 +128,27 @@ async function ownerById(
   return Boolean(row)
 }
 
+/** Khóa hoàn cọc `<statementId>-<refundId>` có tồn tại trong bảng khấu trừ không. */
+async function refundKeyExists(
+  statements: Repository<DepositSettlementStatement>,
+  key: string
+): Promise<boolean> {
+  const match = REFUND_KEY.exec(key)
+  if (!match || !ObjectId.isValid(match[1]!)) return false
+  const statement = await statements.findOne({
+    where: asWhere({ _id: new ObjectId(match[1]) }),
+  })
+  return Boolean(statement?.refunds?.some(refund => refund.id === match[2]))
+}
+
 export function buildReconciliationSources(repos: {
   contracts: Repository<Contract>
   deposits: Repository<DepositAgreement>
   payments: Repository<Payment>
   settlements: Repository<MoveInSettlement>
   snapshots: Repository<FabricGovernanceSnapshot>
+  statements: Repository<DepositSettlementStatement>
+  moveOutHandovers: Repository<MoveOutHandover>
 }): ReconciliationSource[] {
   return [
     {
@@ -292,7 +326,11 @@ export function buildReconciliationSources(repos: {
           lastId: rows.at(-1)?._id.toHexString() ?? null,
         }
       },
-      ownerExists: id => ownerById(repos.settlements, id),
+      // Bản ghi cũ: bảng khấu trừ/hoàn cọc từng được neo dưới MOVEIN_ nên cũng được coi là có chủ.
+      ownerExists: async id =>
+        (await ownerById(repos.settlements, id)) ||
+        (await ownerById(repos.statements, id)) ||
+        (await refundKeyExists(repos.statements, id)),
     },
     {
       eventType: 'handover.completed',
@@ -325,7 +363,114 @@ export function buildReconciliationSources(repos: {
           lastId: rows.at(-1)?._id.toHexString() ?? null,
         }
       },
-      ownerExists: id => ownerById(repos.settlements, id),
+      // Bản ghi cũ: biên bản trả nhà từng được neo dưới HANDOVER_.
+      ownerExists: async id =>
+        (await ownerById(repos.settlements, id)) ||
+        (await ownerById(repos.moveOutHandovers, id)),
+    },
+    {
+      eventType: 'deposit-statement.submitted',
+      aggregateType: 'deposit-statement',
+      ledgerPrefix: 'DEPSTMT_',
+      ledgerRead: { action: 'readDepositStatement', hashField: 'manifestHash' },
+      evidenceVersion: 1,
+      async page({ scope, afterId, take }): Promise<SourcePage> {
+        const rows = await repos.statements.find({
+          where: asWhere(
+            pageClauses(scope, afterId, {
+              dateField: 'createdAt',
+              contractField: 'contractId',
+              extra: [
+                { statementHash: { $ne: null } },
+                { status: { $in: SUBMITTED_STATEMENT_STATES } },
+              ],
+            })
+          ),
+          order: { _id: 'ASC' },
+          take,
+        })
+        return {
+          rows: rows.map(row => ({
+            eventType: 'deposit-statement.submitted',
+            aggregateType: 'deposit-statement',
+            aggregateId: row._id.toHexString(),
+            contractId: row.contractId ?? null,
+            expectedHash: row.evidence?.manifestHash ?? null,
+            projection: projectionOf(row.evidence?.ledgerStatus),
+          })),
+          lastId: rows.at(-1)?._id.toHexString() ?? null,
+        }
+      },
+      ownerExists: id => ownerById(repos.statements, id),
+    },
+    {
+      eventType: 'deposit-refund.recorded',
+      aggregateType: 'deposit-refund',
+      ledgerPrefix: 'DEPREFUND_',
+      ledgerRead: { action: 'readDepositRefund', hashField: 'manifestHash' },
+      evidenceVersion: 1,
+      async page({ scope, afterId, take }): Promise<SourcePage> {
+        const statements = await repos.statements.find({
+          where: asWhere(
+            pageClauses(scope, afterId, {
+              dateField: 'createdAt',
+              contractField: 'contractId',
+              extra: [{ 'refunds.0': { $exists: true } }],
+            })
+          ),
+          order: { _id: 'ASC' },
+          take,
+        })
+        // Phân trang theo bảng khấu trừ; mỗi hoàn cọc là một dòng riêng (eventType kèm refundId).
+        return {
+          rows: statements.flatMap(statement =>
+            (statement.refunds ?? []).map(refund => ({
+              eventType: `deposit-refund.${refund.id}`,
+              aggregateType: 'deposit-refund',
+              aggregateId: statement._id.toHexString(),
+              contractId: statement.contractId ?? null,
+              expectedHash: refund.evidence?.manifestHash ?? null,
+              projection: projectionOf(refund.evidence?.ledgerStatus),
+              ledgerKey: `${statement._id.toHexString()}-${refund.id}`,
+            }))
+          ),
+          lastId: statements.at(-1)?._id.toHexString() ?? null,
+        }
+      },
+      ownerExists: id => refundKeyExists(repos.statements, id),
+    },
+    {
+      eventType: 'move-out-handover.completed',
+      aggregateType: 'move-out-handover',
+      ledgerPrefix: 'MOVEOUT_',
+      ledgerRead: { action: 'readMoveOutHandover', hashField: 'handoverHash' },
+      evidenceVersion: 1,
+      async page({ scope, afterId, take }): Promise<SourcePage> {
+        const rows = await repos.moveOutHandovers.find({
+          where: asWhere(
+            pageClauses(scope, afterId, {
+              dateField: 'createdAt',
+              contractField: 'contractId',
+              extra: [{ completedAt: { $ne: null } }],
+            })
+          ),
+          order: { _id: 'ASC' },
+          take,
+        })
+        return {
+          rows: rows.map(row => ({
+            eventType: 'move-out-handover.completed',
+            aggregateType: 'move-out-handover',
+            aggregateId: row._id.toHexString(),
+            contractId: row.contractId ?? null,
+            // Chaincode lưu handoverHash (không phải manifestHash của bằng chứng).
+            expectedHash: row.handoverHash ?? null,
+            projection: projectionOf(row.evidence?.ledgerStatus),
+          })),
+          lastId: rows.at(-1)?._id.toHexString() ?? null,
+        }
+      },
+      ownerExists: id => ownerById(repos.moveOutHandovers, id),
     },
   ]
 }

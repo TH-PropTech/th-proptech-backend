@@ -89,6 +89,8 @@ function buildWorld(options: {
     memoryRepository<Row>([]) as never,
     memoryRepository<Row>([]) as never,
     snapshots as never,
+    memoryRepository<Row>([]) as never,
+    memoryRepository<Row>([]) as never,
     fabric as never,
     { retryTerminal: jest.fn() } as never,
     governance as never,

@@ -625,10 +625,19 @@ export class LedgerAuditQueryService {
   ): 'contract' | 'signature' | 'deposit' | 'payment' | 'ledger' {
     // PROP-399: nhóm bằng chứng mới có nhãn riêng, không rơi vào nhóm 'ledger' chung
     // (nhóm này quyết định trạng thái sổ cái tổng hợp của hợp đồng).
-    if (action === 'recordMoveInSettlement' || action === 'recordPenalty') {
+    if (
+      action === 'recordMoveInSettlement' ||
+      action === 'recordPenalty' ||
+      action === 'recordDepositStatement' ||
+      action === 'recordDepositRefund'
+    ) {
       return 'payment'
     }
-    if (action === 'recordHandover' || action === 'publishGovernanceSnapshot') {
+    if (
+      action === 'recordHandover' ||
+      action === 'recordMoveOutHandover' ||
+      action === 'publishGovernanceSnapshot'
+    ) {
       return 'contract'
     }
     if (action.includes('deposit')) return 'deposit'
@@ -675,6 +684,12 @@ export class LedgerAuditQueryService {
         return `Ghi nhận khoản lãi chậm trả tiền thuê (đã kiểm khoản gốc, tỷ lệ và công thức) trên sổ cái${suffix}`
       case 'recordHandover':
         return `Ghi nhận biên bản bàn giao nhận nhà đã hoàn tất trên sổ cái${suffix}`
+      case 'recordDepositStatement':
+        return `Ghi nhận bảng khấu trừ cọc cuối hợp đồng trên sổ cái${suffix}`
+      case 'recordDepositRefund':
+        return `Ghi nhận khoản hoàn cọc cuối hợp đồng trên sổ cái${suffix}`
+      case 'recordMoveOutHandover':
+        return `Ghi nhận biên bản trả nhà đã hoàn tất trên sổ cái${suffix}`
       case 'publishGovernanceSnapshot':
         return `Neo phiên bản cấu hình pháp lý và quản trị áp dụng cho hợp đồng lên sổ cái${suffix}`
       default:

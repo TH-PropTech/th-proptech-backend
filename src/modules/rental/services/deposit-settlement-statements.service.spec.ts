@@ -251,7 +251,15 @@ describe('DepositSettlementStatementsService', () => {
       expect(support.enqueueLedger).toHaveBeenCalledWith(
         expect.objectContaining({
           aggregateType: 'deposit-statement',
-          action: 'recordMoveInSettlement',
+          eventType: 'deposit-statement.submitted',
+          action: 'recordDepositStatement',
+          args: [
+            statement._id.toHexString(),
+            CID,
+            statement.evidence?.manifestHash,
+            '1',
+            expect.any(String),
+          ],
         })
       )
       expect(support.notify).toHaveBeenCalledWith(
@@ -491,7 +499,19 @@ describe('DepositSettlementStatementsService', () => {
       })
       expect(result.refunds[0]!.evidence?.ledgerStatus).toBe('pending')
       expect(support.enqueueLedger).toHaveBeenLastCalledWith(
-        expect.objectContaining({ aggregateType: 'deposit-refund' })
+        expect.objectContaining({
+          aggregateType: 'deposit-refund',
+          aggregateId: result._id.toHexString(),
+          eventType: `deposit-refund.${result.refunds[0]!.id}`,
+          action: 'recordDepositRefund',
+          args: [
+            `${result._id.toHexString()}-${result.refunds[0]!.id}`,
+            CID,
+            result.refunds[0]!.evidence?.manifestHash,
+            '1',
+            expect.any(String),
+          ],
+        })
       )
       expect(support.notify).toHaveBeenLastCalledWith(
         ['tenant'],

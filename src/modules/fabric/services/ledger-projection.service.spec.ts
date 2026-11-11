@@ -201,6 +201,241 @@ describe('LedgerProjectionService', () => {
     ).rejects.toThrow('Mongo network timeout')
   })
 
+  describe('end-of-lease evidence (statement, refund, move-out handover)', () => {
+    let statementRepo: { findOne: jest.Mock; save: jest.Mock }
+    let handoverRepo: { findOne: jest.Mock; save: jest.Mock }
+    let eolService: LedgerProjectionService
+    const pending = (): {
+      manifestVersion: number
+      manifestHash: string
+      ledgerStatus: 'pending'
+      txHash: null
+      blockNumber: null
+      recordedAt: Date
+    } => ({
+      manifestVersion: 1,
+      manifestHash: 'f'.repeat(64),
+      ledgerStatus: 'pending' as const,
+      txHash: null,
+      blockNumber: null,
+      recordedAt: new Date('2026-11-25T00:00:00.000Z'),
+    })
+    const outbox = (
+      aggregateType: string,
+      id: ObjectId,
+      eventType: string
+    ): LedgerOutbox =>
+      ({
+        _id: new ObjectId(),
+        aggregateType,
+        aggregateId: id.toHexString(),
+        eventType,
+      }) as LedgerOutbox
+
+    beforeEach(() => {
+      statementRepo = {
+        findOne: jest.fn(),
+        save: jest.fn(doc => Promise.resolve(doc)),
+      }
+      handoverRepo = {
+        findOne: jest.fn(),
+        save: jest.fn(doc => Promise.resolve(doc)),
+      }
+      eolService = new LedgerProjectionService(
+        contractRepo as never,
+        depositRepo as never,
+        paymentRepo as never,
+        undefined,
+        undefined,
+        undefined,
+        statementRepo as never,
+        handoverRepo as never
+      )
+    })
+
+    it('confirms a deposit statement on Fabric and in simulation', async () => {
+      const id = new ObjectId()
+      const statement = { _id: id, evidence: pending() }
+      statementRepo.findOne.mockResolvedValue(statement)
+      const event = outbox(
+        'deposit-statement',
+        id,
+        'deposit-statement.submitted'
+      )
+
+      await eolService.projectResult(event, {
+        txHash: 'tx-1',
+        blockNumber: 7,
+        networkMode: 'fabric',
+      })
+      expect(statement.evidence).toMatchObject({
+        ledgerStatus: 'confirmed-fabric',
+        txHash: 'tx-1',
+        blockNumber: 7,
+      })
+
+      await eolService.projectResult(event, {
+        txHash: 'sim',
+        networkMode: 'simulation',
+      })
+      expect(statement.evidence).toMatchObject({
+        ledgerStatus: 'confirmed-simulation',
+        txHash: null,
+      })
+      expect(statementRepo.save).toHaveBeenCalledTimes(2)
+    })
+
+    it('updates only the refund named by the eventType suffix', async () => {
+      const id = new ObjectId()
+      const statement = {
+        _id: id,
+        refunds: [
+          { id: 'r-1', evidence: pending() },
+          { id: 'r-2', evidence: pending() },
+        ],
+      }
+      statementRepo.findOne.mockResolvedValue(statement)
+
+      await eolService.projectResult(
+        outbox('deposit-refund', id, 'deposit-refund.r-2'),
+        {
+          txHash: 'tx-r2',
+          networkMode: 'fabric',
+        }
+      )
+
+      expect(statement.refunds[0]!.evidence.ledgerStatus).toBe('pending')
+      expect(statement.refunds[1]!.evidence).toMatchObject({
+        ledgerStatus: 'confirmed-fabric',
+        txHash: 'tx-r2',
+      })
+      expect(statementRepo.save).toHaveBeenCalledWith(statement)
+    })
+
+    it('ignores a refund id that is not on the statement or has no manifest', async () => {
+      const id = new ObjectId()
+      statementRepo.findOne.mockResolvedValue({
+        _id: id,
+        refunds: [{ id: 'r-1', evidence: null }],
+      })
+
+      await eolService.projectResult(
+        outbox('deposit-refund', id, 'deposit-refund.unknown'),
+        {
+          txHash: 'tx',
+        }
+      )
+      await eolService.projectResult(
+        outbox('deposit-refund', id, 'deposit-refund.r-1'),
+        {
+          txHash: 'tx',
+        }
+      )
+
+      expect(statementRepo.save).not.toHaveBeenCalled()
+    })
+
+    it('warns and skips a refund failure that has no eventType', async () => {
+      const id = new ObjectId()
+      const warn = jest
+        .spyOn(
+          (eolService as unknown as { logger: { warn: () => void } }).logger,
+          'warn'
+        )
+        .mockImplementation(() => undefined)
+
+      await eolService.projectFailure({
+        aggregateType: 'deposit-refund',
+        aggregateId: id.toHexString(),
+      })
+
+      expect(statementRepo.findOne).not.toHaveBeenCalled()
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('Cannot identify deposit refund')
+      )
+    })
+
+    it('marks a refund, statement and move-out handover failed-terminal', async () => {
+      const id = new ObjectId()
+      const statement = {
+        _id: id,
+        evidence: pending(),
+        refunds: [{ id: 'r-1', evidence: pending() }],
+      }
+      const handover = { _id: id, evidence: pending() }
+      statementRepo.findOne.mockResolvedValue(statement)
+      handoverRepo.findOne.mockResolvedValue(handover)
+
+      await eolService.projectFailure(
+        outbox('deposit-refund', id, 'deposit-refund.r-1')
+      )
+      await eolService.projectFailure(
+        outbox('deposit-statement', id, 'deposit-statement.submitted')
+      )
+      await eolService.projectFailure(
+        outbox('move-out-handover', id, 'move-out-handover.completed')
+      )
+
+      expect(statement.refunds[0]!.evidence.ledgerStatus).toBe(
+        'failed-terminal'
+      )
+      expect(statement.evidence.ledgerStatus).toBe('failed-terminal')
+      expect(handover.evidence.ledgerStatus).toBe('failed-terminal')
+    })
+
+    it('confirms a move-out handover and never invents evidence when the manifest is absent', async () => {
+      const id = new ObjectId()
+      const handover = { _id: id, evidence: pending() }
+      handoverRepo.findOne.mockResolvedValue(handover)
+      const event = outbox(
+        'move-out-handover',
+        id,
+        'move-out-handover.completed'
+      )
+
+      await eolService.projectResult(event, {
+        txHash: 'tx-h',
+        networkMode: 'fabric',
+      })
+      expect(handover.evidence.ledgerStatus).toBe('confirmed-fabric')
+
+      handoverRepo.save.mockClear()
+      handoverRepo.findOne.mockResolvedValue({ _id: id, evidence: null })
+      await eolService.projectResult(event, { txHash: 'tx-h' })
+      expect(handoverRepo.save).not.toHaveBeenCalled()
+    })
+
+    it('skips an invalid ObjectId without touching the repositories', async () => {
+      await eolService.projectResult(
+        {
+          aggregateType: 'move-out-handover',
+          aggregateId: 'not-an-id',
+          eventType: 'x',
+        } as LedgerOutbox,
+        { txHash: 'tx' }
+      )
+      await eolService.projectFailure({
+        aggregateType: 'deposit-statement',
+        aggregateId: 'bad',
+      })
+
+      expect(statementRepo.findOne).not.toHaveBeenCalled()
+      expect(handoverRepo.findOne).not.toHaveBeenCalled()
+    })
+
+    it('does nothing when the optional repositories are not provided', async () => {
+      const id = new ObjectId()
+      await expect(
+        service.projectResult(
+          outbox('move-out-handover', id, 'move-out-handover.completed'),
+          {
+            txHash: 'tx',
+          }
+        )
+      ).resolves.toBeUndefined()
+    })
+  })
+
   describe('late penalty evidence (aggregateType penalty)', () => {
     const penaltyId = new ObjectId()
     const penaltyEvent = {

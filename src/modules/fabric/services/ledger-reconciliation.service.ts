@@ -15,6 +15,8 @@ import { Contract } from '../../contracts/schemas/contract.schema'
 import { DepositAgreement } from '../../contracts/schemas/deposit-agreement.schema'
 import { Payment } from '../../payments/schemas/payment.schema'
 import { MoveInSettlement } from '../../rental/schemas/move-in-settlement.schema'
+import { DepositSettlementStatement } from '../../rental/schemas/deposit-settlement-statement.schema'
+import { MoveOutHandover } from '../../rental/schemas/move-out-handover.schema'
 import { MoveInSettlementsService } from '../../rental/services/move-in-settlements.service'
 import { sha256Hex } from '../utils/canonical-json'
 import { FabricGovernanceService } from './fabric-governance.service'
@@ -134,6 +136,10 @@ export class LedgerReconciliationService {
     settlementRepository: Repository<MoveInSettlement>,
     @InjectRepository(FabricGovernanceSnapshot)
     snapshotRepository: Repository<FabricGovernanceSnapshot>,
+    @InjectRepository(DepositSettlementStatement)
+    statementRepository: Repository<DepositSettlementStatement>,
+    @InjectRepository(MoveOutHandover)
+    moveOutHandoverRepository: Repository<MoveOutHandover>,
     private readonly fabricService: FabricService,
     private readonly outboxService: LedgerOutboxService,
     private readonly governanceService: FabricGovernanceService,
@@ -147,6 +153,8 @@ export class LedgerReconciliationService {
       payments: paymentRepository,
       settlements: settlementRepository,
       snapshots: snapshotRepository,
+      statements: statementRepository,
+      moveOutHandovers: moveOutHandoverRepository,
     })
   }
 
@@ -545,7 +553,7 @@ export class LedgerReconciliationService {
     try {
       const record = (await this.fabricService.evaluateTransaction(
         source.ledgerRead.action,
-        [row.aggregateId]
+        [row.ledgerKey ?? row.aggregateId]
       )) as Record<string, unknown> | null
       const observed = record?.[source.ledgerRead.hashField]
       return observed === row.expectedHash

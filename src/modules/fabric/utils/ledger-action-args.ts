@@ -14,6 +14,9 @@ export const LEDGER_SUBMIT_ACTIONS: ReadonlySet<string> = new Set([
   'publishGovernanceSnapshot',
   'recordMoveInSettlement',
   'recordHandover',
+  'recordDepositStatement',
+  'recordDepositRefund',
+  'recordMoveOutHandover',
 ])
 
 const ISO_TIME =
@@ -133,6 +136,109 @@ export function buildHandoverArgs(input: HandoverArgsInput): string[] {
   ]
 }
 
+export type DepositStatementArgsInput = {
+  statementId: string
+  contractId: string
+  manifestHash: string
+  manifestSchemaVersion: number
+  occurredAt: string
+}
+
+export type DepositRefundArgsInput = {
+  /** `<statementId>-<refundId>` — khóa sổ cái DEPREFUND_<refundKey>. */
+  refundKey: string
+  contractId: string
+  manifestHash: string
+  manifestSchemaVersion: number
+  occurredAt: string
+}
+
+function buildManifestEvidenceArgs(
+  action: string,
+  idLabel: string,
+  id: string,
+  input: {
+    contractId: string
+    manifestHash: string
+    manifestSchemaVersion: number
+    occurredAt: string
+  }
+): string[] {
+  const schemaVersion = positiveInt(input.manifestSchemaVersion)
+  if (!isNonEmpty(id)) invalid(action, `${idLabel} required`)
+  if (!isNonEmpty(input.contractId)) invalid(action, 'contractId required')
+  if (!isSha256(input.manifestHash)) invalid(action, 'manifestHash invalid')
+  if (!schemaVersion) {
+    invalid(action, 'manifestSchemaVersion must be a positive integer')
+  }
+  if (!isIsoTime(input.occurredAt)) invalid(action, 'occurredAt must be ISO')
+  return [
+    id,
+    input.contractId,
+    input.manifestHash,
+    schemaVersion,
+    input.occurredAt,
+  ]
+}
+
+/** Args cho chaincode `recordDepositStatement(statementId, contractId, manifestHash, schemaVersion, occurredAt)`. */
+export function buildDepositStatementArgs(
+  input: DepositStatementArgsInput
+): string[] {
+  return buildManifestEvidenceArgs(
+    'recordDepositStatement',
+    'statementId',
+    input.statementId,
+    input
+  )
+}
+
+/** Args cho chaincode `recordDepositRefund(refundKey, contractId, manifestHash, schemaVersion, occurredAt)`. */
+export function buildDepositRefundArgs(
+  input: DepositRefundArgsInput
+): string[] {
+  return buildManifestEvidenceArgs(
+    'recordDepositRefund',
+    'refundKey',
+    input.refundKey,
+    input
+  )
+}
+
+export type MoveOutHandoverArgsInput = {
+  handoverId: string
+  contractId: string
+  handoverHash: string
+  manifestSchemaVersion: number
+  revision: number
+  occurredAt: string
+}
+
+/** Args cho chaincode `recordMoveOutHandover(handoverId, contractId, handoverHash, schemaVersion, revision, occurredAt)`; không có overrideUsed. */
+export function buildMoveOutHandoverArgs(
+  input: MoveOutHandoverArgsInput
+): string[] {
+  const action = 'recordMoveOutHandover'
+  const schemaVersion = positiveInt(input.manifestSchemaVersion)
+  const revision = positiveInt(input.revision)
+  if (!isNonEmpty(input.handoverId)) invalid(action, 'handoverId required')
+  if (!isNonEmpty(input.contractId)) invalid(action, 'contractId required')
+  if (!isSha256(input.handoverHash)) invalid(action, 'handoverHash invalid')
+  if (!schemaVersion) {
+    invalid(action, 'manifestSchemaVersion must be a positive integer')
+  }
+  if (!revision) invalid(action, 'revision must be a positive integer')
+  if (!isIsoTime(input.occurredAt)) invalid(action, 'occurredAt must be ISO')
+  return [
+    input.handoverId,
+    input.contractId,
+    input.handoverHash,
+    schemaVersion,
+    revision,
+    input.occurredAt,
+  ]
+}
+
 export type PenaltyArgsInput = {
   penaltyId: string
   contractId: string
@@ -218,7 +324,9 @@ export function validateLedgerActionArgs(
       }
       return null
     }
-    case 'recordMoveInSettlement': {
+    case 'recordMoveInSettlement':
+    case 'recordDepositStatement':
+    case 'recordDepositRefund': {
       if (!list || list.length !== 5) return 'arity must be 5'
       const [
         settlementId,
@@ -260,6 +368,29 @@ export function validateLedgerActionArgs(
       }
       if (overrideUsed !== 'true' && overrideUsed !== 'false') {
         return 'overrideUsed must be a boolean string'
+      }
+      if (!isIsoTime(occurredAt)) return 'occurredAt must be an ISO time'
+      return null
+    }
+    case 'recordMoveOutHandover': {
+      if (!list || list.length !== 6) return 'arity must be 6'
+      const [
+        handoverId,
+        contractId,
+        handoverHash,
+        schemaVersion,
+        revision,
+        occurredAt,
+      ] = list
+      if (!isNonEmpty(handoverId) || !isNonEmpty(contractId)) {
+        return 'handoverId and contractId required'
+      }
+      if (!isSha256(handoverHash)) return 'handoverHash must be a SHA-256 hash'
+      if (!isPositiveIntegerString(schemaVersion)) {
+        return 'manifestSchemaVersion must be a positive integer'
+      }
+      if (!isPositiveIntegerString(revision)) {
+        return 'revision must be a positive integer'
       }
       if (!isIsoTime(occurredAt)) return 'occurredAt must be an ISO time'
       return null

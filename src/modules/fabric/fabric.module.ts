@@ -10,6 +10,8 @@ import { ContractAmendmentStore } from '../contracts/services/contract-amendment
 import { DepositAgreement } from '../contracts/schemas/deposit-agreement.schema'
 import { Payment } from '../payments/schemas/payment.schema'
 import { MoveInSettlement } from '../rental/schemas/move-in-settlement.schema'
+import { DepositSettlementStatement } from '../rental/schemas/deposit-settlement-statement.schema'
+import { MoveOutHandover } from '../rental/schemas/move-out-handover.schema'
 import { FabricService } from './services/fabric.service'
 import { FabricController } from './controllers/fabric.controller'
 import { LedgerOutboxService } from './services/ledger-outbox.service'
@@ -30,6 +32,8 @@ import { LegalModule } from '../legal/legal.module'
       DepositAgreement,
       Payment,
       MoveInSettlement,
+      DepositSettlementStatement,
+      MoveOutHandover,
       FabricGovernanceSnapshot,
       LedgerReconciliationRun,
       LedgerReconciliationFinding,
