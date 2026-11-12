@@ -3,11 +3,11 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 const MIN_KEY_LENGTH = 24
 
 /**
- * Cổng ẩn cho tester: endpoint POST /contracts/:id/tester-sign chỉ mở khi
+ * Cổng ẩn cho tester (ký hợp đồng, giả lập thanh toán) chỉ mở khi
  * TESTER_SIGN_KEY được đặt (>= 24 ký tự) và request gửi đúng khoá qua header
  * `x-tester-key`. Không đặt biến → luôn đóng, kể cả ở production.
  */
-export function isTesterSignKeyValid(
+export function isTesterKeyValid(
   provided: string | undefined,
   env: NodeJS.ProcessEnv = process.env
 ): boolean {

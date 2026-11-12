@@ -87,7 +87,7 @@ import {
   toSmartCaCertificateListDto,
   toSmartCaSigningSessionDto,
 } from '../dto/smartca-signing.dto'
-import { isTesterSignKeyValid } from '../utils/tester-sign-key'
+import { isTesterKeyValid } from '../../../common/security/tester-key'
 import { RequirePermission } from '../../rbac/guards/require-permission.decorator'
 
 // ── DTOs ──
@@ -794,7 +794,7 @@ export class ContractsController {
     @CurrentUser('id') userId: string,
     @Headers('x-tester-key') testerKey: string | undefined
   ): Promise<Contract> {
-    if (!isTesterSignKeyValid(testerKey)) throw new NotFoundException()
+    if (!isTesterKeyValid(testerKey)) throw new NotFoundException()
     return this.contractsService.signContractForTest(id, userId, {
       viaTesterKey: true,
     })

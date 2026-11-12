@@ -921,9 +921,16 @@ export class MockBankService {
     }
   }
 
-  async simulateSuccess(txRef: string): Promise<MockPaymentCallbackResult> {
+  async simulateSuccess(
+    txRef: string,
+    options: { viaTesterKey?: boolean } = {}
+  ): Promise<MockPaymentCallbackResult> {
     this.assertMockProvider()
-    if (this.configService.get<string>('app.env') === 'production') {
+    // viaTesterKey: controller đã xác thực khoá tester, được bỏ qua chặn production.
+    if (
+      !options.viaTesterKey &&
+      this.configService.get<string>('app.env') === 'production'
+    ) {
       throw new ServiceUnavailableException('MOCK_BANK_SIMULATION_DISABLED')
     }
     const attempt = await this.attemptRepository.findOne({ where: { txRef } })
