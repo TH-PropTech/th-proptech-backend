@@ -307,6 +307,52 @@ describe('DepositAgreementsService', () => {
     }
   }
 
+  describe('linked contract on cancel', () => {
+    const contractId = new ObjectId()
+    const setupLinked = (
+      contractStatus: string
+    ): {
+      cancel: () => Promise<unknown>
+      update: jest.Mock
+    } => {
+      const agreement = baseAgreement()
+      agreement.linkedLeaseContractId = contractId.toHexString()
+      const update = jest.fn().mockResolvedValue({ affected: 1 })
+      const contractRepository = {
+        findOne: jest
+          .fn()
+          .mockResolvedValue({ _id: contractId, status: contractStatus }),
+        update,
+      }
+      const { service } = createService(
+        agreement,
+        undefined,
+        undefined,
+        contractRepository
+      )
+      return {
+        cancel: () => service.cancel(String(agreement._id), 'tenant-1'),
+        update,
+      }
+    }
+
+    it('cancels an unsigned linked contract so it cannot be locked or signed', async () => {
+      const { cancel, update } = setupLinked('draft')
+
+      await cancel()
+
+      expect(update).toHaveBeenCalledWith(contractId, { status: 'cancelled' })
+    })
+
+    it('never touches a contract that is already active', async () => {
+      const { cancel, update } = setupLinked('active')
+
+      await cancel()
+
+      expect(update).not.toHaveBeenCalled()
+    })
+  })
+
   it('records tenant consent for the current revision and transitions draft to accepted', async () => {
     const { service, repository } = createService()
 
