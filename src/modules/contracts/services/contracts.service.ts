@@ -582,9 +582,11 @@ export class ContractsService {
    */
   async signContractForTest(
     contractId: string,
-    userId: string
+    userId: string,
+    options: { viaTesterKey?: boolean } = {}
   ): Promise<Contract> {
-    if (!isTestSignBypassEnabled()) {
+    // viaTesterKey: controller đã xác thực khoá tester, được bỏ qua cờ môi trường.
+    if (!options.viaTesterKey && !isTestSignBypassEnabled()) {
       throw new ForbiddenException('TEST_SIGN_BYPASS_DISABLED')
     }
     const contract = await this.findOne(contractId)

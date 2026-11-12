@@ -238,6 +238,32 @@ describe('ContractsService.signContractForTest', () => {
     expect(saved.tenantSignature?.signedAt).toBeInstanceOf(Date)
   })
 
+  it('signs in production when the controller verified the tester key', async () => {
+    delete process.env['ENABLE_TEST_SIGN_BYPASS']
+    process.env['NODE_ENV'] = 'production'
+    const service = Object.create(
+      ContractsService.prototype
+    ) as ContractsService
+    const contract = {
+      tenantId: 'tenant-1',
+      landlordId: 'landlord-1',
+      contentLockedHash: 'a'.repeat(64),
+      artifactRef: { artifactHash: 'b'.repeat(64) },
+      tenantSignature: null,
+    } as unknown as Contract
+    Reflect.set(service, 'contractRepository', {
+      save: jest.fn((value: Contract) => Promise.resolve(value)),
+    })
+    jest.spyOn(service, 'findOne').mockResolvedValue(contract)
+    jest.spyOn(service, 'signContract').mockResolvedValue(contract)
+
+    const saved = await service.signContractForTest('contract-id', 'tenant-1', {
+      viaTesterKey: true,
+    })
+
+    expect(saved.tenantSignature).toMatchObject({ provider: 'dev-test' })
+  })
+
   it('rejects a non-participant when the bypass is enabled', async () => {
     process.env['ENABLE_TEST_SIGN_BYPASS'] = 'true'
     process.env['NODE_ENV'] = 'development'

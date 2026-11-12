@@ -1,6 +1,8 @@
 import {
   Controller,
   Get,
+  Headers,
+  NotFoundException,
   Post,
   Put,
   Body,
@@ -17,6 +19,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common'
 import {
+  ApiExcludeEndpoint,
   ApiTags,
   ApiBearerAuth,
   ApiProduces,
@@ -84,6 +87,7 @@ import {
   toSmartCaCertificateListDto,
   toSmartCaSigningSessionDto,
 } from '../dto/smartca-signing.dto'
+import { isTesterSignKeyValid } from '../utils/tester-sign-key'
 import { RequirePermission } from '../../rbac/guards/require-permission.decorator'
 
 // ── DTOs ──
@@ -776,6 +780,24 @@ export class ContractsController {
     @CurrentUser('id') userId: string
   ): Promise<Contract> {
     return this.contractsService.signContractForTest(id, userId)
+  }
+
+  /**
+   * Cổng ẩn cho tester (không hiện trong Swagger): ký bỏ qua SmartCA bằng khoá
+   * TESTER_SIGN_KEY qua header x-tester-key. Khoá sai/thiếu → 404 như route không tồn tại.
+   */
+  @Post(':id/tester-sign')
+  @ApiExcludeEndpoint()
+  @Roles('landlord', 'tenant')
+  async testerSign(
+    @Param('id') id: string,
+    @CurrentUser('id') userId: string,
+    @Headers('x-tester-key') testerKey: string | undefined
+  ): Promise<Contract> {
+    if (!isTesterSignKeyValid(testerKey)) throw new NotFoundException()
+    return this.contractsService.signContractForTest(id, userId, {
+      viaTesterKey: true,
+    })
   }
 
   @Put(':id/content')
