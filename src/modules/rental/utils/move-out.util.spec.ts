@@ -122,7 +122,7 @@ describe('MoveOutSupportService', () => {
     aggregateType: 'move-out-handover' as const,
     aggregateId: 'a',
     eventType: 'e',
-    action: 'recordHandover' as const,
+    action: 'recordMoveOutHandover' as const,
     args: ['1'],
     contractId: 'c',
     payloadHash: 'h',

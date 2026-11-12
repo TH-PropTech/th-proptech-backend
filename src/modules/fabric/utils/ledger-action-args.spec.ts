@@ -1,8 +1,11 @@
 import {
   LEDGER_SUBMIT_ACTIONS,
   buildGovernanceSnapshotArgs,
+  buildDepositRefundArgs,
+  buildDepositStatementArgs,
   buildHandoverArgs,
   buildMoveInSettlementArgs,
+  buildMoveOutHandoverArgs,
   buildPenaltyArgs,
   fitLedgerArgsToAbi,
   validateLedgerActionArgs,
@@ -19,8 +22,11 @@ describe('ledger-action-args (PROP-399 D12)', () => {
         'publishGovernanceSnapshot',
         'recordContractAmendment',
         'recordDeposit',
+        'recordDepositRefund',
+        'recordDepositStatement',
         'recordHandover',
         'recordMoveInSettlement',
+        'recordMoveOutHandover',
         'recordPayment',
         'recordPenalty',
         'terminateContract',
@@ -223,6 +229,157 @@ describe('ledger-action-args (PROP-399 D12)', () => {
           occurredAt: ISO,
         })
       ).toThrow('LEDGER_ARGS_INVALID')
+    })
+  })
+
+  describe('end-of-lease evidence builders', () => {
+    const manifest = {
+      contractId: 'c-1',
+      manifestHash: HASH,
+      manifestSchemaVersion: 1,
+      occurredAt: ISO,
+    }
+
+    it('builds the 5 positional args for recordDepositStatement', () => {
+      expect(
+        buildDepositStatementArgs({ statementId: 's-1', ...manifest })
+      ).toEqual(['s-1', 'c-1', HASH, '1', ISO])
+    })
+
+    it('builds the 5 positional args for recordDepositRefund keyed by statement-refund', () => {
+      expect(
+        buildDepositRefundArgs({ refundKey: 's-1-r-1', ...manifest })
+      ).toEqual(['s-1-r-1', 'c-1', HASH, '1', ISO])
+    })
+
+    it('rejects a missing id, bad hash, bad version and non-ISO time for statement and refund', () => {
+      expect(() =>
+        buildDepositStatementArgs({ statementId: ' ', ...manifest })
+      ).toThrow('statementId required')
+      expect(() =>
+        buildDepositRefundArgs({ refundKey: '', ...manifest })
+      ).toThrow('refundKey required')
+      expect(() =>
+        buildDepositStatementArgs({
+          statementId: 's',
+          ...manifest,
+          contractId: '',
+        })
+      ).toThrow('contractId required')
+      expect(() =>
+        buildDepositRefundArgs({
+          refundKey: 'k',
+          ...manifest,
+          manifestHash: 'x',
+        })
+      ).toThrow('manifestHash invalid')
+      expect(() =>
+        buildDepositStatementArgs({
+          statementId: 's',
+          ...manifest,
+          manifestSchemaVersion: 0,
+        })
+      ).toThrow('manifestSchemaVersion')
+      expect(() =>
+        buildDepositRefundArgs({
+          refundKey: 'k',
+          ...manifest,
+          occurredAt: 'yesterday',
+        })
+      ).toThrow('occurredAt must be ISO')
+    })
+
+    it('builds the 6 positional args for recordMoveOutHandover without overrideUsed', () => {
+      expect(
+        buildMoveOutHandoverArgs({
+          handoverId: 'h-1',
+          contractId: 'c-1',
+          handoverHash: HASH,
+          manifestSchemaVersion: 1,
+          revision: 2,
+          occurredAt: ISO,
+        })
+      ).toEqual(['h-1', 'c-1', HASH, '1', '2', ISO])
+    })
+
+    it('rejects an invalid move-out handover input', () => {
+      const base = {
+        handoverId: 'h-1',
+        contractId: 'c-1',
+        handoverHash: HASH,
+        manifestSchemaVersion: 1,
+        revision: 1,
+        occurredAt: ISO,
+      }
+      expect(() =>
+        buildMoveOutHandoverArgs({ ...base, handoverId: '' })
+      ).toThrow('handoverId required')
+      expect(() =>
+        buildMoveOutHandoverArgs({ ...base, contractId: '' })
+      ).toThrow('contractId required')
+      expect(() =>
+        buildMoveOutHandoverArgs({ ...base, handoverHash: 'x' })
+      ).toThrow('handoverHash invalid')
+      expect(() =>
+        buildMoveOutHandoverArgs({ ...base, manifestSchemaVersion: 0 })
+      ).toThrow('manifestSchemaVersion')
+      expect(() => buildMoveOutHandoverArgs({ ...base, revision: 0 })).toThrow(
+        'revision'
+      )
+      expect(() =>
+        buildMoveOutHandoverArgs({ ...base, occurredAt: 'x' })
+      ).toThrow('occurredAt must be ISO')
+    })
+
+    it('validates stored args for the three new actions', () => {
+      for (const action of ['recordDepositStatement', 'recordDepositRefund']) {
+        expect(
+          validateLedgerActionArgs(action, ['k', 'c-1', HASH, '1', ISO])
+        ).toBeNull()
+        expect(validateLedgerActionArgs(action, ['k'])).toMatch(/arity/)
+        expect(
+          validateLedgerActionArgs(action, ['', 'c-1', HASH, '1', ISO])
+        ).toMatch(/required/)
+        expect(
+          validateLedgerActionArgs(action, ['k', 'c-1', 'x', '1', ISO])
+        ).toMatch(/hash/i)
+        expect(
+          validateLedgerActionArgs(action, ['k', 'c-1', HASH, '0', ISO])
+        ).toMatch(/integer/i)
+        expect(
+          validateLedgerActionArgs(action, ['k', 'c-1', HASH, '1', 'x'])
+        ).toMatch(/ISO/)
+      }
+      const move = 'recordMoveOutHandover'
+      expect(
+        validateLedgerActionArgs(move, ['h', 'c-1', HASH, '1', '1', ISO])
+      ).toBeNull()
+      expect(
+        validateLedgerActionArgs(move, [
+          'h',
+          'c-1',
+          HASH,
+          '1',
+          '1',
+          'true',
+          ISO,
+        ])
+      ).toMatch(/arity/)
+      expect(
+        validateLedgerActionArgs(move, ['', 'c-1', HASH, '1', '1', ISO])
+      ).toMatch(/required/)
+      expect(
+        validateLedgerActionArgs(move, ['h', 'c-1', 'x', '1', '1', ISO])
+      ).toMatch(/hash/i)
+      expect(
+        validateLedgerActionArgs(move, ['h', 'c-1', HASH, '0', '1', ISO])
+      ).toMatch(/integer/i)
+      expect(
+        validateLedgerActionArgs(move, ['h', 'c-1', HASH, '1', 'x', ISO])
+      ).toMatch(/integer/i)
+      expect(
+        validateLedgerActionArgs(move, ['h', 'c-1', HASH, '1', '1', 'x'])
+      ).toMatch(/ISO/)
     })
   })
 

@@ -330,7 +330,16 @@ describe('MoveOutHandoversService', () => {
       expect(support.enqueueLedger).toHaveBeenCalledWith(
         expect.objectContaining({
           aggregateType: 'move-out-handover',
-          action: 'recordHandover',
+          eventType: 'move-out-handover.completed',
+          action: 'recordMoveOutHandover',
+          args: [
+            done._id.toHexString(),
+            CID,
+            rec.handoverHash,
+            expect.any(String),
+            String(done.revision),
+            expect.any(String),
+          ],
           contractId: CID,
         })
       )

@@ -75,6 +75,8 @@ function setup(
   data: {
     snapshots?: Row[]
     settlements?: Row[]
+    statements?: Row[]
+    moveOutHandovers?: Row[]
     payments?: Row[]
     outbox?: Row[]
     findings?: Row[]
@@ -91,6 +93,8 @@ function setup(
   const payments = memoryRepository<Row>(data.payments ?? [])
   const settlements = memoryRepository<Row>(data.settlements ?? [])
   const snapshots = memoryRepository<Row>(data.snapshots ?? [])
+  const statements = memoryRepository<Row>(data.statements ?? [])
+  const moveOutHandovers = memoryRepository<Row>(data.moveOutHandovers ?? [])
   const fabric = {
     getStatus: jest.fn(() => ({ mode: data.mode ?? 'fabric' })),
     evaluateTransaction: jest.fn(),
@@ -119,6 +123,8 @@ function setup(
     payments as never,
     settlements as never,
     snapshots as never,
+    statements as never,
+    moveOutHandovers as never,
     fabric as never,
     outboxService as never,
     governance as never,
@@ -133,6 +139,8 @@ function setup(
     payments,
     settlements,
     snapshots,
+    statements,
+    moveOutHandovers,
     fabric,
     outboxService,
     governance,
@@ -971,6 +979,307 @@ describe('LedgerReconciliationService (PROP-399 tasks 8.1-8.4)', () => {
         withFindings.service.listFindings('nope', { page: 1, limit: 20 })
       ).rejects.toBeInstanceOf(NotFoundException)
     })
+  })
+
+  describe('end-of-lease evidence (statement, refund, move-out handover)', () => {
+    const CREATED = new Date('2026-10-05T00:00:00.000Z')
+    const confirmed = { manifestHash: HASH, ledgerStatus: 'confirmed-fabric' }
+
+    function statementRow(overrides: Row = {}): Row {
+      return {
+        _id: oid(),
+        contractId: new ObjectId().toHexString(),
+        status: 'refund-recorded',
+        statementHash: HASH,
+        createdAt: CREATED,
+        evidence: { ...confirmed },
+        refunds: [],
+        ...overrides,
+      }
+    }
+    function moveOutRow(overrides: Row = {}): Row {
+      return {
+        _id: oid(),
+        contractId: new ObjectId().toHexString(),
+        handoverHash: HASH,
+        completedAt: CREATED,
+        createdAt: CREATED,
+        evidence: { ...confirmed },
+        ...overrides,
+      }
+    }
+    const hex = (row: Row): string => (row._id as ObjectId).toHexString()
+
+    it('accepts the three new event types in a scope', async () => {
+      const ctx = setup()
+      const eventTypes = [
+        'deposit-statement.submitted',
+        'deposit-refund.recorded',
+        'move-out-handover.completed',
+      ]
+      await expect(
+        ctx.service.startRun({ ...RANGE, eventTypes }, ADMIN, {
+          process: false,
+        })
+      ).resolves.toBeDefined()
+    })
+
+    it('counts a statement as consistent and reads DEPSTMT_ via readDepositStatement', async () => {
+      const statement = statementRow()
+      const ctx = setup({
+        statements: [statement],
+        outbox: [
+          outboxItem(
+            'deposit-statement',
+            hex(statement),
+            'deposit-statement.submitted'
+          ),
+        ],
+      })
+      ctx.fabric.evaluateTransaction.mockResolvedValue({ manifestHash: HASH })
+
+      const run = await runOnce(ctx, {
+        ...RANGE,
+        eventTypes: ['deposit-statement.submitted'],
+      })
+
+      expect(run.counters).toMatchObject({
+        examined: 1,
+        consistent: 1,
+        findings: 0,
+      })
+      expect(ctx.fabric.evaluateTransaction).toHaveBeenCalledWith(
+        'readDepositStatement',
+        [hex(statement)]
+      )
+    })
+
+    it('missing_ledger_evidence: statement confirmed locally but not on Fabric', async () => {
+      const statement = statementRow()
+      const ctx = setup({
+        statements: [statement],
+        outbox: [
+          outboxItem(
+            'deposit-statement',
+            hex(statement),
+            'deposit-statement.submitted'
+          ),
+        ],
+      })
+      ctx.fabric.evaluateTransaction.mockRejectedValue(
+        new Error('ERR_NOT_FOUND: deposit statement evidence does not exist')
+      )
+
+      await runOnce(ctx, {
+        ...RANGE,
+        eventTypes: ['deposit-statement.submitted'],
+      })
+
+      expect(ctx.findings.rows[0]).toMatchObject({
+        category: 'missing_ledger_evidence',
+        eventType: 'deposit-statement.submitted',
+      })
+    })
+
+    it('ignores draft statements that were never anchored', async () => {
+      const ctx = setup({
+        statements: [statementRow({ status: 'draft', statementHash: null })],
+      })
+      const run = await runOnce(ctx, {
+        ...RANGE,
+        eventTypes: ['deposit-statement.submitted'],
+      })
+      expect(run.counters.examined).toBe(0)
+    })
+
+    it('reads each refund by <statementId>-<refundId> and counts it consistent', async () => {
+      const statement = statementRow({
+        refunds: [{ id: 'r-1', evidence: { ...confirmed } }],
+      })
+      const ctx = setup({
+        statements: [statement],
+        outbox: [
+          outboxItem('deposit-refund', hex(statement), 'deposit-refund.r-1'),
+        ],
+      })
+      ctx.fabric.evaluateTransaction.mockResolvedValue({ manifestHash: HASH })
+
+      const run = await runOnce(ctx, {
+        ...RANGE,
+        eventTypes: ['deposit-refund.recorded'],
+      })
+
+      expect(run.counters).toMatchObject({
+        examined: 1,
+        consistent: 1,
+        findings: 0,
+      })
+      expect(ctx.fabric.evaluateTransaction).toHaveBeenCalledWith(
+        'readDepositRefund',
+        [`${hex(statement)}-r-1`]
+      )
+    })
+
+    it('missing_delivery_work: a refund without an outbox item', async () => {
+      const statement = statementRow({
+        refunds: [
+          {
+            id: 'r-9',
+            evidence: { manifestHash: HASH, ledgerStatus: 'pending' },
+          },
+        ],
+      })
+      const ctx = setup({ statements: [statement] })
+
+      await runOnce(ctx, { ...RANGE, eventTypes: ['deposit-refund.recorded'] })
+
+      expect(ctx.findings.rows[0]).toMatchObject({
+        category: 'missing_delivery_work',
+        aggregateType: 'deposit-refund',
+        aggregateId: hex(statement),
+        eventType: 'deposit-refund.r-9',
+      })
+    })
+
+    it('counts a completed move-out handover as consistent and compares handoverHash', async () => {
+      const handover = moveOutRow()
+      const ctx = setup({
+        moveOutHandovers: [handover, moveOutRow({ completedAt: null })],
+        outbox: [
+          outboxItem(
+            'move-out-handover',
+            hex(handover),
+            'move-out-handover.completed'
+          ),
+        ],
+      })
+      ctx.fabric.evaluateTransaction.mockResolvedValue({ handoverHash: HASH })
+
+      const run = await runOnce(ctx, {
+        ...RANGE,
+        eventTypes: ['move-out-handover.completed'],
+      })
+
+      expect(run.counters).toMatchObject({
+        examined: 1,
+        consistent: 1,
+        findings: 0,
+      })
+      expect(ctx.fabric.evaluateTransaction).toHaveBeenCalledWith(
+        'readMoveOutHandover',
+        [hex(handover)]
+      )
+    })
+
+    it('hash_schema_mismatch: move-out handover hash differs on Fabric', async () => {
+      const handover = moveOutRow()
+      const ctx = setup({
+        moveOutHandovers: [handover],
+        outbox: [
+          outboxItem(
+            'move-out-handover',
+            hex(handover),
+            'move-out-handover.completed'
+          ),
+        ],
+      })
+      ctx.fabric.evaluateTransaction.mockResolvedValue({
+        handoverHash: OTHER_HASH,
+      })
+
+      await runOnce(ctx, {
+        ...RANGE,
+        eventTypes: ['move-out-handover.completed'],
+      })
+
+      expect(ctx.findings.rows[0]).toMatchObject({
+        category: 'hash_schema_mismatch',
+        observedHash: OTHER_HASH,
+      })
+    })
+
+    it('does not report legacy MOVEIN_/HANDOVER_ keys of statements, refunds and move-out handovers as orphans, but still finds a real orphan', async () => {
+      const statement = statementRow({
+        refunds: [{ id: 'r-1', evidence: null }],
+      })
+      const handover = moveOutRow()
+      const realOrphan = new ObjectId().toHexString()
+      const ctx = setup({
+        statements: [statement],
+        moveOutHandovers: [handover],
+        config: { 'fabric.reconciliation.pageSize': 500 },
+      })
+      ctx.fabric.evaluateTransaction.mockImplementation(
+        (action: string, args: string[]) => {
+          if (action !== 'listEvidenceKeys') return Promise.resolve({})
+          const keys =
+            args[0] === 'MOVEIN_'
+              ? [
+                  { key: `MOVEIN_${hex(statement)}`, hash: HASH },
+                  { key: `MOVEIN_${hex(statement)}-r-1`, hash: HASH },
+                  { key: `MOVEIN_${realOrphan}`, hash: OTHER_HASH },
+                  { key: `MOVEIN_${hex(statement)}-r-missing`, hash: HASH },
+                ]
+              : [{ key: `HANDOVER_${hex(handover)}`, hash: HASH }]
+          return Promise.resolve({ keys, bookmark: '', hasMore: false })
+        }
+      )
+
+      await runOnce(ctx, {
+        ...RANGE,
+        eventTypes: ['move-in.settled', 'handover.completed'],
+      })
+
+      const orphans = ctx.findings.rows
+        .filter(row => row.category === 'orphan_ledger_evidence')
+        .map(row => row.aggregateId)
+      expect(orphans.sort()).toEqual(
+        [`${hex(statement)}-r-missing`, realOrphan].sort()
+      )
+    })
+
+    it.each([
+      ['deposit-statement', 'deposit-statement.submitted'],
+      ['deposit-refund', 'deposit-refund.r-1'],
+      ['move-out-handover', 'move-out-handover.completed'],
+    ])(
+      'missing delivery work for %s is not repairable automatically',
+      async (aggregateType, eventType) => {
+        const ctx = setup()
+        const finding = {
+          _id: oid(),
+          runId: 'run-1',
+          fingerprint: `fp-${aggregateType}`,
+          contractId: null,
+          aggregateType,
+          aggregateId: new ObjectId().toHexString(),
+          eventType,
+          category: 'missing_delivery_work',
+          expectedHash: HASH,
+          observedHash: null,
+          status: 'open',
+          recoveryOutboxId: null,
+          resolution: null,
+          repair: null,
+          firstSeenAt: new Date(),
+          lastSeenAt: new Date(),
+        }
+        ctx.findings.rows.push(finding)
+
+        const error = await ctx.service
+          .repairFinding(
+            finding._id.toHexString(),
+            ADMIN,
+            'cannot rebuild manifest'
+          )
+          .catch((e: unknown) => e)
+
+        expect((error as ConflictException).getResponse()).toMatchObject({
+          code: 'LEDGER_FINDING_NOT_REPAIRABLE',
+        })
+        expect(ctx.findings.rows[0]?.status).toBe('open')
+      }
+    )
   })
 
   describe('guarded repair (D7: only via outbox enqueue/retry)', () => {

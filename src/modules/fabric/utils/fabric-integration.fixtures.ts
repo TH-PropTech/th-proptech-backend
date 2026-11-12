@@ -226,6 +226,36 @@ export class FakeFabricLedger {
             txId,
           },
         }
+      case 'recordDepositStatement':
+      case 'recordDepositRefund': {
+        this.requireContract(args[1])
+        const isStatement = action === 'recordDepositStatement'
+        return {
+          key: `${isStatement ? 'DEPSTMT_' : 'DEPREFUND_'}${args[0]}`,
+          record: {
+            [isStatement ? 'statementId' : 'refundKey']: args[0],
+            contractId: args[1],
+            manifestHash: args[2],
+            manifestSchemaVersion: Number(args[3]),
+            occurredAt: args[4],
+            txId,
+          },
+        }
+      }
+      case 'recordMoveOutHandover':
+        this.requireContract(args[1])
+        return {
+          key: `MOVEOUT_${args[0]}`,
+          record: {
+            handoverId: args[0],
+            contractId: args[1],
+            handoverHash: args[2],
+            manifestSchemaVersion: Number(args[3]),
+            revision: Number(args[4]),
+            occurredAt: args[5],
+            txId,
+          },
+        }
       default:
         throw new Error(
           `Fabric transaction failed: ERR_SCHEMA: unsupported action ${action}`
