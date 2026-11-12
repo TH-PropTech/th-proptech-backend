@@ -4,6 +4,13 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Hai merge liên tiếp làm hai lần mirror chạy song song và force push; lần kết thúc sau thắng,
+# có thể kéo main của repo mirror lùi về commit cũ (deploy báo thành công nhưng chạy bản cũ).
+# Chỉ giữ lần mới nhất: lần cũ bị hủy khi có lần mới.
+concurrency:
+  group: mirror-main
+  cancel-in-progress: true
+
 jobs:
   mirror:
     if: github.repository_owner == 'TH-PropTech'
