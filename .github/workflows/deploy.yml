@@ -37,3 +37,4 @@ jobs:
             git fetch --prune origin main
             git reset --hard FETCH_HEAD
             bash scripts/deploy.sh
+            echo "Đã deploy: $(git log -1 --oneline)"
