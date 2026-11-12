@@ -220,6 +220,14 @@ export class ContractAmendmentStore {
       }
     }
 
+    // Hợp đồng ghi qua save() có thể mang `amendments: null`; $push vào null làm Mongo lỗi (500).
+    // Chuẩn hóa về mảng rỗng trước (filter `null` khớp cả null lẫn thiếu trường, không đụng mảng đã có).
+    await this.contracts.updateOne(
+      { _id: contractOid, amendments: null },
+      {
+        $set: { amendments: [] },
+      }
+    )
     const result = await this.contracts.updateOne(filter, {
       $push: { amendments: element },
     } as never)
