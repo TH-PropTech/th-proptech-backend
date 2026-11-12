@@ -1031,6 +1031,37 @@ describe('MockBankService', () => {
     expect(attemptRepository.save).toHaveBeenCalledTimes(1)
   })
 
+  describe('simulateSuccess production gate', () => {
+    const inProduction = (context: ReturnType<typeof createContext>): void => {
+      context.configService.get.mockImplementation((key: string) =>
+        key === 'app.env'
+          ? 'production'
+          : key === 'rentalFlow.paymentProvider'
+            ? 'mock-bank'
+            : 'test'
+      )
+    }
+
+    it('is refused in production without the tester key', async () => {
+      const context = createContext()
+      inProduction(context)
+
+      await expect(context.service.simulateSuccess('MOCK-1')).rejects.toThrow(
+        'MOCK_BANK_SIMULATION_DISABLED'
+      )
+    })
+
+    it('passes the production gate when the controller verified the tester key', async () => {
+      const context = createContext()
+      inProduction(context)
+      context.attemptRepository.findOne.mockResolvedValue(null)
+
+      await expect(
+        context.service.simulateSuccess('MOCK-1', { viaTesterKey: true })
+      ).rejects.toThrow('PAYMENT_ATTEMPT_NOT_FOUND')
+    })
+  })
+
   describe('landlord payout hook', () => {
     function signedRentCallback(context: ReturnType<typeof createContext>): {
       body: { txRef: string; amount: number; status: 'success' }

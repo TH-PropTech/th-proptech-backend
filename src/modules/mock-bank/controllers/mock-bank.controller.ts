@@ -63,6 +63,7 @@ import {
   type PayoutSettleResult,
 } from '../../wallets/services/payouts.service'
 import { Public } from '../../../common/decorators/public.decorator'
+import { isTesterKeyValid } from '../../../common/security/tester-key'
 
 type GatewayQuery = Record<string, string | string[] | undefined>
 
@@ -342,8 +343,13 @@ export class MockBankController {
   @Get('simulate-success/:txRef')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
-  simulate(@Param('txRef') txRef: string): Promise<MockPaymentCallbackResult> {
-    return this.mockBankService.simulateSuccess(txRef)
+  simulate(
+    @Param('txRef') txRef: string,
+    @Headers('x-tester-key') testerKey: string | undefined
+  ): Promise<MockPaymentCallbackResult> {
+    return this.mockBankService.simulateSuccess(txRef, {
+      viaTesterKey: isTesterKeyValid(testerKey),
+    })
   }
 
   @Post('payout/:txRef/success')
