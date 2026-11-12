@@ -26,6 +26,14 @@ import { OwnershipTransferResolver } from './ownership-transfer.resolver'
 import { RentalTransactionEventService } from '../../rental/services/rental-transaction-event.service'
 import type { RentalTransactionActorRole } from '../../rental/schemas/rental-transaction-event.schema'
 
+const PRE_ACTIVE_CONTRACT_STATUSES: readonly string[] = [
+  'draft',
+  'deposit-pending',
+  'deposit-paid',
+  'awaiting-signature',
+  'fully-signed-pending-deposit',
+]
+
 @Injectable()
 export class DepositAgreementsService {
   private readonly logger = new Logger(DepositAgreementsService.name)
@@ -333,6 +341,7 @@ export class DepositAgreementsService {
     agreement.status = 'cancelled'
     const saved = await this.repository.save(agreement)
     await this.releaseReservation(saved)
+    await this.cancelLinkedContract(saved)
     return saved
   }
 
@@ -356,6 +365,7 @@ export class DepositAgreementsService {
       transitionKey: `deposit:${saved._id.toHexString()}:expired`,
     })
     await this.releaseReservation(saved)
+    await this.cancelLinkedContract(saved)
     return saved
   }
 
@@ -591,6 +601,30 @@ export class DepositAgreementsService {
     reservation.depositPaidAt = agreement.paidAt
     await this.apartmentRepository.save(apartment)
     await this.apartmentChangeNotifier?.changed()
+  }
+
+  /** Thỏa thuận cọc đã hủy/hết hạn thì hợp đồng liên kết chưa hiệu lực không được sống tiếp (tránh hợp đồng mồ côi). */
+  private async cancelLinkedContract(
+    agreement: DepositAgreement
+  ): Promise<void> {
+    const contractId = agreement.linkedLeaseContractId
+    if (
+      !this.contractRepository ||
+      !contractId ||
+      !ObjectId.isValid(contractId)
+    ) {
+      return
+    }
+    const contract = await this.contractRepository.findOne({
+      where: { _id: new ObjectId(contractId) },
+    })
+    if (
+      !contract ||
+      !PRE_ACTIVE_CONTRACT_STATUSES.includes(contract.status ?? 'draft')
+    ) {
+      return
+    }
+    await this.contractRepository.update(contract._id, { status: 'cancelled' })
   }
 
   private async releaseReservation(agreement: DepositAgreement): Promise<void> {

@@ -197,6 +197,7 @@ const TABLE_EXTRA: Array<[string, Ctor, Expect[]]> = [
       ['POST', '/', 'create', 'RentalApplication'],
       ['GET', 'mine', 'read', 'RentalApplication'],
       ['GET', 'received', 'read', 'RentalApplication'],
+      ['POST', ':id/cancel', 'create', 'RentalApplication'],
       ['PATCH', ':id/respond', 'approve', 'RentalApplication'],
     ],
   ],

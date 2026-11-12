@@ -109,6 +109,19 @@ export class RentalApplicationsController {
     return this.service.retryProvisioning(id, actorId)
   }
 
+  /** POST /api/v1/rental-applications/:id/cancel — Tenant withdraws a pending application */
+  @Post(':id/cancel')
+  @RequirePermission('create', 'RentalApplication')
+  @Roles('tenant')
+  @ApiOperation({ summary: 'Withdraw a pending rental application' })
+  @ApiOkResponse({ type: RentalApplication })
+  cancel(
+    @Param('id') id: string,
+    @CurrentUser('id') tenantId: string
+  ): Promise<RentalApplication> {
+    return this.service.cancel(id, tenantId)
+  }
+
   /** PATCH /api/v1/rental-applications/:id/respond — Landlord decision [uc_staff_contract] */
   @Patch(':id/respond')
   @RequirePermission('approve', 'RentalApplication')

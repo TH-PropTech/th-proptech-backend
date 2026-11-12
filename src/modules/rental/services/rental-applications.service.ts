@@ -681,6 +681,51 @@ export class RentalApplicationsService {
     return this.withFeeVisibility(provisioned, 'landlord')
   }
 
+  /** Khách rút đơn đang chờ duyệt. Dùng status 'rejected' (như auto-reject) để UI/mobile không cần trạng thái mới. */
+  async cancel(id: string, tenantId: string): Promise<RentalApplication> {
+    const application = await this.findOrThrow(id)
+    if (application.tenantId !== tenantId) {
+      throw new ForbiddenException(
+        'Application does not belong to current tenant'
+      )
+    }
+    if (application.status !== 'pending') {
+      throw new ConflictException('Application has already been resolved')
+    }
+    const revision = application.applicationRevision ?? 1
+    const withdrawal = {
+      status: 'rejected',
+      reasonCode: 'TENANT_WITHDRAWN',
+      decisionNote: null,
+      actorId: tenantId,
+      actorTimestamp: new Date(),
+      decidedAt: new Date(),
+      applicationRevision: revision + 1,
+    } satisfies Partial<RentalApplication>
+    // CAS theo revision: không thắng được lượt duyệt đồng thời của chủ nhà.
+    const result = await this.repository.update(
+      {
+        _id: application._id,
+        status: 'pending',
+        applicationRevision: revision,
+      },
+      withdrawal
+    )
+    if (result.affected !== 1) {
+      throw new ConflictException('APPLICATION_REVISION_STALE')
+    }
+    Object.assign(application, withdrawal)
+    await this.recordTransactionEvent({
+      applicationId: application._id.toHexString(),
+      eventType: 'application.withdrawn',
+      actorRole: 'tenant',
+      actorId: tenantId,
+      reasonCode: 'TENANT_WITHDRAWN',
+      transitionKey: `application:${application._id.toHexString()}:decided:withdrawn`,
+    })
+    return this.withFeeVisibility(application, 'tenant')
+  }
+
   private async provisionAcceptedApplication(
     application: RentalApplication
   ): Promise<RentalApplication> {

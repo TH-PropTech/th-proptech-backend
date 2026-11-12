@@ -1207,3 +1207,79 @@ describe('RentalApplicationsService reservation conflict', () => {
     expect(app.status).toBe('rejected')
   })
 })
+
+describe('RentalApplicationsService tenant cancel', () => {
+  const applicationId = new ObjectId()
+  const buildPending = (): RentalApplication =>
+    ({
+      _id: applicationId,
+      tenantId: 'tenant-1',
+      landlordId: 'landlord-1',
+      status: 'pending',
+      applicationRevision: 3,
+    }) as unknown as RentalApplication
+
+  const setup = (
+    found: RentalApplication,
+    affected = 1
+  ): {
+    service: RentalApplicationsService
+    update: jest.Mock
+  } => {
+    const update = jest.fn().mockResolvedValue({ affected })
+    const repository = {
+      findOne: jest.fn().mockResolvedValue(found),
+      update,
+    }
+    const service = new RentalApplicationsService(
+      repository as unknown as Repository<RentalApplication>,
+      { findOne: jest.fn() } as unknown as ApartmentsService
+    )
+    return { service, update }
+  }
+
+  it('withdraws a pending application so the tenant can apply again', async () => {
+    const { service, update } = setup(buildPending())
+
+    const result = await service.cancel(applicationId.toHexString(), 'tenant-1')
+
+    expect(result).toMatchObject({
+      status: 'rejected',
+      reasonCode: 'TENANT_WITHDRAWN',
+      applicationRevision: 4,
+    })
+    expect(update).toHaveBeenCalledWith(
+      { _id: applicationId, status: 'pending', applicationRevision: 3 },
+      expect.objectContaining({ status: 'rejected' })
+    )
+  })
+
+  it('refuses another tenant', async () => {
+    const { service, update } = setup(buildPending())
+
+    await expect(
+      service.cancel(applicationId.toHexString(), 'tenant-2')
+    ).rejects.toThrow(ForbiddenException)
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('refuses an application that is already resolved', async () => {
+    const { service, update } = setup({
+      ...buildPending(),
+      status: 'accepted',
+    })
+
+    await expect(
+      service.cancel(applicationId.toHexString(), 'tenant-1')
+    ).rejects.toThrow(ConflictException)
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('loses the race when the landlord decided first', async () => {
+    const { service } = setup(buildPending(), 0)
+
+    await expect(
+      service.cancel(applicationId.toHexString(), 'tenant-1')
+    ).rejects.toThrow('APPLICATION_REVISION_STALE')
+  })
+})
