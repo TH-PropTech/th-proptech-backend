@@ -607,16 +607,15 @@ export class DepositAgreementsService {
   private async cancelLinkedContract(
     agreement: DepositAgreement
   ): Promise<void> {
+    if (!this.contractRepository) return
+    // Khi cấp phát hồ sơ thuê, liên kết nằm ở HỢP ĐỒNG (contract.depositAgreementId);
+    // agreement.linkedLeaseContractId có thể còn null, nên tra theo cả hai phía.
     const contractId = agreement.linkedLeaseContractId
-    if (
-      !this.contractRepository ||
-      !contractId ||
-      !ObjectId.isValid(contractId)
-    ) {
-      return
-    }
     const contract = await this.contractRepository.findOne({
-      where: { _id: new ObjectId(contractId) },
+      where:
+        contractId && ObjectId.isValid(contractId)
+          ? { _id: new ObjectId(contractId) }
+          : { depositAgreementId: agreement._id.toHexString() },
     })
     if (
       !contract ||
