@@ -309,19 +309,36 @@ describe('DepositAgreementsService', () => {
 
   describe('linked contract on cancel', () => {
     const contractId = new ObjectId()
+    // 'contract-side' là dạng thật khi cấp phát hồ sơ thuê: hợp đồng giữ depositAgreementId,
+    // còn agreement.linkedLeaseContractId vẫn null (bắt lỗi BUG-T4-05 trên staging).
+    type LinkSide = 'contract-side' | 'agreement-side'
     const setupLinked = (
-      contractStatus: string
+      contractStatus: string,
+      side: LinkSide = 'contract-side'
     ): {
       cancel: () => Promise<unknown>
       update: jest.Mock
     } => {
       const agreement = baseAgreement()
-      agreement.linkedLeaseContractId = contractId.toHexString()
+      if (side === 'agreement-side') {
+        agreement.linkedLeaseContractId = contractId.toHexString()
+      }
       const update = jest.fn().mockResolvedValue({ affected: 1 })
+      const contract = { _id: contractId, status: contractStatus }
       const contractRepository = {
-        findOne: jest
-          .fn()
-          .mockResolvedValue({ _id: contractId, status: contractStatus }),
+        findOne: jest.fn(
+          ({ where }: { where: Record<string, unknown> }): Promise<unknown> => {
+            const byDeposit =
+              where['depositAgreementId'] === String(agreement._id)
+            const byId = String(where['_id']) === contractId.toHexString()
+            return Promise.resolve(
+              (side === 'contract-side' && byDeposit) ||
+                (side === 'agreement-side' && byId)
+                ? contract
+                : null
+            )
+          }
+        ),
         update,
       }
       const { service } = createService(
@@ -336,13 +353,16 @@ describe('DepositAgreementsService', () => {
       }
     }
 
-    it('cancels an unsigned linked contract so it cannot be locked or signed', async () => {
-      const { cancel, update } = setupLinked('draft')
+    it.each<LinkSide>(['contract-side', 'agreement-side'])(
+      'cancels an unsigned linked contract found from the %s link',
+      async side => {
+        const { cancel, update } = setupLinked('draft', side)
 
-      await cancel()
+        await cancel()
 
-      expect(update).toHaveBeenCalledWith(contractId, { status: 'cancelled' })
-    })
+        expect(update).toHaveBeenCalledWith(contractId, { status: 'cancelled' })
+      }
+    )
 
     it('never touches a contract that is already active', async () => {
       const { cancel, update } = setupLinked('active')
