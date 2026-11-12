@@ -20,6 +20,7 @@ const eq = (a: unknown, b: unknown): boolean => {
 
 /** Đánh giá điều kiện kiểu Mongo cho đủ dùng trong spec này. */
 function matchValue(actual: unknown, cond: unknown): boolean {
+  if (cond === null) return actual === null || actual === undefined
   if (
     cond &&
     typeof cond === 'object' &&
@@ -115,11 +116,17 @@ function fakeContracts(rows: Doc[]): FakeContracts {
           '',
           null,
         ]
+        // Mongo thật từ chối $push vào trường null: giữ đúng hành vi để bắt lỗi 500.
+        if (target[field] === null) throw new Error('push into null field')
         const current = (target[field] as Doc[] | undefined) ?? []
         target[field] = [...current, clone(value)]
       }
       if (update.$set) {
         for (const [path, value] of Object.entries(update.$set as Doc)) {
+          if (path === 'amendments') {
+            target.amendments = clone(value)
+            continue
+          }
           const m = /^amendments\.\$\.(.+)$/.exec(path)
           if (!m) continue
           const field = m[1] ?? ''
@@ -292,6 +299,28 @@ describe('ContractAmendmentStore', () => {
     expect(stored[1]).not.toHaveProperty('contractId')
     expect(created.createdAt).toBeInstanceOf(Date)
   })
+
+  it.each([
+    ['amendments: null (saved through the entity)', { amendments: null }],
+    ['no amendments field', {}],
+  ])(
+    'inserts the first amendment on a contract with %s',
+    async (_label, extra) => {
+      const { store, contracts$ } = setup([{ _id: contractOid, ...extra }])
+
+      const created = store.create({
+        contractId: contractOid.toHexString(),
+        sequence: 1,
+        status: 'draft',
+        revision: 0,
+        idempotencyKey: 'key-1',
+      })
+      await store.save(created)
+
+      const stored = one(contracts$.rows).amendments as Doc[]
+      expect(stored.map(s => s.sequence)).toEqual([1])
+    }
+  )
 
   it('refuses a second open amendment (atomic guard, not only the read check)', async () => {
     const { store, contracts$ } = setup([
