@@ -21,6 +21,7 @@ describe('GatewayCallbackService', () => {
       txRef: 'MOMO-1',
       amount: 2_000_000,
       contractId: 'contract-1',
+      paymentType: 'rent',
       clientChannel: 'web',
       status: 'pending',
       ...attemptOverrides,
@@ -120,9 +121,45 @@ describe('GatewayCallbackService', () => {
     })
 
     expect(url).toBe(
-      'http://localhost:3000/contracts/contract-1?payment=failed&provider=momo'
+      'http://localhost:3000/contracts/contract-1?payment=failed&provider=momo&txRef=MOMO-1&purpose=rent'
     )
     expect(context.mockBankService.settleVerifiedAttempt).not.toHaveBeenCalled()
+  })
+
+  it('includes txRef and purpose on a web return when attempt has contractId', async () => {
+    const context = createContext({
+      contractId: 'contract-456',
+      paymentType: 'rent',
+    })
+
+    const url = await context.service.handleReturn('momo', {
+      orderId: 'MOMO-1',
+    })
+
+    expect(url).toBe(
+      'http://localhost:3000/contracts/contract-456?payment=succeeded&provider=momo&txRef=MOMO-1&purpose=rent'
+    )
+  })
+
+  it('includes txRef and purpose on a failed web return when attempt has contractId', async () => {
+    const context = createContext({
+      contractId: 'contract-456',
+      paymentType: 'deposit',
+    })
+    context.verifier.verify.mockResolvedValue({
+      txRef: 'MOMO-1',
+      amount: 2_000_000,
+      succeeded: false,
+    })
+    context.mockBankService.settleVerifiedAttempt.mockResolvedValue('failed')
+
+    const url = await context.service.handleReturn('momo', {
+      orderId: 'MOMO-1',
+    })
+
+    expect(url).toBe(
+      'http://localhost:3000/contracts/contract-456?payment=failed&provider=momo&txRef=MOMO-1&purpose=deposit'
+    )
   })
 
   it('redirects a mobile attempt to the app deep link', async () => {
@@ -270,6 +307,7 @@ describe('GatewayCallbackService with the Ví Mộc verifier', () => {
     txRef: 'MOCBANK-abc',
     amount: 5_000_000,
     contractId: 'contract-1',
+    paymentType: 'deposit',
     clientChannel: 'web',
     status: 'pending',
   }
@@ -342,7 +380,7 @@ describe('GatewayCallbackService with the Ví Mộc verifier', () => {
     expect(notify).toMatchObject({ ok: true, outcome: 'settled' })
     expect(service.toMocbankStatus(notify)).toBe(200)
     expect(redirect).toBe(
-      'http://localhost:3000/contracts/contract-1?payment=succeeded&provider=mocbank'
+      'http://localhost:3000/contracts/contract-1?payment=succeeded&provider=mocbank&txRef=MOCBANK-abc&purpose=deposit'
     )
     expect(settle).toHaveBeenCalledTimes(2)
     expect(settle).toHaveBeenNthCalledWith(

@@ -1,5 +1,9 @@
 import { ObjectId } from 'mongodb'
-import { NotFoundException } from '@nestjs/common'
+import {
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+} from '@nestjs/common'
 import type { Repository } from 'typeorm'
 import { ApartmentsService } from './apartments.service'
 import { Apartment } from '../schemas/apartment.schema'
@@ -40,12 +44,18 @@ describe('ApartmentsService current landlord projection', () => {
     const userRepository = {
       find: jest.fn(),
     } as unknown as jest.Mocked<Repository<User>>
+    const notificationsService = {
+      createNotification: jest.fn().mockResolvedValue({}),
+    } as unknown as NotificationsService
+    const savedSearchesService = {
+      generateAlertsForApartment: jest.fn().mockResolvedValue({}),
+    } as unknown as SavedSearchesService
 
     const service = new ApartmentsService(
       apartmentRepository,
       userRepository,
-      {} as NotificationsService,
-      {} as SavedSearchesService
+      notificationsService,
+      savedSearchesService
     )
 
     return { service, apartmentRepository, userRepository }
@@ -150,12 +160,18 @@ describe('ApartmentsService.reserveRentalApplication', () => {
     const userRepository = {
       find: jest.fn(),
     } as unknown as jest.Mocked<Repository<User>>
+    const notificationsService = {
+      createNotification: jest.fn().mockResolvedValue({}),
+    } as unknown as NotificationsService
+    const savedSearchesService = {
+      generateAlertsForApartment: jest.fn().mockResolvedValue({}),
+    } as unknown as SavedSearchesService
 
     const service = new ApartmentsService(
       apartmentRepository,
       userRepository,
-      {} as NotificationsService,
-      {} as SavedSearchesService
+      notificationsService,
+      savedSearchesService
     )
 
     return { service, apartmentRepository }
@@ -512,5 +528,108 @@ describe('ApartmentsService.reserveRentalApplication', () => {
     ).resolves.toBe(false)
     expect(apartment.rentalReservation).toBe(reservation)
     expect(apartmentRepository.save.mock.calls).toHaveLength(0)
+  })
+
+  describe('ApartmentsService approve and reject moderation', () => {
+    const testApartmentId = new ObjectId('507f1f77bcf86cd799439011')
+    const testLandlordId = new ObjectId('507f1f77bcf86cd799439012')
+
+    it('throws ConflictException when approving a listing that is not pending', async () => {
+      const { service, apartmentRepository } = createService()
+      const apartment = {
+        _id: testApartmentId,
+        status: 'available',
+      } as unknown as Apartment
+      apartmentRepository.findOne.mockResolvedValue(apartment)
+
+      await expect(
+        service.approve(testApartmentId.toHexString(), 'staff-1')
+      ).rejects.toThrow(
+        new ConflictException('Chỉ có thể duyệt bài đăng đang chờ duyệt')
+      )
+    })
+
+    it('throws BadRequestException when approving a pending listing with invalid rental packages', async () => {
+      const { service, apartmentRepository } = createService()
+      const apartment = {
+        _id: testApartmentId,
+        status: 'pending',
+        pricingMode: 'packages',
+        rentalPackages: [
+          {
+            packageId: '',
+            name: '',
+            durationMonths: 0,
+            priceMonthly: -100,
+          } as unknown as Apartment['rentalPackages'] extends (infer U)[]
+            ? U
+            : never,
+        ],
+      } as unknown as Apartment
+      apartmentRepository.findOne.mockResolvedValue(apartment)
+
+      await expect(
+        service.approve(testApartmentId.toHexString(), 'staff-1')
+      ).rejects.toBeInstanceOf(BadRequestException)
+    })
+
+    it('throws ConflictException when rejecting a listing that is not pending', async () => {
+      const { service, apartmentRepository } = createService()
+      const apartment = {
+        _id: testApartmentId,
+        status: 'rejected',
+      } as unknown as Apartment
+      apartmentRepository.findOne.mockResolvedValue(apartment)
+
+      await expect(
+        service.reject(
+          testApartmentId.toHexString(),
+          'Thông tin không chính xác'
+        )
+      ).rejects.toThrow(
+        new ConflictException('Chỉ có thể từ chối bài đăng đang chờ duyệt')
+      )
+    })
+
+    it('approves a pending listing successfully', async () => {
+      const { service, apartmentRepository } = createService()
+      const apartment = {
+        _id: testApartmentId,
+        title: 'Căn hộ đẹp',
+        landlordId: testLandlordId.toHexString(),
+        status: 'pending',
+        pricingMode: 'single',
+      } as unknown as Apartment
+      apartmentRepository.findOne.mockResolvedValue(apartment)
+      apartmentRepository.save.mockResolvedValue(apartment)
+
+      const result = await service.approve(
+        testApartmentId.toHexString(),
+        'staff-1'
+      )
+      expect(result.status).toBe('available')
+      expect(result.isVerified).toBe(true)
+      expect(result.approvedBy).toBe('staff-1')
+    })
+
+    it('rejects a pending listing successfully', async () => {
+      const { service, apartmentRepository } = createService()
+      const apartment = {
+        _id: testApartmentId,
+        title: 'Căn hộ lỗi',
+        landlordId: testLandlordId.toHexString(),
+        status: 'pending',
+      } as unknown as Apartment
+      apartmentRepository.findOne.mockResolvedValue(apartment)
+      apartmentRepository.save.mockResolvedValue(apartment)
+
+      const result = await service.reject(
+        testApartmentId.toHexString(),
+        'Ảnh mờ'
+      )
+      expect(result.status).toBe('rejected')
+      expect(result.isVerified).toBe(false)
+      expect(result.rejectedReason).toBe('Ảnh mờ')
+    })
   })
 })

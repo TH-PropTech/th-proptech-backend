@@ -800,7 +800,7 @@ export class ApartmentsService {
     }
 
     if (apartment.status !== 'pending') {
-      throw new BadRequestException('Chỉ có thể duyệt bài đăng đang chờ duyệt')
+      throw new ConflictException('Chỉ có thể duyệt bài đăng đang chờ duyệt')
     }
 
     if (apartment.pricingMode === 'packages') {
@@ -846,9 +846,7 @@ export class ApartmentsService {
     }
 
     if (apartment.status !== 'pending') {
-      throw new BadRequestException(
-        'Chỉ có thể từ chối bài đăng đang chờ duyệt'
-      )
+      throw new ConflictException('Chỉ có thể từ chối bài đăng đang chờ duyệt')
     }
 
     apartment.status = 'rejected'
