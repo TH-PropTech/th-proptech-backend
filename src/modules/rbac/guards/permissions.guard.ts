@@ -10,6 +10,8 @@ import {
   REQUIRE_PERMISSION_KEY,
   type RequiredPermission,
 } from '../rbac.constants'
+import { ROLES_KEY } from '../../../common/decorators/roles.decorator'
+import { resolveRouteAudience } from '../utils/permission-audience'
 import { RbacService } from '../services/rbac.service'
 
 const ACTION_LABELS: Record<string, string> = {
@@ -65,7 +67,18 @@ export class PermissionsGuard implements CanActivate {
         roles,
         required.action,
         required.subject,
-        user._id
+        user._id,
+        resolveRouteAudience(
+          this.reflector.get<string[] | undefined>(
+            ROLES_KEY,
+            context.getHandler()
+          ),
+          this.reflector.get<string[] | undefined>(
+            ROLES_KEY,
+            context.getClass()
+          ),
+          required
+        )
       )
     ) {
       return true

@@ -39,10 +39,16 @@ export class RolesGuard implements CanActivate {
       throw new ForbiddenException('Bạn cần đăng nhập')
     }
 
-    const userRoles: string[] = user.roles || []
-    const hasRole = requiredRoles.some(role =>
-      userRoles.some((ur: string) => ur.toLowerCase() === role.toLowerCase())
-    )
+    const userRoles: string[] = (user.roles || []).map(r => r.toLowerCase())
+    // Tài khoản nội bộ (staff/admin) qua cổng của route tenant/landlord; quyền sở hữu theo id
+    // của từng bản ghi vẫn do service kiểm tra.
+    const isOperator =
+      userRoles.includes('staff') || userRoles.includes('admin')
+    const hasRole = requiredRoles.some(role => {
+      const required = role.toLowerCase()
+      if (userRoles.includes(required)) return true
+      return isOperator && (required === 'tenant' || required === 'landlord')
+    })
 
     if (!hasRole) {
       throw new ForbiddenException(

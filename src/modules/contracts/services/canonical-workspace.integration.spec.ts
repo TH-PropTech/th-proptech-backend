@@ -291,7 +291,6 @@ describe('canonical contract workspace integration', () => {
       kycService as never,
       { getContractEvents: jest.fn().mockResolvedValue([]) } as never,
       undefined,
-      undefined,
       artifactService
     )
     const depositService = new DepositAgreementsService(

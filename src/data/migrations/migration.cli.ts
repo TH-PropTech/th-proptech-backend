@@ -156,6 +156,11 @@ import {
   type UserTypeRoleIdDatabase,
 } from './038-user-type-role-id'
 import {
+  migrateUserRolesArray,
+  rollbackUserRolesArray,
+  type UserRolesDatabase,
+} from './039-user-roles-array'
+import {
   MigrationRunner,
   type MigrationCheckpointStore,
   type MigrationStep,
@@ -212,6 +217,7 @@ export type CliMigrationId =
   | '036'
   | '037'
   | '038'
+  | '039'
 
 export type CliArgs = {
   apply: boolean
@@ -251,6 +257,7 @@ const ALL: CliMigrationId[] = [
   '036',
   '037',
   '038',
+  '039',
 ]
 
 /**
@@ -625,6 +632,13 @@ function steps(db: CliDb, only: readonly CliMigrationId[]): MigrationStep[] {
           migrateUserTypeRoleId(db as unknown as UserTypeRoleIdDatabase, o),
       },
     ],
+    [
+      '039',
+      {
+        id: '039-user-roles-array',
+        run: o => migrateUserRolesArray(db as unknown as UserRolesDatabase, o),
+      },
+    ],
   ]
   return all.filter(([id]) => only.includes(id)).map(([, step]) => step)
 }
@@ -770,6 +784,10 @@ export async function runMigrationCli(
         }),
       '038': () =>
         rollbackUserTypeRoleId(db as unknown as UserTypeRoleIdDatabase, {
+          dryRun,
+        }),
+      '039': () =>
+        rollbackUserRolesArray(db as unknown as UserRolesDatabase, {
           dryRun,
         }),
     }

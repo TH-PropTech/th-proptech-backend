@@ -242,3 +242,67 @@ describe('UsersController profile, notification preferences & sessions', () => {
     })
   })
 })
+
+describe('UsersController PATCH /users/:id/role', () => {
+  const id = new ObjectId()
+
+  function build(roles: string[]): {
+    controller: UsersController
+    repo: { findOne: jest.Mock; update: jest.Mock }
+  } {
+    const repo = {
+      findOne: jest.fn().mockResolvedValue({ _id: id, roles }),
+      update: jest.fn().mockResolvedValue({}),
+    }
+    return { controller: new UsersController(repo as never), repo }
+  }
+
+  it('saves a valid role set and drops the custom role when the set changes', async () => {
+    const { controller, repo } = build(['tenant', 'landlord'])
+
+    await expect(
+      controller.updateRole(id.toHexString(), ['staff'])
+    ).resolves.toEqual({
+      success: true,
+      userId: id.toHexString(),
+      roles: ['staff'],
+    })
+    expect(repo.update).toHaveBeenCalledWith(
+      id,
+      expect.objectContaining({ roles: ['staff'], roleId: null })
+    )
+  })
+
+  it('keeps the custom role when the role set is unchanged', async () => {
+    const { controller, repo } = build(['tenant', 'landlord'])
+
+    await controller.updateRole(id.toHexString(), ['landlord', 'tenant'])
+
+    const patch = (repo.update.mock.calls[0] as unknown[])[1] as Record<
+      string,
+      unknown
+    >
+    expect(patch).not.toHaveProperty('roleId')
+  })
+
+  it.each([[[]], [['staff', 'tenant']], [['guest']], ['staff'], [undefined]])(
+    'rejects invalid roles %j without writing',
+    async roles => {
+      const { controller, repo } = build(['tenant', 'landlord'])
+
+      await expect(
+        controller.updateRole(id.toHexString(), roles)
+      ).rejects.toThrow(BadRequestException)
+      expect(repo.update).not.toHaveBeenCalled()
+    }
+  )
+
+  it('returns 404 for an unknown user', async () => {
+    const { controller, repo } = build([])
+    repo.findOne.mockResolvedValue(null)
+
+    await expect(
+      controller.updateRole(id.toHexString(), ['admin'])
+    ).rejects.toThrow(NotFoundException)
+  })
+})

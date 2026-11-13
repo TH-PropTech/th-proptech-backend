@@ -29,7 +29,6 @@ export class RentalApplication {
   @Column() apartmentId!: string
   @Column() landlordId!: string
   @Column({ nullable: true }) originalLandlordId?: string | null
-  @Column({ nullable: true }) ownershipTransferId?: string | null
   @Column({ nullable: true }) packageId?: string | null
   @Column({ nullable: true }) packageVersion?: number | null
   @Column({ nullable: true }) packageSnapshot?: RentalPackageSnapshot | null

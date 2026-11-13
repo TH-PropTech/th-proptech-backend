@@ -63,13 +63,6 @@ import { SignedArtifactService } from './signed-artifact/signed-artifact.service
 import { ContractEvidencePackageService } from './services/contract-evidence-package.service'
 import { ContractRecordsService } from './services/contract-records.service'
 import { ContractEvidencePackageExportService } from './services/contract-evidence-package.export.service'
-import { OwnershipTransferController } from './controllers/ownership-transfer.controller'
-import { MongoOwnershipTransferStore } from './services/mongo-ownership-transfer.store'
-import { OwnershipTransferService } from './services/ownership-transfer.service'
-import { OwnershipTransferResolver } from './services/ownership-transfer.resolver'
-import { OWNERSHIP_TRANSFER_STORE } from './services/ownership-transfer.store'
-import { PropertyOwnershipTransfer } from './schemas/property-ownership-transfer.schema'
-import { PropertyOwnershipTransferRecord } from './schemas/property-ownership-transfer-record.schema'
 import { WalletsModule } from '../wallets/wallets.module'
 
 @Module({
@@ -91,8 +84,6 @@ import { WalletsModule } from '../wallets/wallets.module'
       Booking,
       Dispute,
       RentalApplication,
-      PropertyOwnershipTransfer,
-      PropertyOwnershipTransferRecord,
       ContractTerminationRequest,
     ]),
     LegalModule,
@@ -114,7 +105,6 @@ import { WalletsModule } from '../wallets/wallets.module'
     ContractChangeRequestController,
     OccupantChangeRequestController,
     ContractLayoutsController,
-    OwnershipTransferController,
     ContractTerminationController,
   ],
   providers: [
@@ -160,13 +150,6 @@ import { WalletsModule } from '../wallets/wallets.module'
     ContractEvidencePackageService,
     ContractRecordsService,
     ContractEvidencePackageExportService,
-    OwnershipTransferService,
-    OwnershipTransferResolver,
-    MongoOwnershipTransferStore,
-    {
-      provide: OWNERSHIP_TRANSFER_STORE,
-      useExisting: MongoOwnershipTransferStore,
-    },
   ],
   exports: [
     ContractsService,
@@ -181,8 +164,6 @@ import { WalletsModule } from '../wallets/wallets.module'
     ContractAmendmentService,
     DepositConfirmationResolver,
     ContractEvidencePackageService,
-    OwnershipTransferService,
-    OwnershipTransferResolver,
   ],
 })
 export class ContractsModule {}

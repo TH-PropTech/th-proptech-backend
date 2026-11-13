@@ -1,6 +1,36 @@
 import { getMetadataArgsStorage } from 'typeorm'
 import { ObjectId } from 'mongodb'
-import { User, type KycInfo } from './user.schema'
+import { User, assertValidRoles, type KycInfo } from './user.schema'
+
+describe('assertValidRoles', () => {
+  it.each([
+    [['tenant', 'landlord']],
+    [['landlord', 'tenant']],
+    [['staff']],
+    [['admin']],
+  ])('chấp nhận %j', roles => {
+    expect(() => assertValidRoles(roles)).not.toThrow()
+  })
+
+  it('chuẩn hóa thứ tự khách hàng thành tenant, landlord', () => {
+    expect(assertValidRoles(['landlord', 'tenant'])).toEqual([
+      'tenant',
+      'landlord',
+    ])
+  })
+
+  it.each([
+    [[]],
+    [['tenant']],
+    [['staff', 'tenant']],
+    [['admin', 'staff']],
+    [['guest']],
+    ['staff'],
+    [undefined],
+  ])('từ chối %j', roles => {
+    expect(() => assertValidRoles(roles)).toThrow('INVALID_ROLES')
+  })
+})
 
 describe('User.kyc (G-KYC)', () => {
   const kyc: KycInfo = {

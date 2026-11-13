@@ -686,7 +686,7 @@ describe('RbacService', () => {
       ).resolves.toBe(true)
     })
 
-    it('a user holding several roles is allowed when any of them allows', async () => {
+    it('a user holding several roles is allowed when any of them allows (route without an audience)', async () => {
       withRoles(
         grant(role({ name: 'tenant' }), ['create', 'Booking', false]),
         role({ name: 'landlord' })
@@ -769,6 +769,133 @@ describe('RbacService', () => {
       expect(staff['read:Kyc']).toBe(true)
       expect(staff['read:CommunityPost']).toBe(true)
       expect(Object.keys(staff).some(k => k.endsWith(':all'))).toBe(false)
+    })
+  })
+
+  describe('audience of the route (several roles in one account)', () => {
+    const DUAL = ['tenant', 'landlord']
+
+    it('a switch-off on landlord holds for a landlord-only route even though tenant has no entry', async () => {
+      roles.find.mockResolvedValue([
+        role({ name: 'tenant' }),
+        grant(role({ name: 'landlord' }), ['create', 'Apartment', false]),
+      ])
+      await expect(
+        service.roleCan(DUAL, 'create', 'Apartment', undefined, ['landlord'])
+      ).resolves.toBe(false)
+    })
+
+    it('a switch-off on tenant holds for a tenant-only route', async () => {
+      roles.find.mockResolvedValue([
+        grant(role({ name: 'tenant' }), ['create', 'Booking', false]),
+        role({ name: 'landlord' }),
+      ])
+      await expect(
+        service.roleCan(DUAL, 'create', 'Booking', undefined, ['tenant'])
+      ).resolves.toBe(false)
+    })
+
+    it('a route without an audience still allows when any role allows', async () => {
+      roles.find.mockResolvedValue([
+        grant(role({ name: 'tenant' }), ['create', 'Booking', false]),
+        role({ name: 'landlord' }),
+      ])
+      await expect(service.roleCan(DUAL, 'create', 'Booking')).resolves.toBe(
+        true
+      )
+    })
+
+    it('a shared route needs only one of its audience roles to allow', async () => {
+      roles.find.mockResolvedValue([
+        grant(role({ name: 'tenant' }), ['read', 'Contract', false]),
+        role({ name: 'landlord' }),
+      ])
+      await expect(
+        service.roleCan(DUAL, 'read', 'Contract', undefined, [
+          'tenant',
+          'landlord',
+        ])
+      ).resolves.toBe(true)
+    })
+
+    it('staff on a landlord-only route is judged by the staff table', async () => {
+      roles.find.mockResolvedValue([
+        grant(role({ name: 'staff' }), ['create', 'Apartment', false]),
+        role({ name: 'landlord' }),
+      ])
+      await expect(
+        service.roleCan(['staff'], 'create', 'Apartment', undefined, [
+          'landlord',
+        ])
+      ).resolves.toBe(false)
+    })
+
+    describe('custom role replaces only its base role', () => {
+      const CUSTOM_ID = new ObjectId()
+      const CUSTOM_USER = new ObjectId().toString()
+      const setup = (): void => {
+        build(CUSTOM_ID.toString())
+        roles.find.mockResolvedValue([
+          grant(role({ name: 'tenant' }), ['create', 'Booking', false]),
+          role({ name: 'landlord' }),
+          grant(
+            role({
+              _id: CUSTOM_ID,
+              name: 'landlord-lite',
+              baseRole: 'landlord',
+            }),
+            ['create', 'Apartment', false]
+          ),
+        ])
+      }
+
+      it('applies the custom table on a landlord route', async () => {
+        setup()
+        await expect(
+          service.roleCan(DUAL, 'create', 'Apartment', CUSTOM_USER, [
+            'landlord',
+          ])
+        ).resolves.toBe(false)
+      })
+
+      it('keeps the tenant table on a tenant route', async () => {
+        setup()
+        await expect(
+          service.roleCan(DUAL, 'create', 'Booking', CUSTOM_USER, ['tenant'])
+        ).resolves.toBe(false)
+        await expect(
+          service.roleCan(DUAL, 'read', 'Apartment', CUSTOM_USER, ['tenant'])
+        ).resolves.toBe(true)
+      })
+
+      it('does not let the custom table leak onto the tenant route', async () => {
+        setup()
+        await expect(
+          service.roleCan(DUAL, 'create', 'Apartment', CUSTOM_USER, ['tenant'])
+        ).resolves.toBe(true)
+      })
+    })
+
+    it('effectivePermissions follows the operation table of each role', async () => {
+      roles.find.mockResolvedValue([
+        role({ name: 'tenant' }),
+        grant(role({ name: 'landlord' }), ['create', 'Apartment', false]),
+      ])
+      const schema = {
+        tenant: [{ subject: 'Booking', actions: ['create'] }],
+        landlord: [{ subject: 'Apartment', actions: ['create'] }],
+        staff: [],
+      } as never
+      const dual = await service.effectivePermissions(
+        DUAL,
+        false,
+        undefined,
+        schema
+      )
+      expect(dual['create:Apartment']).toBe(false)
+      expect(dual['create:Booking']).toBe(true)
+      const legacy = await service.effectivePermissions(DUAL, false)
+      expect(legacy['create:Apartment']).toBe(true)
     })
   })
 
@@ -957,7 +1084,7 @@ describe('RbacService', () => {
 
       expect(users.countBy).toHaveBeenCalledWith({
         _id: { $in: [a] },
-        userType: 'staff',
+        roles: 'staff',
       })
       expect(users.updateMany).toHaveBeenNthCalledWith(
         1,

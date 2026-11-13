@@ -79,7 +79,8 @@ export class RbacController {
       permissions: await this.rbacService.effectivePermissions(
         roles,
         isAdmin,
-        user._id
+        user._id,
+        this.getPermissionSchema()
       ),
     }
   }

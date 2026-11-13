@@ -18,6 +18,7 @@ import {
   type UpdateRoleDto,
 } from '../dto/rbac.dto'
 import { isAllowed, type PolicyEntry } from '../utils/permission-policy'
+import type { PermissionSchema } from '../utils/permission-schema'
 import {
   DEFAULT_ROLES,
   RBAC_ACTIONS,
@@ -58,6 +59,21 @@ const managedRolesOf = (roleNames: readonly string[]): ManagedRole[] =>
   MANAGED_ROLES.filter(role =>
     roleNames.some(name => name.toLowerCase() === role)
   )
+
+/** Vai trò có thao tác này trong bảng thao tác; không có vai nào thì `undefined` (xét mọi vai trò). */
+function audienceOfCell(
+  schema: PermissionSchema | undefined,
+  action: PermissionAction,
+  subject: PermissionSubject
+): ManagedRole[] | undefined {
+  if (!schema) return undefined
+  const roles = MANAGED_ROLES.filter(role =>
+    schema[role]?.some(
+      row => row.subject === subject && row.actions.includes(action)
+    )
+  )
+  return roles.length > 0 ? roles : undefined
+}
 
 const PERMISSION_ACTIONS: readonly PermissionAction[] = [
   'create',
@@ -277,20 +293,25 @@ export class RbacService implements OnModuleInit {
     roleNames: readonly string[],
     action: PermissionAction,
     subject: PermissionSubject,
-    userId?: string
+    userId?: string,
+    audience?: readonly ManagedRole[]
   ): Promise<boolean> {
     const managed = managedRolesOf(roleNames)
     if (managed.length === 0) return true
+    // Chỉ xét vai trò thuộc đối tượng sử dụng của route; phần giao rỗng (vd. nhân viên gọi route
+    // của chủ nhà) thì xét mọi vai trò quản lý được của người gọi.
+    const scoped = audience ? managed.filter(r => audience.includes(r)) : []
+    const scope = scoped.length > 0 ? scoped : managed
     const { byRole, customBase, nameById } = await this.loadPolicies()
     const roleId = userId ? await this.profileOf(userId) : null
     const profile = roleId ? nameById.get(roleId) : undefined
     const base = profile ? customBase.get(profile) : undefined
-    if (profile && base && managed.includes(base)) {
-      return isAllowed(byRole.get(profile) ?? [], action, subject)
-    }
-    return managed.some(role =>
-      isAllowed(byRole.get(role) ?? [], action, subject)
-    )
+    return scope.some(role => {
+      // Vai trò tùy chỉnh chỉ thay bảng của đúng vai trò gốc; các vai khác giữ bảng riêng.
+      const table =
+        profile && base === role ? byRole.get(profile) : byRole.get(role)
+      return isAllowed(table ?? [], action, subject)
+    })
   }
 
   /**
@@ -300,14 +321,22 @@ export class RbacService implements OnModuleInit {
   async effectivePermissions(
     roleNames: readonly string[],
     isAdmin: boolean,
-    userId?: string
+    userId?: string,
+    schema?: PermissionSchema
   ): Promise<Record<string, boolean>> {
     const out: Record<string, boolean> = {}
     for (const subject of RBAC_SUBJECTS) {
       if (subject === 'all') continue
       for (const action of PERMISSION_ACTIONS) {
         out[`${action}:${subject}`] =
-          isAdmin || (await this.roleCan(roleNames, action, subject, userId))
+          isAdmin ||
+          (await this.roleCan(
+            roleNames,
+            action,
+            subject,
+            userId,
+            audienceOfCell(schema, action, subject)
+          ))
       }
     }
     return out
@@ -381,7 +410,7 @@ export class RbacService implements OnModuleInit {
     if (objectIds.length > 0) {
       const eligible = await this.userRepository.countBy({
         _id: { $in: objectIds },
-        userType: role.baseRole,
+        roles: role.baseRole as never,
       })
       if (eligible !== objectIds.length) {
         throw new BadRequestException(

@@ -24,7 +24,6 @@ import { NotificationsService } from '../../notifications/services/notifications
 import { LegalTermsService } from '../../legal/services/legal-terms.service'
 import { RentalFlowConfigResolver } from './rental-flow-config-resolver.service'
 import { RentalExecutionPoliciesService } from '../../rental/services/rental-execution-policies.service'
-import { OwnershipTransferResolver } from '../../contracts/services/ownership-transfer.resolver'
 import { RentalTransactionEventService } from './rental-transaction-event.service'
 import {
   getDefaultRentalExecutionPolicyRef,
@@ -78,8 +77,6 @@ export class RentalApplicationsService {
     @Optional() private readonly flowConfigResolver?: RentalFlowConfigResolver,
     @Optional()
     private readonly executionPoliciesService?: RentalExecutionPoliciesService,
-    @Optional()
-    private readonly ownershipTransferResolver?: OwnershipTransferResolver,
     @Optional() private readonly bookingsService?: BookingsService,
     // platform-fees nằm trong PaymentsModule, không được rental.module.ts
     // import trực tiếp (né vòng) → tra cứu lazy qua ModuleRef tại điểm gọi
@@ -509,26 +506,6 @@ export class RentalApplicationsService {
     landlordId: string,
     query: RentalApplicationQueryDto
   ): Promise<RentalApplicationListResult> {
-    if (this.ownershipTransferResolver) {
-      const records = await this.repository.find({
-        order: { updatedAt: 'DESC' },
-      })
-      const visible = await Promise.all(
-        records.map(async application => {
-          if (application.landlordId === landlordId) return true
-          return this.ownershipTransferResolver?.canAccessProperty(
-            landlordId,
-            application.apartmentId,
-            application.landlordId
-          )
-        })
-      )
-      return this.listRecords(
-        records.filter((_application, index) => visible[index]),
-        query,
-        'landlord'
-      )
-    }
     return this.list({ landlordId }, query)
   }
 
@@ -538,15 +515,7 @@ export class RentalApplicationsService {
     isStaff = false
   ): Promise<RentalApplication> {
     const application = await this.findOrThrow(id)
-    const canReadAsLandlord =
-      application.landlordId === actorId ||
-      (this.ownershipTransferResolver
-        ? await this.ownershipTransferResolver.canAccessProperty(
-            actorId,
-            application.apartmentId,
-            application.landlordId
-          )
-        : false)
+    const canReadAsLandlord = application.landlordId === actorId
     if (!isStaff && application.tenantId !== actorId && !canReadAsLandlord) {
       throw new ForbiddenException('APPLICATION_ACCESS_DENIED')
     }

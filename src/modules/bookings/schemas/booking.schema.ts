@@ -28,9 +28,6 @@ export class Booking {
   @Column({ nullable: true })
   originalLandlordId?: string | null
 
-  @Column({ nullable: true })
-  ownershipTransferId?: string | null
-
   /** ID khách thuê — người gửi yêu cầu đặt lịch */
   @Column()
   tenantId!: string

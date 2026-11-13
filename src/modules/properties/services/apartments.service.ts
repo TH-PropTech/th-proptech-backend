@@ -1043,7 +1043,7 @@ export class ApartmentsService {
 
   private async notifyStaffNewListing(apartment: Apartment): Promise<void> {
     const staffMembers = await this.userRepository.find({
-      where: { userType: 'staff' },
+      where: { roles: 'staff' } as never,
     })
     for (const staff of staffMembers) {
       await this.notificationsService.createNotification(
