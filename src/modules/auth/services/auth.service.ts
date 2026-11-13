@@ -374,10 +374,7 @@ export class AuthService {
       )
     }
 
-    const roles =
-      user.userType === 'tenant' || user.userType === 'landlord'
-        ? ['tenant', 'landlord']
-        : [user.userType]
+    const roles = [...user.roles]
 
     const payload: UserPayload = {
       _id: user._id.toString(),

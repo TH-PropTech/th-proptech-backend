@@ -10,6 +10,7 @@ import {
   type PermissionSubject,
   type RequiredPermission,
 } from '../rbac.constants'
+import { resolveRouteAudience } from './permission-audience'
 
 export interface PermissionSchemaRow {
   subject: PermissionSubject
@@ -26,9 +27,6 @@ const ACTION_ORDER: readonly PermissionAction[] = [
   'delete',
   'approve',
 ]
-
-const isManaged = (role: string): role is ManagedRole =>
-  (MANAGED_ROLES as readonly string[]).includes(role)
 
 type Ctor = abstract new (...args: never[]) => unknown
 
@@ -68,13 +66,11 @@ export function buildPermissionSchema(
           | undefined) ?? classRequired
       if (!required) continue
 
-      const declared =
-        (Reflect.getMetadata(ROLES_KEY, handler) as string[] | undefined) ??
-        classRoles ??
-        required.audience
-      const roles = declared
-        ? declared.map(r => r.toLowerCase()).filter(isManaged)
-        : [...MANAGED_ROLES]
+      const roles = resolveRouteAudience(
+        Reflect.getMetadata(ROLES_KEY, handler) as string[] | undefined,
+        classRoles,
+        required
+      ) ?? [...MANAGED_ROLES]
 
       for (const role of roles) {
         const bySubject = found.get(role)

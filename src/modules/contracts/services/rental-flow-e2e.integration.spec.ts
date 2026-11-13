@@ -282,7 +282,6 @@ function buildContext(): Context {
     // 'apartment-1'), and `projectApartmentDepositPaid` does not guard with
     // `ObjectId.isValid` before constructing one.
     contractsService,
-    undefined, // ownershipTransferResolver
     contractRepo as never,
     undefined, // flowNotificationService
     undefined // transactionEventService
@@ -293,7 +292,6 @@ function buildContext(): Context {
     kycService as never,
     ledgerAuditQueryService as never,
     fabricService as never,
-    undefined, // ownershipTransferResolver
     artifactService,
     undefined, // templateGovernanceService
     undefined, // amendmentRepository

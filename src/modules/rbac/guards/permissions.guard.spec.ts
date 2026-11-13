@@ -1,6 +1,7 @@
 import 'reflect-metadata'
 import { ForbiddenException, SetMetadata } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
+import { ROLES_KEY } from '../../../common/decorators/roles.decorator'
 import { REQUIRE_PERMISSION_KEY } from '../rbac.constants'
 import { PermissionsGuard } from './permissions.guard'
 
@@ -9,6 +10,13 @@ class Probe {
   guarded(this: void): void {}
 
   open(this: void): void {}
+
+  @SetMetadata(ROLES_KEY, ['landlord'])
+  @SetMetadata(REQUIRE_PERMISSION_KEY, {
+    action: 'create',
+    subject: 'Apartment',
+  })
+  landlordRoute(this: void): void {}
 }
 
 function contextFor(
@@ -61,6 +69,7 @@ describe('PermissionsGuard', () => {
         [role],
         'approve',
         'Kyc',
+        undefined,
         undefined
       )
     }
@@ -86,6 +95,7 @@ describe('PermissionsGuard', () => {
       ['staff'],
       'approve',
       'Kyc',
+      undefined,
       undefined
     )
   })
@@ -103,6 +113,22 @@ describe('PermissionsGuard', () => {
           'Bạn chưa được cấp quyền duyệt xác minh KYC. Vui lòng liên hệ quản trị viên.',
       },
     })
+  })
+
+  it('passes the audience of the route (from @Roles) to the policy', async () => {
+    const { guard, rbac } = setup(true)
+    await guard.canActivate(
+      contextFor(Probe.prototype.landlordRoute, {
+        roles: ['tenant', 'landlord'],
+      })
+    )
+    expect(rbac.roleCan).toHaveBeenLastCalledWith(
+      ['tenant', 'landlord'],
+      'create',
+      'Apartment',
+      undefined,
+      ['landlord']
+    )
   })
 
   it('lets an anonymous request through on a public route (no role to apply)', async () => {

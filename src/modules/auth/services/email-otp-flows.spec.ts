@@ -63,7 +63,6 @@ describe('Luồng OTP email (đăng ký và quên mật khẩu)', () => {
     phone: '0900000001',
     password: 'Secret#123',
     fullName: 'Người Mới',
-    userType: 'tenant' as const,
   }
 
   /** Mã đã gửi qua email (đối số thứ hai của sendOtpMail). */
@@ -181,7 +180,7 @@ describe('Luồng OTP email (đăng ký và quên mật khẩu)', () => {
         expect.objectContaining({
           email: signupDto.email,
           phone: signupDto.phone,
-          userType: 'tenant',
+          roles: ['tenant', 'landlord'],
         })
       )
       expect(user.email).toBe(signupDto.email)

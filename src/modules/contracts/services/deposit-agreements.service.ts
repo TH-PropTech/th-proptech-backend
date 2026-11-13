@@ -22,7 +22,6 @@ import { Contract } from '../schemas/contract.schema'
 import { DepositAgreement } from '../schemas/deposit-agreement.schema'
 import { LedgerOutboxService } from '../../fabric/services/ledger-outbox.service'
 import { ContractsService } from './contracts.service'
-import { OwnershipTransferResolver } from './ownership-transfer.resolver'
 import { RentalTransactionEventService } from '../../rental/services/rental-transaction-event.service'
 import type { RentalTransactionActorRole } from '../../rental/schemas/rental-transaction-event.schema'
 
@@ -47,8 +46,6 @@ export class DepositAgreementsService {
     @InjectRepository(Apartment)
     private readonly apartmentRepository?: Repository<Apartment>,
     @Optional() private readonly contractsService?: ContractsService,
-    @Optional()
-    private readonly ownershipTransferResolver?: OwnershipTransferResolver,
     @Optional()
     @InjectRepository(Contract)
     private readonly contractRepository?: Repository<Contract>,
@@ -243,15 +240,10 @@ export class DepositAgreementsService {
     isStaff: boolean
   ): Promise<DepositAgreement> {
     const agreement = await this.findById(id)
-    const canAccess = this.ownershipTransferResolver
-      ? await this.ownershipTransferResolver.canAccessDeposit(
-          actorId,
-          agreement,
-          isStaff
-        )
-      : isStaff ||
-        agreement.tenantId === actorId ||
-        agreement.landlordId === actorId
+    const canAccess =
+      isStaff ||
+      agreement.tenantId === actorId ||
+      agreement.landlordId === actorId
     if (!canAccess) {
       throw new ForbiddenException('DEPOSIT_ACCESS_DENIED')
     }

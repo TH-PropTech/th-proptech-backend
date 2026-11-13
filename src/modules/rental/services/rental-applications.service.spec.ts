@@ -14,7 +14,6 @@ import type { RentalFlowConfigResolver } from './rental-flow-config-resolver.ser
 import type { CreateRentalApplicationDto } from '../dto/create-rental-application.dto'
 import type { RentalApplication } from '../schemas/rental-application.schema'
 import { RentalApplicationsService } from './rental-applications.service'
-import type { OwnershipTransferResolver } from '../../contracts/services/ownership-transfer.resolver'
 import {
   DEFAULT_RENTAL_EXECUTION_POLICY_INPUTS,
   computeRentalExecutionPolicyHash,
@@ -210,7 +209,6 @@ describe('RentalApplicationsService', () => {
     const feeService = new RentalApplicationsService(
       repository as unknown as Repository<RentalApplication>,
       apartments as unknown as ApartmentsService,
-      undefined,
       undefined,
       undefined,
       undefined,
@@ -560,51 +558,6 @@ describe('RentalApplicationsService', () => {
     await expect(
       service.getOne(pending._id.toHexString(), 'outsider')
     ).rejects.toThrow('APPLICATION_ACCESS_DENIED')
-  })
-
-  it('lists a closed application for a verified successor while preserving provenance', async () => {
-    const transferredApplication = application({
-      apartmentId: new ObjectId().toString(),
-      landlordId: 'original-landlord',
-      originalLandlordId: 'original-landlord',
-      ownershipTransferId: 'transfer-1',
-      status: 'accepted',
-      actorId: 'original-landlord',
-    })
-    const ownershipTransferResolver = {
-      canAccessProperty: jest.fn().mockResolvedValue(true),
-    }
-    const serviceWithResolver = new RentalApplicationsService(
-      repository as unknown as Repository<RentalApplication>,
-      apartments as unknown as ApartmentsService,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      ownershipTransferResolver as unknown as OwnershipTransferResolver
-    )
-    repository.find.mockResolvedValue([transferredApplication])
-
-    const result = await serviceWithResolver.getReceived('successor-landlord', {
-      page: 1,
-      limit: 20,
-    })
-
-    expect(result.items).toHaveLength(1)
-    expect(result.items[0]).toEqual(
-      expect.objectContaining({
-        originalLandlordId: 'original-landlord',
-        ownershipTransferId: 'transfer-1',
-      })
-    )
-    expect(ownershipTransferResolver.canAccessProperty).toHaveBeenCalledWith(
-      'successor-landlord',
-      transferredApplication.apartmentId,
-      'original-landlord'
-    )
   })
 
   it('rejects past move-in dates and applying to own listing', async () => {
@@ -968,7 +921,6 @@ describe('RentalApplicationsService transaction audit', () => {
       undefined,
       undefined,
       undefined,
-      undefined,
       transactionEventService
     )
 
@@ -1042,7 +994,6 @@ describe('RentalApplicationsService reservation conflict', () => {
       depositAgreementsService as never,
       contractsService as never,
       notifications as never,
-      undefined,
       undefined,
       undefined,
       undefined,

@@ -60,6 +60,31 @@ describe('RolesGuard', () => {
     ).toThrow(ForbiddenException)
   })
 
+  it.each([['staff'], ['admin']])(
+    'lets %s pass tenant/landlord role gates',
+    operator => {
+      reflector.getAllAndOverride.mockReturnValue(['landlord'])
+      const context = createMockExecutionContext({
+        user: createMockUserPayload({ roles: [operator] }),
+      })
+
+      expect(guard.canActivate(context as unknown as ExecutionContext)).toBe(
+        true
+      )
+    }
+  )
+
+  it('does not let staff pass an admin-only gate', () => {
+    reflector.getAllAndOverride.mockReturnValue(['admin'])
+    const context = createMockExecutionContext({
+      user: createMockUserPayload({ roles: ['staff'] }),
+    })
+
+    expect(() =>
+      guard.canActivate(context as unknown as ExecutionContext)
+    ).toThrow(ForbiddenException)
+  })
+
   it('should throw ForbiddenException when user lacks required role', () => {
     reflector.getAllAndOverride.mockReturnValue(['admin'])
     const context = createMockExecutionContext({

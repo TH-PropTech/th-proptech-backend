@@ -14,7 +14,6 @@ import { KycService } from '../../users/services/kyc.service'
 import { LedgerAuditQueryService } from '../../fabric/services/ledger-audit-query.service'
 import { FabricService } from '../../fabric/services/fabric.service'
 import { ContractDocumentProjector } from '../legal/contract-document.projector'
-import { OwnershipTransferResolver } from './ownership-transfer.resolver'
 import { ContractArtifactService } from './contract-artifact.service'
 import { ContractTemplateGovernanceService } from '../legal/contract-template-governance.service'
 import { ContractAmendmentStore } from './contract-amendment.store'
@@ -63,8 +62,6 @@ export class ContractViewService {
     private readonly kycService: KycService,
     private readonly ledgerAuditQueryService: LedgerAuditQueryService,
     @Optional() private readonly fabricService?: FabricService,
-    @Optional()
-    private readonly ownershipTransferResolver?: OwnershipTransferResolver,
     @Optional() private readonly artifactService?: ContractArtifactService,
     @Optional()
     private readonly templateGovernanceService?: ContractTemplateGovernanceService,
@@ -103,18 +100,12 @@ export class ContractViewService {
 
     const isTenant = contract.tenantId === actorId
     const isLandlord = contract.landlordId === actorId
-    const access = this.ownershipTransferResolver
-      ? await this.ownershipTransferResolver.resolveContractAccess(
-          actorId,
-          contract,
-          isStaff
-        )
-      : {
-          canReadWorkspace: isStaff || isTenant || isLandlord,
-          canSign: !isStaff && (isTenant || isLandlord),
-          isOriginalParticipant: isTenant || isLandlord,
-          isSuccessorOwner: false,
-        }
+    const access = {
+      canReadWorkspace: isStaff || isTenant || isLandlord,
+      canSign: !isStaff && (isTenant || isLandlord),
+      isOriginalParticipant: isTenant || isLandlord,
+      isSuccessorOwner: false,
+    }
 
     if (!access.canReadWorkspace) {
       throw new ForbiddenException('CONTRACT_ACCESS_DENIED')

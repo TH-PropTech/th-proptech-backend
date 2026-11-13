@@ -7,7 +7,6 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common'
-import { ModuleRef } from '@nestjs/core'
 import { InjectRepository } from '@nestjs/typeorm'
 import { ObjectId } from 'mongodb'
 import { createHash } from 'node:crypto'
@@ -20,7 +19,6 @@ import { generatePaymentSchedule } from '../utils/payment-schedule.util'
 import { reminderDateKey, vietnamDateKey } from '../utils/payment-reminder.util'
 import { rentPeriodLabel } from '../utils/rent-label.util'
 import { Payment } from '../schemas/payment.schema'
-import { OwnershipTransferResolver } from '../../contracts/services/ownership-transfer.resolver'
 import { resolveEffectiveCommercial } from '../../contracts/commercial/resolve-effective-commercial'
 import { RentalTransactionEventService } from '../../rental/services/rental-transaction-event.service'
 import { PayoutsService } from '../../wallets/services/payouts.service'
@@ -58,11 +56,6 @@ export class PaymentsService {
     @Optional()
     private readonly transactionEventService?: RentalTransactionEventService,
     @Optional() private readonly payoutsService?: PayoutsService,
-    // OwnershipTransferResolver nằm trong ContractsModule, không được
-    // payments.module.ts import trực tiếp (né vòng contracts <-> payments)
-    // → tra cứu lazy qua ModuleRef tại điểm gọi .canAccessPayment(...),
-    // giữ nguyên ngữ nghĩa optional cũ (không có thì dùng fallback check).
-    @Optional() private readonly moduleRef?: ModuleRef,
     @Optional()
     private readonly feeScheduleRepository?: PlatformFeeScheduleRepository,
     @Optional() private readonly fabricService?: FabricService,
@@ -113,12 +106,6 @@ export class PaymentsService {
         `Platform fee notification failed for ${invoice._id.toHexString()}: ${error instanceof Error ? error.message : 'unknown'}`
       )
     }
-  }
-
-  private resolveOwnershipTransferResolver():
-    | OwnershipTransferResolver
-    | undefined {
-    return this.moduleRef?.get(OwnershipTransferResolver, { strict: false })
   }
 
   private async recordTransactionEvent(input: {
@@ -374,20 +361,10 @@ export class PaymentsService {
     isStaff: boolean
   ): Promise<PaymentView[]> {
     const contract = await this.findContract(contractId)
-    const ownershipTransferResolver = this.resolveOwnershipTransferResolver()
-    const canAccess = ownershipTransferResolver
-      ? await ownershipTransferResolver.canAccessPayment(
-          actorId,
-          {
-            landlordId: contract.landlordId,
-            tenantId: contract.tenantId,
-          },
-          contract,
-          isStaff
-        )
-      : isStaff ||
-        contract.tenantId === actorId ||
-        contract.landlordId === actorId
+    const canAccess =
+      isStaff ||
+      contract.tenantId === actorId ||
+      contract.landlordId === actorId
     if (!canAccess) {
       throw new ForbiddenException('PAYMENT_ACCESS_DENIED')
     }

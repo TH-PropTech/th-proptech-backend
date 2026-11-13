@@ -257,7 +257,6 @@ describe('DepositAgreementsService', () => {
       undefined,
       undefined,
       undefined,
-      undefined,
       contractRepository as never
     )
 
@@ -298,7 +297,6 @@ describe('DepositAgreementsService', () => {
         outbox as never,
         mockApartmentRepository as never,
         mockContractsService as never,
-        undefined,
         mockContractRepository as never
       ),
       repository,
@@ -418,7 +416,6 @@ describe('DepositAgreementsService', () => {
           save: jest.fn((value: unknown) => Promise.resolve(value)),
         } as never,
         { enqueue: jest.fn().mockResolvedValue({}) } as never,
-        undefined,
         undefined,
         undefined,
         undefined,

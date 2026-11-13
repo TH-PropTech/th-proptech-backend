@@ -2,11 +2,15 @@ import { Injectable, BadRequestException, Logger } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import * as bcrypt from 'bcryptjs'
-import { User, UserStatus } from '../../users/schemas/user.schema'
+import {
+  User,
+  UserStatus,
+  CUSTOMER_ROLES,
+} from '../../users/schemas/user.schema'
 import { Notification } from '../../notifications/schemas/notification.schema'
 import { EmailService } from './email.service'
 
-import { IsString, IsEmail, IsIn } from 'class-validator'
+import { IsString, IsEmail } from 'class-validator'
 import { Otp, EmailOtpRecord } from '../schemas/otp.schema'
 import { KindScopedOtpRepository } from '../utils/otp.repository'
 
@@ -22,9 +26,6 @@ export class SignupDto {
 
   @IsString({ message: 'Họ tên phải là chuỗi' })
   fullName!: string
-
-  @IsIn(['tenant', 'landlord'], { message: 'Vai trò không hợp lệ' })
-  userType!: 'tenant' | 'landlord'
 
   @IsString({ message: 'Mã OTP phải là chuỗi' })
   otp!: string
@@ -136,7 +137,7 @@ export class SignupService {
       phone: dto.phone,
       fullName: dto.fullName,
       passwordHash,
-      userType: dto.userType,
+      roles: [...CUSTOMER_ROLES],
       status: UserStatus.ACTIVE,
       kycStatus: 'not-started',
       twoFactor: {

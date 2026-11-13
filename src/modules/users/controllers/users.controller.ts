@@ -19,7 +19,11 @@ import {
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import { ObjectId } from 'mongodb'
-import { User } from '../schemas/user.schema'
+import {
+  User,
+  assertValidRoles,
+  type UserRoleName,
+} from '../schemas/user.schema'
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard'
 import { RolesGuard } from '../../../common/guards/roles.guard'
 import { Roles } from '../../../common/decorators/roles.decorator'
@@ -281,7 +285,7 @@ export class UsersController {
   }
 
   /**
-   * Admin cập nhật loại người dùng (userType)
+   * Admin cập nhật tập vai trò (roles)
    * [uc_admin_rbac]
    */
   @ApiOperation({ summary: 'Admin cập nhật role của user' })
@@ -290,8 +294,17 @@ export class UsersController {
   @Roles('admin')
   async updateRole(
     @Param('id') id: string,
-    @Body('userType') userType: 'tenant' | 'landlord' | 'staff' | 'admin'
-  ): Promise<{ success: boolean; userId: string; userType: string }> {
+    @Body('roles') rawRoles: unknown
+  ): Promise<{ success: boolean; userId: string; roles: string[] }> {
+    let roles: UserRoleName[]
+    try {
+      roles = assertValidRoles(rawRoles)
+    } catch {
+      throw new BadRequestException(
+        'Vai trò không hợp lệ: chỉ nhận [tenant, landlord], [staff] hoặc [admin]'
+      )
+    }
+
     let objectId: ObjectId
     try {
       objectId = new ObjectId(id)
@@ -308,13 +321,16 @@ export class UsersController {
     }
 
     // Ghi từng trường (không save toàn document) để không ghi đè smartOTP.devices.
-    // Đổi vai trò gốc thì bỏ vai trò tùy chỉnh (nó chỉ hợp lệ với đúng vai trò gốc cũ).
+    // Ba tập hợp lệ không giao nhau, nên đổi sang tập khác thì `baseRole` của vai trò tùy chỉnh
+    // cũ không còn nằm trong `roles` mới: bỏ `roleId`.
+    const sameSet =
+      [...(user.roles ?? [])].sort().join() === [...roles].sort().join()
     await this.userRepository.update(user._id, {
-      userType,
-      ...(user.userType !== userType ? { roleId: null } : {}),
+      roles,
+      ...(sameSet ? {} : { roleId: null }),
       updatedAt: new Date(),
     })
 
-    return { success: true, userId: id, userType }
+    return { success: true, userId: id, roles }
   }
 }

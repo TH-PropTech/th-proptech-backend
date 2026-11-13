@@ -8,7 +8,6 @@ import { ROLES_KEY } from '../../../common/decorators/roles.decorator'
 import { RolesGuard } from '../../../common/guards/roles.guard'
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard'
 import { ContractLayoutsController } from '../../contracts/layout/contract-layouts.controller'
-import { OwnershipTransferController } from '../../contracts/controllers/ownership-transfer.controller'
 import { LegalKnowledgeController } from '../../legal/controllers/legal-knowledge.controller'
 import { AdminPaymentsController } from '../../payments/controllers/admin-payments.controller'
 import { PlatformFeesController } from '../../payments/controllers/platform-fees.controller'
@@ -87,7 +86,6 @@ describe('admin-only API surface rejects staff', () => {
     ['AdminPaymentsController', AdminPaymentsController],
     ['RentalFlowProfilesController', RentalFlowProfilesController],
     ['RentalFlowAssignmentsController', RentalFlowAssignmentsController],
-    ['OwnershipTransferController', OwnershipTransferController],
     ['GroqKeysController', GroqKeysController],
     ['LegalKnowledgeController', LegalKnowledgeController],
     ['PlatformRegulationsController', PlatformRegulationsController],

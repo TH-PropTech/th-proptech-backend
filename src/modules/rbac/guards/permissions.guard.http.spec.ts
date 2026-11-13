@@ -78,7 +78,13 @@ describe('@RequirePermission over HTTP', () => {
     const res = await request(server()).get('/probe/approve-kyc')
     expect(res.status).toBe(403)
     expect(res.body).toMatchObject({ code: 'PERMISSION_DENIED' })
-    expect(roleCan).toHaveBeenCalledWith(['staff'], 'approve', 'Kyc', undefined)
+    expect(roleCan).toHaveBeenCalledWith(
+      ['staff'],
+      'approve',
+      'Kyc',
+      undefined,
+      undefined
+    )
   })
 
   it('staff passes when the switch is on', async () => {

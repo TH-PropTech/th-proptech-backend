@@ -16,6 +16,38 @@ export enum UserStatus {
   SUSPENDED = 'suspended',
 }
 
+export type UserRoleName = 'tenant' | 'landlord' | 'staff' | 'admin'
+
+/** Tập vai trò của tài khoản công khai: vừa thuê vừa cho thuê. */
+export const CUSTOMER_ROLES: readonly UserRoleName[] = ['tenant', 'landlord']
+
+const VALID_ROLE_SETS: readonly (readonly UserRoleName[])[] = [
+  CUSTOMER_ROLES,
+  ['staff'],
+  ['admin'],
+]
+
+/** Chỉ nhận ba tập: khách hàng (tenant + landlord), staff, admin. Vai nội bộ không trộn với vai khách hàng. */
+export function isValidRoles(roles: unknown): roles is UserRoleName[] {
+  return (
+    Array.isArray(roles) &&
+    VALID_ROLE_SETS.some(
+      set =>
+        set.length === roles.length &&
+        set.every(r => (roles as unknown[]).includes(r))
+    )
+  )
+}
+
+/** Trả về bản sao theo thứ tự chuẩn; ném `INVALID_ROLES` nếu tập không hợp lệ. */
+export function assertValidRoles(roles: unknown): UserRoleName[] {
+  if (!isValidRoles(roles)) {
+    throw new Error('INVALID_ROLES')
+  }
+  const set = VALID_ROLE_SETS.find(s => s.every(r => roles.includes(r)))
+  return [...(set ?? roles)]
+}
+
 export interface UserProfile {
   firstName: string
   lastName: string
@@ -166,13 +198,17 @@ export class User {
   @Column({ nullable: true })
   gender?: string
 
-  // ── USER TYPE, ROLE & STATUS ──
-  @Column({ type: 'string' })
-  userType!: 'tenant' | 'landlord' | 'staff' | 'admin'
+  // ── ROLES & STATUS ──
+  /**
+   * Tập vai trò (lưu DB, đưa vào JWT, quyết định route nào dùng được). Tài khoản công khai là
+   * `['tenant','landlord']`; tài khoản nội bộ chỉ `['staff']` hoặc `['admin']`. Xem `assertValidRoles`.
+   */
+  @Column({ type: 'json' })
+  roles!: UserRoleName[]
 
   /**
-   * `_id` (chuỗi) của vai trò tùy chỉnh (`Role`, có `baseRole`) gán cho người dùng. Loại người dùng
-   * `userType` vẫn quyết định route nào dùng được; vai trò này chỉ thay bảng bật/tắt thao tác (RBAC).
+   * `_id` (chuỗi) của vai trò tùy chỉnh (`Role`, có `baseRole`) gán cho người dùng. `roles` vẫn
+   * quyết định route nào dùng được; vai trò này chỉ thay bảng bật/tắt thao tác (RBAC).
    * Chỉ ghi bằng `updateOne`/`update`, không `save(User)` toàn document.
    */
   @Column({ type: 'string', nullable: true })
