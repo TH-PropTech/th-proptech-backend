@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common'
@@ -253,7 +254,7 @@ describe('ApartmentsService listing posting', () => {
 
         await expect(
           service.approve(APARTMENT_ID, 'staff-1')
-        ).rejects.toBeInstanceOf(BadRequestException)
+        ).rejects.toBeInstanceOf(ConflictException)
         expect(repository.save).not.toHaveBeenCalled()
       }
     )
@@ -293,7 +294,7 @@ describe('ApartmentsService listing posting', () => {
 
         await expect(
           service.reject(APARTMENT_ID, 'Lý do đủ dài')
-        ).rejects.toBeInstanceOf(BadRequestException)
+        ).rejects.toBeInstanceOf(ConflictException)
         expect(repository.save).not.toHaveBeenCalled()
       }
     )
