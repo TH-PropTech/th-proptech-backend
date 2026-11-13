@@ -1491,20 +1491,6 @@ export class MockBankService {
       refs: { paymentId: agreement._id.toHexString() },
       transitionKey: `payment:${attempt._id.toHexString()}:succeeded`,
     })
-    await this.ledgerOutboxService.enqueue({
-      aggregateType: 'deposit',
-      aggregateId: agreement._id.toHexString(),
-      eventType: 'deposit.paid',
-      action: 'recordDeposit',
-      args: [
-        agreement._id.toHexString(),
-        agreement._id.toHexString(),
-        agreement.applicationId,
-        agreement.amount.toString(),
-        depositHash,
-      ],
-      metadata: { details: { paymentAttemptId: attempt._id.toString() } },
-    })
     await this.createDepositPayout(agreement, attempt, paidAt)
   }
 

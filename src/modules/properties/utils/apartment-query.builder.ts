@@ -2,6 +2,7 @@ import { ApartmentFilterDto } from '../dto/apartment-filter.dto'
 
 export interface ApartmentMongoQuery {
   $or?: Array<Record<string, unknown>>
+  $and?: ApartmentMongoQuery[]
   city?: string | Record<string, unknown>
   district?: string | Record<string, unknown>
   ward?: string | Record<string, unknown>
@@ -136,6 +137,7 @@ export function buildApartmentQuery(
   const query: ApartmentMongoQuery = {}
 
   if (filters) {
+    const orGroups: Array<Array<Record<string, unknown>>> = []
     const {
       search,
       city,
@@ -165,11 +167,11 @@ export function buildApartmentQuery(
     // 1. Từ khóa tìm kiếm (Accent insensitive regex)
     if (search && search.trim() !== '') {
       const regexVal = { $regex: buildVietnameseRegex(search), $options: 'i' }
-      query.$or = [
+      orGroups.push([
         { title: regexVal },
         { description: regexVal },
         { location: regexVal },
-      ]
+      ])
     }
 
     // 2. Thành phố (Chuẩn hóa TP.HCM và Hà Nội)
@@ -269,12 +271,11 @@ export function buildApartmentQuery(
 
     // 13. Có Media (gallery hoặc images360 hoặc vrUrl)
     if (hasMedia === true) {
-      query.$or = [
-        ...(query.$or || []),
+      orGroups.push([
         { 'gallery.0': { $exists: true } },
         { 'images360.0': { $exists: true } },
         { vrUrl: { $ne: '' } },
-      ]
+      ])
     }
 
     // 14. Tiện ích (Phải chứa tất cả các tiện ích được chọn)
@@ -286,6 +287,13 @@ export function buildApartmentQuery(
       if (amenitiesList.length > 0) {
         query.amenities = { $all: amenitiesList }
       }
+    }
+
+    const firstGroup = orGroups[0]
+    if (orGroups.length === 1 && firstGroup) {
+      query.$or = firstGroup
+    } else if (orGroups.length >= 2) {
+      query.$and = orGroups.map(group => ({ $or: group }))
     }
   }
 

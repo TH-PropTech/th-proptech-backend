@@ -1201,7 +1201,7 @@ describe('MockBankService', () => {
     expect(succeededEvents).toHaveLength(1)
   })
 
-  it('records a paid deposit and enqueues one hashed deposit ledger event', async () => {
+  it('records a paid deposit without separately enqueuing a duplicate deposit ledger event', async () => {
     const context = createContext()
     const agreement = {
       _id: new ObjectId(),
@@ -1248,18 +1248,7 @@ describe('MockBankService', () => {
     expect(receipt.receiptCode).toMatch(/^RCP-[A-Z2-7]{11}$/)
     expect(receipt.receiptHash).toMatch(/^[a-f0-9]{64}$/)
     expect(receipt.paidAt).toBeInstanceOf(Date)
-    expect(context.ledgerOutboxService.enqueue).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: 'recordDeposit',
-        args: [
-          agreement._id.toHexString(),
-          agreement._id.toHexString(),
-          'application-1',
-          String(agreement.amount),
-          expect.stringMatching(/^[a-f0-9]{64}$/),
-        ],
-      })
-    )
+    expect(context.ledgerOutboxService.enqueue).not.toHaveBeenCalled()
   })
 
   it('forwards a paid deposit to the landlord payout and survives payout failure', async () => {

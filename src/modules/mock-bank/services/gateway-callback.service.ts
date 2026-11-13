@@ -167,7 +167,10 @@ export class GatewayCallbackService {
       : '/payments'
     url.searchParams.set('payment', status)
     url.searchParams.set('provider', provider)
-    if (verified && attempt && !attempt.contractId) {
+    if (attempt?.contractId) {
+      url.searchParams.set('txRef', attempt.txRef)
+      url.searchParams.set('purpose', attempt.paymentType)
+    } else if (verified && attempt) {
       url.searchParams.set('txRef', attempt.txRef)
     }
     return url.toString()
