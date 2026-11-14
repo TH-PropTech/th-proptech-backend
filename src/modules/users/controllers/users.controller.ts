@@ -27,7 +27,6 @@ import {
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard'
 import { RolesGuard } from '../../../common/guards/roles.guard'
 import { Roles } from '../../../common/decorators/roles.decorator'
-import { UpdateUserPermissionsDto } from '../dto/update-user-permissions.dto'
 import {
   UpdateUserProfileDto,
   createProfileValidationPipe,
@@ -231,57 +230,6 @@ export class UsersController {
         twoFactorEnabled: twoFactor?.enabled || false,
       }
     })
-  }
-
-  /**
-   * Cập nhật ma trận phân quyền cho user theo role
-   * Admin chỉ định permission matrix cho một user/role cụ thể
-   * Permissions được lưu vào metadata.permissions
-   * [uc_admin_rbac]
-   */
-  @ApiOperation({ summary: 'Admin cập nhật permission matrix cho user' })
-  @Patch(':id/permissions')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
-  async updatePermissions(
-    @Param('id') id: string,
-    @Body() dto: UpdateUserPermissionsDto
-  ): Promise<{
-    success: boolean
-    userId: string
-    permissions: Record<string, boolean>
-  }> {
-    let objectId: ObjectId
-    try {
-      objectId = new ObjectId(id)
-    } catch {
-      throw new NotFoundException('Người dùng không tồn tại')
-    }
-
-    const user = await this.userRepository.findOne({
-      where: { _id: objectId },
-    })
-
-    if (!user) {
-      throw new NotFoundException('Người dùng không tồn tại')
-    }
-
-    const updatedMetadata: Record<string, unknown> = {
-      ...(user.metadata ?? {}),
-      permissions: dto.permissions,
-    }
-
-    // Ghi từng trường (không save toàn document) để không ghi đè smartOTP.devices
-    await this.userRepository.update(user._id, {
-      metadata: updatedMetadata as never,
-      updatedAt: new Date(),
-    })
-
-    return {
-      success: true,
-      userId: id,
-      permissions: dto.permissions,
-    }
   }
 
   /**

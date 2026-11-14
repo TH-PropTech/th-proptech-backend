@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 import { ROLES_KEY } from '../decorators/roles.decorator'
+import { IS_PUBLIC_KEY } from '../decorators/public.decorator'
 import { UserPayload } from '../../modules/auth/interfaces/auth.interface'
 
 /**
@@ -36,6 +37,12 @@ export class RolesGuard implements CanActivate {
     const user = request.user
 
     if (!user) {
+      // Route @Public() (vd. khách đặt lịch xem không đăng nhập) không có người dùng để áp vai trò.
+      const isPublic = this.reflector.getAllAndOverride<boolean | undefined>(
+        IS_PUBLIC_KEY,
+        [context.getHandler(), context.getClass()]
+      )
+      if (isPublic) return true
       throw new ForbiddenException('Bạn cần đăng nhập')
     }
 
@@ -44,11 +51,13 @@ export class RolesGuard implements CanActivate {
     // của từng bản ghi vẫn do service kiểm tra.
     const isOperator =
       userRoles.includes('staff') || userRoles.includes('admin')
-    const hasRole = requiredRoles.some(role => {
-      const required = role.toLowerCase()
-      if (userRoles.includes(required)) return true
-      return isOperator && (required === 'tenant' || required === 'landlord')
-    })
+    const hasRole =
+      userRoles.includes('admin') ||
+      requiredRoles.some(role => {
+        const required = role.toLowerCase()
+        if (userRoles.includes(required)) return true
+        return isOperator && (required === 'tenant' || required === 'landlord')
+      })
 
     if (!hasRole) {
       throw new ForbiddenException(

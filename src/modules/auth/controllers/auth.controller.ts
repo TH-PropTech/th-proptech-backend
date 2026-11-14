@@ -141,8 +141,17 @@ export class AuthController {
 
   @Public()
   @Post('signup')
-  async signup(@Body() dto: SignupDto): Promise<User> {
-    return this.signupService.signup(dto)
+  async signup(
+    @Body() dto: SignupDto
+  ): Promise<Omit<User, 'passwordHash' | 'pin' | 'twoFactor' | 'smartOTP'>> {
+    const user = await this.signupService.signup(dto)
+    // Không trả mật khẩu băm, PIN, 2FA, smartOTP ra ngoài (như UsersController.getMe).
+    const { passwordHash, pin, twoFactor, smartOTP, ...safeUser } = user
+    void passwordHash
+    void pin
+    void twoFactor
+    void smartOTP
+    return safeUser
   }
 
   @Public()
