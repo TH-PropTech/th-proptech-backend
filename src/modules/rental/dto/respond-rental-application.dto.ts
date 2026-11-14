@@ -38,7 +38,13 @@ export class RespondRentalApplicationDto {
   @MaxLength(500)
   note?: string
 
-  @ApiPropertyOptional({ maxLength: 64 })
+  /**
+   * @deprecated Bị bỏ qua. Thao tác chấp thuận hồ sơ không còn yêu cầu Chủ nhà xác nhận hoa hồng.
+   */
+  @ApiPropertyOptional({
+    maxLength: 64,
+    description: 'Deprecated: bị bỏ qua, không còn yêu cầu xác nhận phí.',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(64)
