@@ -1,7 +1,0 @@
-export * from './rbac.module'
-export * from './services/rbac.service'
-export * from './guards/require-permission.decorator'
-export * from './guards/permissions.guard'
-export * from './utils/permission-policy'
-export * from './rbac.constants'
-export * from './utils/permission-schema'

@@ -22,6 +22,8 @@ import type {
   SearchAlertView,
 } from '../mappers/saved-search-record.mapper'
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard'
+import { RolesGuard } from '../../../common/guards/roles.guard'
+import { Roles } from '../../../common/decorators/roles.decorator'
 import { CurrentUser } from '../../../common/decorators/current-user.decorator'
 import {
   CreateSavedSearchDto,
@@ -30,7 +32,6 @@ import {
 } from '../dto/saved-search.dto'
 import { AlertQueryDto } from '../dto/alert-query.dto'
 import { PaginationQueryDto } from '../../../common/dto/pagination-query.dto'
-import { RequirePermission } from '../../rbac/guards/require-permission.decorator'
 
 @ApiTags('saved-searches')
 @Controller('saved-searches')
@@ -44,7 +45,8 @@ export class SavedSearchesController {
    * [uc_saved_search_create]
    */
   @Post()
-  @RequirePermission('create', 'SavedSearch', ['tenant'])
+  @UseGuards(RolesGuard)
+  @Roles('tenant')
   @HttpCode(HttpStatus.CREATED)
   async create(
     @Body() dto: CreateSavedSearchDto,
@@ -58,7 +60,8 @@ export class SavedSearchesController {
    * Danh sách bộ lọc đã lưu
    */
   @Get()
-  @RequirePermission('read', 'SavedSearch', ['tenant'])
+  @UseGuards(RolesGuard)
+  @Roles('tenant')
   async findAll(
     @CurrentUser('id') userId: string,
     @Query() query: PaginationQueryDto
@@ -71,7 +74,8 @@ export class SavedSearchesController {
    * Cập nhật bộ lọc
    */
   @Patch(':id')
-  @RequirePermission('update', 'SavedSearch', ['tenant'])
+  @UseGuards(RolesGuard)
+  @Roles('tenant')
   async update(
     @Param('id') id: string,
     @Body() dto: UpdateSavedSearchDto,
@@ -85,7 +89,8 @@ export class SavedSearchesController {
    * Xóa bộ lọc (giữ alerts)
    */
   @Delete(':id')
-  @RequirePermission('delete', 'SavedSearch', ['tenant'])
+  @UseGuards(RolesGuard)
+  @Roles('tenant')
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(
     @Param('id') id: string,
@@ -99,7 +104,8 @@ export class SavedSearchesController {
    * Bật/tắt cảnh báo
    */
   @Patch(':id/toggle-alert')
-  @RequirePermission('update', 'SavedSearch', ['tenant'])
+  @UseGuards(RolesGuard)
+  @Roles('tenant')
   async toggleAlert(
     @Param('id') id: string,
     @Body() dto: ToggleAlertDto,
@@ -113,7 +119,8 @@ export class SavedSearchesController {
    * Danh sách cảnh báo
    */
   @Get('alerts')
-  @RequirePermission('read', 'SavedSearch', ['tenant'])
+  @UseGuards(RolesGuard)
+  @Roles('tenant')
   async getAlerts(
     @CurrentUser('id') userId: string,
     @Query() query: AlertQueryDto
@@ -126,7 +133,8 @@ export class SavedSearchesController {
    * Đánh dấu cảnh báo đã đọc
    */
   @Patch('alerts/:id/read')
-  @RequirePermission('update', 'SavedSearch', ['tenant'])
+  @UseGuards(RolesGuard)
+  @Roles('tenant')
   async markAlertRead(
     @Param('id') id: string,
     @CurrentUser('id') userId: string
@@ -139,7 +147,8 @@ export class SavedSearchesController {
    * Đánh dấu tất cả cảnh báo đã đọc
    */
   @Patch('alerts/read-all')
-  @RequirePermission('update', 'SavedSearch', ['tenant'])
+  @UseGuards(RolesGuard)
+  @Roles('tenant')
   @HttpCode(HttpStatus.OK)
   async markAllRead(
     @CurrentUser('id') userId: string

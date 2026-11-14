@@ -1,5 +1,4 @@
 import { ObjectId } from 'mongodb'
-import { MAX_ROLE_PERMISSIONS } from '../../modules/rbac/schemas/role.schema'
 import {
   migrateRolePermissionsToEmbedded,
   rollbackRolePermissionsEmbed,
@@ -7,6 +6,9 @@ import {
   type MigrationCollection,
   type RolePermissionsMigrationDb,
 } from './019-role-permissions-embed'
+
+/** Trần quyền mỗi role của migration 019 (6 action x 19 subject). */
+const MAX_ROLE_PERMISSIONS = 114
 
 type Doc = Record<string, unknown>
 

@@ -161,6 +161,11 @@ import {
   type UserRolesDatabase,
 } from './039-user-roles-array'
 import {
+  migrateRemoveDynamicRbac,
+  rollbackRemoveDynamicRbac,
+  type RemoveDynamicRbacDatabase,
+} from './040-remove-dynamic-rbac'
+import {
   MigrationRunner,
   type MigrationCheckpointStore,
   type MigrationStep,
@@ -218,6 +223,7 @@ export type CliMigrationId =
   | '037'
   | '038'
   | '039'
+  | '040'
 
 export type CliArgs = {
   apply: boolean
@@ -258,6 +264,7 @@ const ALL: CliMigrationId[] = [
   '037',
   '038',
   '039',
+  '040',
 ]
 
 /**
@@ -639,6 +646,17 @@ function steps(db: CliDb, only: readonly CliMigrationId[]): MigrationStep[] {
         run: o => migrateUserRolesArray(db as unknown as UserRolesDatabase, o),
       },
     ],
+    [
+      '040',
+      {
+        id: '040-remove-dynamic-rbac',
+        run: o =>
+          migrateRemoveDynamicRbac(
+            db as unknown as RemoveDynamicRbacDatabase,
+            o
+          ),
+      },
+    ],
   ]
   return all.filter(([id]) => only.includes(id)).map(([, step]) => step)
 }
@@ -788,6 +806,10 @@ export async function runMigrationCli(
         }),
       '039': () =>
         rollbackUserRolesArray(db as unknown as UserRolesDatabase, {
+          dryRun,
+        }),
+      '040': () =>
+        rollbackRemoveDynamicRbac(db as unknown as RemoveDynamicRbacDatabase, {
           dryRun,
         }),
     }

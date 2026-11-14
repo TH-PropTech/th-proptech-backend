@@ -269,14 +269,14 @@ describe('UsersController PATCH /users/:id/role', () => {
     })
     expect(repo.update).toHaveBeenCalledWith(
       id,
-      expect.objectContaining({ roles: ['staff'], roleId: null })
+      expect.objectContaining({ roles: ['staff'] })
     )
   })
 
-  it('keeps the custom role when the role set is unchanged', async () => {
+  it('never writes a roleId when changing roles', async () => {
     const { controller, repo } = build(['tenant', 'landlord'])
 
-    await controller.updateRole(id.toHexString(), ['landlord', 'tenant'])
+    await controller.updateRole(id.toHexString(), ['staff'])
 
     const patch = (repo.update.mock.calls[0] as unknown[])[1] as Record<
       string,
