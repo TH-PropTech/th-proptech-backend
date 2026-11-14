@@ -39,6 +39,15 @@ describe('RolesGuard', () => {
     expect(guard.canActivate(context as unknown as ExecutionContext)).toBe(true)
   })
 
+  it('should let admin through a staff-only route', () => {
+    reflector.getAllAndOverride.mockReturnValue(['staff'])
+    const context = createMockExecutionContext({
+      user: createMockUserPayload({ roles: ['admin'] }),
+    })
+
+    expect(guard.canActivate(context as unknown as ExecutionContext)).toBe(true)
+  })
+
   it('should be case-insensitive for role matching', () => {
     reflector.getAllAndOverride.mockReturnValue(['ADMIN'])
     const context = createMockExecutionContext({
@@ -48,8 +57,21 @@ describe('RolesGuard', () => {
     expect(guard.canActivate(context as unknown as ExecutionContext)).toBe(true)
   })
 
+  it('should allow anonymous access on a @Public() route', () => {
+    reflector.getAllAndOverride.mockImplementation((key: string) =>
+      key === 'isPublic' ? true : ['tenant']
+    )
+    const context = createMockExecutionContext({ user: undefined })
+    const httpCtx = context.switchToHttp() as { getRequest: jest.Mock }
+    httpCtx.getRequest.mockReturnValue({ user: undefined })
+
+    expect(guard.canActivate(context as unknown as ExecutionContext)).toBe(true)
+  })
+
   it('should throw ForbiddenException when no user', () => {
-    reflector.getAllAndOverride.mockReturnValue(['admin'])
+    reflector.getAllAndOverride.mockImplementation((key: string) =>
+      key === 'isPublic' ? undefined : ['admin']
+    )
     const context = createMockExecutionContext({ user: undefined })
     // Override request.user to be undefined
     const httpCtx = context.switchToHttp() as { getRequest: jest.Mock }

@@ -938,7 +938,15 @@ export class ContractsService {
     if (expectedRevision !== currentRevision) {
       throw new ConflictException('CONTRACT_CONTENT_REVISION_STALE')
     }
-    const sanitized = sanitizeTipTapContent(content)
+    let sanitized: ReturnType<typeof sanitizeTipTapContent>
+    try {
+      sanitized = sanitizeTipTapContent(content)
+    } catch (error) {
+      // Nội dung do client gửi sai cấu trúc là lỗi đầu vào (400), không phải lỗi máy chủ.
+      throw new BadRequestException(
+        error instanceof Error ? error.message : 'TIPTAP_CONTENT_INVALID'
+      )
+    }
     contract.editorContent = sanitized
     contract.contentRevision = currentRevision + 1
     contract.contentLockedHash = null

@@ -545,7 +545,9 @@ describe('ApartmentsService.reserveRentalApplication', () => {
       await expect(
         service.approve(testApartmentId.toHexString(), 'staff-1')
       ).rejects.toThrow(
-        new ConflictException('Chỉ có thể duyệt bài đăng đang chờ duyệt')
+        new ConflictException(
+          'Chỉ có thể duyệt bài đăng đang chờ duyệt hoặc đang cập nhật'
+        )
       )
     })
 
@@ -587,7 +589,9 @@ describe('ApartmentsService.reserveRentalApplication', () => {
           'Thông tin không chính xác'
         )
       ).rejects.toThrow(
-        new ConflictException('Chỉ có thể từ chối bài đăng đang chờ duyệt')
+        new ConflictException(
+          'Chỉ có thể từ chối bài đăng đang chờ duyệt hoặc đang cập nhật'
+        )
       )
     })
 

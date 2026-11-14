@@ -1,3 +1,4 @@
+import { In } from 'typeorm'
 import {
   BadRequestException,
   ConflictException,
@@ -653,12 +654,12 @@ describe('ApartmentsService listing posting', () => {
   })
 
   describe('findPending / findRejected', () => {
-    it('queries pending listings oldest first', async () => {
+    it('queries pending and updating listings oldest first', async () => {
       const { service, repository } = createContext()
       await service.findPending()
 
       expect(repository.find).toHaveBeenCalledWith({
-        where: { status: 'pending' },
+        where: { status: In(['pending', 'updating']) },
         order: { createdAt: 'ASC' },
       })
     })

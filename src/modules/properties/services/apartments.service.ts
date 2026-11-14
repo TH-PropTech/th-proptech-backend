@@ -8,7 +8,7 @@ import {
   Optional,
 } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { FindOperator, FindOptionsWhere, Repository } from 'typeorm'
+import { FindOperator, FindOptionsWhere, In, Repository } from 'typeorm'
 import { ObjectId } from 'mongodb'
 import { Apartment } from '../schemas/apartment.schema'
 import { User } from '../../users/schemas/user.schema'
@@ -550,7 +550,7 @@ export class ApartmentsService {
   async findPending(): Promise<ApartmentWithLandlord[]> {
     this.logger.log('Fetching pending apartment listings for staff review')
     const apartments = await this.apartmentRepository.find({
-      where: { status: 'pending' },
+      where: { status: In(['pending', 'updating']) },
       order: { createdAt: 'ASC' }, // FIFO — bài cũ nhất duyệt trước
     })
     return this.attachCurrentLandlords(apartments)
@@ -799,8 +799,10 @@ export class ApartmentsService {
       throw new NotFoundException(`Không tìm thấy căn hộ với ID: ${id}`)
     }
 
-    if (apartment.status !== 'pending') {
-      throw new ConflictException('Chỉ có thể duyệt bài đăng đang chờ duyệt')
+    if (apartment.status !== 'pending' && apartment.status !== 'updating') {
+      throw new ConflictException(
+        'Chỉ có thể duyệt bài đăng đang chờ duyệt hoặc đang cập nhật'
+      )
     }
 
     if (apartment.pricingMode === 'packages') {
@@ -845,8 +847,10 @@ export class ApartmentsService {
       throw new NotFoundException(`Không tìm thấy căn hộ với ID: ${id}`)
     }
 
-    if (apartment.status !== 'pending') {
-      throw new ConflictException('Chỉ có thể từ chối bài đăng đang chờ duyệt')
+    if (apartment.status !== 'pending' && apartment.status !== 'updating') {
+      throw new ConflictException(
+        'Chỉ có thể từ chối bài đăng đang chờ duyệt hoặc đang cập nhật'
+      )
     }
 
     apartment.status = 'rejected'
