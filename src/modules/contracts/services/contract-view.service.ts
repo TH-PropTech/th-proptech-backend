@@ -104,7 +104,6 @@ export class ContractViewService {
       canReadWorkspace: isStaff || isTenant || isLandlord,
       canSign: !isStaff && (isTenant || isLandlord),
       isOriginalParticipant: isTenant || isLandlord,
-      isSuccessorOwner: false,
     }
 
     if (!access.canReadWorkspace) {

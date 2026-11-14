@@ -400,9 +400,6 @@ export class ContractAccessViewDto {
 
   @ApiProperty()
   isOriginalParticipant!: boolean
-
-  @ApiProperty()
-  isSuccessorOwner!: boolean
 }
 
 export class ContractLedgerSummaryDto {
