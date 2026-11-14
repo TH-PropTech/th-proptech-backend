@@ -585,24 +585,6 @@ export class RentalApplicationsService {
       throw new ConflictException('APPLICATION_REVISION_STALE')
     }
 
-    const landlordFee = application.feeSnapshot?.quote.find(
-      line => line.payerRole === 'landlord'
-    )
-    if (
-      dto.status === 'accepted' &&
-      landlordFee &&
-      landlordFee.amount > 0 &&
-      dto.landlordFeeAck !== application.feeSnapshot?.contentHash
-    ) {
-      throw new UnprocessableEntityException('PLATFORM_FEE_ACK_REQUIRED')
-    }
-    if (dto.status === 'accepted' && landlordFee && application.feeSnapshot) {
-      application.landlordFeeAck = {
-        contentHash: application.feeSnapshot.contentHash,
-        acknowledgedAt: new Date(),
-      }
-    }
-
     const decisionTimestamp = new Date()
     const decisionPatch = {
       status: dto.status,

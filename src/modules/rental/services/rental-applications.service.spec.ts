@@ -1099,6 +1099,77 @@ describe('RentalApplicationsService reservation conflict', () => {
     )
   })
 
+  it('accepts an application with landlord commission without requiring landlordFeeAck', async () => {
+    const { service, repository } = build()
+    const app = pending({
+      feeSnapshot: {
+        scheduleId: 'fee-1',
+        version: 1,
+        contentHash: 'fee-hash-1',
+        quote: [
+          {
+            feeKind: 'LANDLORD_COMMISSION',
+            payerRole: 'landlord',
+            amountBeforeVat: 1_000_000,
+            vatAmount: 100_000,
+            amount: 1_100_000,
+          },
+        ],
+      },
+      landlordFeeAck: null,
+    })
+    repository.findOne.mockResolvedValue(app)
+
+    const result = await service.respond(APPLICATION_ID, 'landlord-1', {
+      status: 'accepted',
+      reasonCode: 'APPROVED',
+    })
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        status: 'accepted',
+        provisioningStatus: 'ready',
+      })
+    )
+    expect(app.landlordFeeAck).toBeNull()
+  })
+
+  it('accepts an application when a legacy client still sends landlordFeeAck and ignores it', async () => {
+    const { service, repository } = build()
+    const app = pending({
+      feeSnapshot: {
+        scheduleId: 'fee-1',
+        version: 1,
+        contentHash: 'fee-hash-1',
+        quote: [
+          {
+            feeKind: 'LANDLORD_COMMISSION',
+            payerRole: 'landlord',
+            amountBeforeVat: 1_000_000,
+            vatAmount: 100_000,
+            amount: 1_100_000,
+          },
+        ],
+      },
+      landlordFeeAck: null,
+    })
+    repository.findOne.mockResolvedValue(app)
+
+    const result = await service.respond(APPLICATION_ID, 'landlord-1', {
+      status: 'accepted',
+      reasonCode: 'APPROVED',
+      landlordFeeAck: 'legacy-hash',
+    })
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        status: 'accepted',
+        provisioningStatus: 'ready',
+      })
+    )
+    expect(app.landlordFeeAck).toBeNull()
+  })
+
   it('auto-rejects with PROPERTY_UNAVAILABLE and responds 409 when the reservation is lost', async () => {
     const { service, repository, events, notifications } = build({
       reserved: false,
