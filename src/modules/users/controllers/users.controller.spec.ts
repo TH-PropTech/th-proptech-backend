@@ -56,10 +56,10 @@ describe('UsersController smartOTP exposure', () => {
       find: jest.fn().mockResolvedValue([userWithDevices(), userWithDevices()]),
     }
     const controller = new UsersController(repo as never)
-    const result = await controller.getAll()
+    const result = (await controller.getAll()) as Record<string, unknown>[]
     expect(JSON.stringify(result)).not.toContain('PUB')
     expect(result).toHaveLength(2)
-    expect((result[0] as { smartOTP?: unknown }).smartOTP).toEqual({
+    expect(result[0]?.smartOTP).toEqual({
       enabled: true,
       maxDevices: 2,
       registeredDevices: 1,
