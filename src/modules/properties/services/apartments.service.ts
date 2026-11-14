@@ -8,7 +8,8 @@ import {
   Optional,
 } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { FindOperator, FindOptionsWhere, In, Repository } from 'typeorm'
+import { FindOperator, FindOptionsWhere, Repository } from 'typeorm'
+import { mongoIn } from '../../../common/utils/mongo-in'
 import { ObjectId } from 'mongodb'
 import { Apartment } from '../schemas/apartment.schema'
 import { User } from '../../users/schemas/user.schema'
@@ -550,7 +551,7 @@ export class ApartmentsService {
   async findPending(): Promise<ApartmentWithLandlord[]> {
     this.logger.log('Fetching pending apartment listings for staff review')
     const apartments = await this.apartmentRepository.find({
-      where: { status: In(['pending', 'updating']) },
+      where: { status: mongoIn(['pending', 'updating']) },
       order: { createdAt: 'ASC' }, // FIFO — bài cũ nhất duyệt trước
     })
     return this.attachCurrentLandlords(apartments)

@@ -1,4 +1,4 @@
-import { In } from 'typeorm'
+import { mongoIn } from '../../../common/utils/mongo-in'
 import {
   BadRequestException,
   ConflictException,
@@ -659,7 +659,7 @@ describe('ApartmentsService listing posting', () => {
       await service.findPending()
 
       expect(repository.find).toHaveBeenCalledWith({
-        where: { status: In(['pending', 'updating']) },
+        where: { status: mongoIn(['pending', 'updating']) },
         order: { createdAt: 'ASC' },
       })
     })

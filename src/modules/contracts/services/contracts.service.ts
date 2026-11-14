@@ -11,7 +11,8 @@ import {
 import { User } from '../../users/schemas/user.schema'
 import { isTestSignBypassEnabled } from '../utils/test-sign-bypass'
 import { InjectRepository } from '@nestjs/typeorm'
-import { In, Repository } from 'typeorm'
+import { Repository } from 'typeorm'
+import { mongoIn } from '../../../common/utils/mongo-in'
 import { ContractTerminationRequest } from '../schemas/contract-termination-request.schema'
 import { ObjectId } from 'mongodb'
 import * as crypto from 'crypto'
@@ -1247,7 +1248,7 @@ export class ContractsService {
     const open = await this.terminationRequestRepository.find({
       where: {
         contractId: contract._id.toHexString(),
-        status: In(['delivered', 'accepted', 'pending-counterparty']),
+        status: mongoIn(['delivered', 'accepted', 'pending-counterparty']),
       },
     })
     for (const request of open) {
