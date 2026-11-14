@@ -9,6 +9,7 @@ import type { ConfigService } from '@nestjs/config'
 import { ObjectId } from 'mongodb'
 import type { Repository } from 'typeorm'
 import type { ApartmentsService } from '../../properties/services/apartments.service'
+import type { NotificationsService } from '../../notifications/services/notifications.service'
 import type { LegalTermsService } from '../../legal/services/legal-terms.service'
 import type { RentalFlowConfigResolver } from './rental-flow-config-resolver.service'
 import type { CreateRentalApplicationDto } from '../dto/create-rental-application.dto'
@@ -882,6 +883,73 @@ describe('RentalApplicationsService', () => {
       expect(result).toBeDefined()
       expect(result.occupants).toBe(3)
     })
+  })
+})
+
+describe('RentalApplicationsService notifications', () => {
+  const repository = {
+    create: jest.fn(),
+    find: jest.fn(),
+    findOne: jest.fn(),
+    save: jest.fn(),
+  }
+  const apartments = { findOne: jest.fn() }
+  const notifications = { createNotification: jest.fn() }
+  const service = new RentalApplicationsService(
+    repository as unknown as Repository<RentalApplication>,
+    apartments as unknown as ApartmentsService,
+    undefined,
+    undefined,
+    undefined,
+    notifications as unknown as NotificationsService
+  )
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    notifications.createNotification.mockResolvedValue(undefined)
+  })
+
+  it('notifies the landlord when a tenant submits an application', async () => {
+    apartments.findOne.mockResolvedValue(apartment)
+    repository.findOne.mockResolvedValue(null)
+    repository.create.mockImplementation(
+      (value: unknown) =>
+        ({ _id: new ObjectId(), ...(value as object) }) as RentalApplication
+    )
+    repository.save.mockImplementation((value: unknown) =>
+      Promise.resolve(value as RentalApplication)
+    )
+
+    await service.create('tenant-1', input())
+
+    expect(notifications.createNotification).toHaveBeenCalledWith(
+      'landlord-1',
+      expect.any(String),
+      expect.any(String),
+      'rental-application-submitted',
+      expect.any(Object)
+    )
+  })
+
+  it('notifies the tenant when the landlord rejects, and survives a notification failure', async () => {
+    repository.findOne.mockResolvedValue(application())
+    repository.save.mockImplementation(value => Promise.resolve(value))
+    notifications.createNotification.mockRejectedValue(new Error('down'))
+
+    const result = await service.respond(
+      '507f1f77bcf86cd799439011',
+      'landlord-1',
+      { status: 'rejected', reasonCode: 'NOT_AVAILABLE' }
+    )
+
+    expect(result.status).toBe('rejected')
+    expect(notifications.createNotification).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(String),
+      expect.any(String),
+      'rental-application-rejected',
+      expect.any(Object)
+    )
   })
 })
 

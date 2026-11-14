@@ -492,6 +492,13 @@ export class RentalApplicationsService {
       actorId: tenantId,
       transitionKey: `application:${created._id.toHexString()}:submitted`,
     })
+    await this.notifyQuietly(
+      created.landlordId,
+      'Có hồ sơ thuê mới',
+      `Một khách thuê vừa gửi hồ sơ thuê căn hộ "${listingSnapshot.title}". Vui lòng xem và phản hồi.`,
+      'rental-application-submitted',
+      { applicationId: created._id.toHexString() }
+    )
     return this.withContractHandoff(this.withFeeVisibility(created, 'tenant'))
   }
 
@@ -644,8 +651,16 @@ export class RentalApplicationsService {
       reasonCode: savedDecision.reasonCode ?? null,
       transitionKey: `application:${savedDecision._id.toHexString()}:decided:${dto.status}`,
     })
-    if (dto.status === 'rejected')
+    if (dto.status === 'rejected') {
+      await this.notifyQuietly(
+        savedDecision.tenantId,
+        'Hồ sơ thuê đã bị từ chối',
+        savedDecision.decisionNote ?? 'Chủ nhà đã từ chối hồ sơ thuê của bạn.',
+        'rental-application-rejected',
+        { applicationId: savedDecision._id.toHexString() }
+      )
       return this.withFeeVisibility(savedDecision, 'landlord')
+    }
     const provisioned = await this.provisionAcceptedApplication(savedDecision)
     return this.withFeeVisibility(provisioned, 'landlord')
   }
@@ -836,6 +851,30 @@ export class RentalApplicationsService {
     } catch (error: unknown) {
       this.logger.warn(
         `Rental auto-reject notification failed: ${error instanceof Error ? error.message : String(error)}`
+      )
+    }
+  }
+
+  /** Thông báo không được làm hỏng nghiệp vụ chính: lỗi chỉ ghi log. */
+  private async notifyQuietly(
+    userId: string,
+    title: string,
+    message: string,
+    type: string,
+    data: Record<string, string>
+  ): Promise<void> {
+    if (!this.notificationsService) return
+    try {
+      await this.notificationsService.createNotification(
+        userId,
+        title,
+        message,
+        type,
+        data
+      )
+    } catch (error: unknown) {
+      this.logger.warn(
+        `Rental notification ${type} failed: ${error instanceof Error ? error.message : String(error)}`
       )
     }
   }

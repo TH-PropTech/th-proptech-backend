@@ -1722,17 +1722,8 @@ export class ContractsService {
   }> {
     const contract = await this.findOne(contractId)
 
-    // Lớp 1: Tính lại hash từ dữ liệu MongoDB
-    const currentHash = this.buildContractHash(
-      contract,
-      contract.appliedPolicies ?? {}
-    )
-    const mongoMatch = currentHash === contract.contractHash
-
-    const offChainLayer: IntegrityLayer = {
-      status: mongoMatch ? 'valid' : 'mismatch',
-      hash: contract.contractHash ?? null,
-    }
+    // Lớp artifact trước: hợp đồng kích hoạt neo contractHash vào hash artifact canonical,
+    // nên hash cần so sánh phụ thuộc lớp này.
     let artifactLayer: IntegrityLayer = {
       status: contract.artifactRef ? 'unavailable' : 'not-recorded',
       hash: contract.artifactRef?.artifactHash ?? null,
@@ -1753,6 +1744,23 @@ export class ContractsService {
           reason,
         }
       }
+    }
+
+    // Lớp 1: hash neo của hợp đồng. Hợp đồng đã kích hoạt neo hash artifact canonical,
+    // hợp đồng cũ vẫn neo hash công thức cũ tính từ dữ liệu MongoDB.
+    const anchoredToArtifact =
+      !!contract.artifactRef &&
+      contract.contractHash === contract.artifactRef.artifactHash
+    const currentHash = anchoredToArtifact
+      ? ((artifactLayer.status === 'valid'
+          ? artifactLayer.hash
+          : contract.contractHash) ?? '')
+      : this.buildContractHash(contract, contract.appliedPolicies ?? {})
+    const mongoMatch = currentHash === contract.contractHash
+
+    const offChainLayer: IntegrityLayer = {
+      status: mongoMatch ? 'valid' : 'mismatch',
+      hash: contract.contractHash ?? null,
     }
 
     let onChain: ChainVerifyResult | null = null
