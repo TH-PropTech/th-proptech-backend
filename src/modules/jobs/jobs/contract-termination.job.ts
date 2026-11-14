@@ -1,7 +1,8 @@
 import { Injectable, Optional } from '@nestjs/common'
 import { CronExpression } from '@nestjs/schedule'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Repository, In } from 'typeorm'
+import { Repository } from 'typeorm'
+import { mongoIn } from '../../../common/utils/mongo-in'
 import { ObjectId } from 'mongodb'
 import { BaseJob } from '../base-job'
 import { Contract } from '../../contracts/schemas/contract.schema'
@@ -35,7 +36,7 @@ export class ContractTerminationJob extends BaseJob {
     const today = startOfDayVietnam(now)
     const pendingRequests = await this.requestRepo.find({
       where: {
-        status: In(['accepted', 'delivered']),
+        status: mongoIn(['accepted', 'delivered']),
       },
     })
 
