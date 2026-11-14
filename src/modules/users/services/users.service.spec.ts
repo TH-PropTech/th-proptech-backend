@@ -10,6 +10,9 @@ describe('UsersService', () => {
   let mockUserRepo: {
     findOne: jest.Mock
     update: jest.Mock
+    create: jest.Mock
+    save: jest.Mock
+    find: jest.Mock
   }
   let mockSessionsService: {
     findActiveSessionsByUserId: jest.Mock
@@ -22,6 +25,15 @@ describe('UsersService', () => {
       update: jest
         .fn()
         .mockResolvedValue({ matchedCount: 1, modifiedCount: 1 }),
+      create: jest
+        .fn()
+        .mockImplementation((data: Record<string, unknown>) => ({ ...data })),
+      save: jest
+        .fn()
+        .mockImplementation((data: Record<string, unknown>) =>
+          Promise.resolve({ _id: new ObjectId(), ...data })
+        ),
+      find: jest.fn().mockResolvedValue([]),
     }
     mockSessionsService = {
       findActiveSessionsByUserId: jest.fn(),
@@ -280,6 +292,155 @@ describe('UsersService', () => {
           'other-session-id'
         )
       ).resolves.toBeUndefined()
+    })
+  })
+
+  describe('createStaffUser [uc_manage_users]', () => {
+    it('creates a new staff user successfully', async () => {
+      mockUserRepo.findOne.mockResolvedValue(null)
+
+      const result = await service.createStaffUser({
+        fullName: 'Nhân Viên Mới',
+        email: 'staff1@thproptech.vn',
+        phone: '0901234567',
+        password: 'Password123',
+      })
+
+      expect(result).toHaveProperty('_id')
+      expect(result.fullName).toBe('Nhân Viên Mới')
+      expect(result.email).toBe('staff1@thproptech.vn')
+      expect(result.phone).toBe('0901234567')
+      expect(result.roles).toEqual(['staff'])
+      expect(result.status).toBe('active')
+      expect(result).not.toHaveProperty('passwordHash')
+    })
+
+    it('throws BadRequestException if email already exists', async () => {
+      mockUserRepo.findOne.mockResolvedValueOnce({ _id: new ObjectId() })
+
+      await expect(
+        service.createStaffUser({
+          fullName: 'Nhân Viên',
+          email: 'dup@example.com',
+          phone: '0901111111',
+          password: 'Password123',
+        })
+      ).rejects.toThrow(BadRequestException)
+    })
+
+    it('throws BadRequestException if phone already exists', async () => {
+      mockUserRepo.findOne
+        .mockResolvedValueOnce(null) // email check
+        .mockResolvedValueOnce({ _id: new ObjectId() }) // phone check
+
+      await expect(
+        service.createStaffUser({
+          fullName: 'Nhân Viên',
+          email: 'new@example.com',
+          phone: '0902222222',
+          password: 'Password123',
+        })
+      ).rejects.toThrow(BadRequestException)
+    })
+  })
+
+  describe('updateUserStatus [uc_manage_users]', () => {
+    it('updates user status to suspended successfully', async () => {
+      const targetId = new ObjectId()
+      const adminId = new ObjectId().toString()
+      mockUserRepo.findOne.mockResolvedValue({
+        _id: targetId,
+        status: 'active',
+      })
+
+      const result = await service.updateUserStatus(
+        targetId.toString(),
+        adminId,
+        'suspended' as never
+      )
+
+      expect(result).toEqual({
+        success: true,
+        userId: targetId.toString(),
+        status: 'suspended',
+      })
+      expect(mockUserRepo.update).toHaveBeenCalledWith(
+        targetId,
+        expect.objectContaining({ status: 'suspended' })
+      )
+    })
+
+    it('throws BadRequestException if admin attempts to update own status', async () => {
+      const adminId = new ObjectId().toString()
+      await expect(
+        service.updateUserStatus(adminId, adminId, 'suspended' as never)
+      ).rejects.toThrow(BadRequestException)
+    })
+
+    it('throws NotFoundException if target user does not exist', async () => {
+      mockUserRepo.findOne.mockResolvedValue(null)
+      await expect(
+        service.updateUserStatus(
+          new ObjectId().toString(),
+          new ObjectId().toString(),
+          'suspended' as never
+        )
+      ).rejects.toThrow(NotFoundException)
+    })
+  })
+
+  describe('getUsers [uc_manage_users]', () => {
+    const mockUsers = [
+      {
+        _id: new ObjectId(),
+        fullName: 'Nguyễn Văn A',
+        email: 'a@example.com',
+        phone: '0911111111',
+        roles: ['tenant', 'landlord'],
+        status: 'active',
+        createdAt: new Date('2026-01-01'),
+      },
+      {
+        _id: new ObjectId(),
+        fullName: 'Trần Thị B',
+        email: 'b@example.com',
+        phone: '0922222222',
+        roles: ['staff'],
+        status: 'suspended',
+        createdAt: new Date('2026-01-02'),
+      },
+    ]
+
+    it('returns all users without query', async () => {
+      mockUserRepo.find.mockResolvedValue(mockUsers)
+      const result = await service.getUsers()
+      expect(Array.isArray(result)).toBe(true)
+      expect(result).toHaveLength(2)
+    })
+
+    it('filters users by search and paginates result', async () => {
+      mockUserRepo.find.mockResolvedValue(mockUsers)
+      const result = (await service.getUsers({
+        search: 'Trần',
+        page: 1,
+        limit: 10,
+      })) as { items: unknown[]; total: number }
+
+      expect(result.items).toHaveLength(1)
+      expect(result.total).toBe(1)
+    })
+
+    it('filters users by role and status', async () => {
+      mockUserRepo.find.mockResolvedValue(mockUsers)
+      const result = (await service.getUsers({
+        role: 'staff',
+        status: 'suspended',
+        page: 1,
+        limit: 10,
+      })) as { items: unknown[]; total: number }
+
+      expect(result.items).toHaveLength(1)
+      expect(result.total).toBe(1)
     })
   })
 })

@@ -1,11 +1,13 @@
 import {
   Controller,
   Get,
+  Post,
   Patch,
   Put,
   Delete,
   Param,
   Body,
+  Query,
   UseGuards,
   Request,
   NotFoundException,
@@ -34,6 +36,9 @@ import {
 } from '../dto/update-user-profile.dto'
 import { NotificationPreferencesDto } from '../dto/notification-preferences.dto'
 import { SessionListResponseDto } from '../dto/session-response.dto'
+import { CreateStaffUserDto } from '../dto/create-staff-user.dto'
+import { UpdateUserStatusDto } from '../dto/update-user-status.dto'
+import { QueryUsersDto } from '../dto/query-users.dto'
 import { UsersService } from '../services/users.service'
 import { SessionsService } from '../../auth/services/sessions.service'
 import {
@@ -216,21 +221,59 @@ export class UsersController {
     )
   }
 
+  /**
+   * Lấy danh sách người dùng cho Admin, hỗ trợ tìm kiếm, lọc vai trò/trạng thái và phân trang
+   * [uc_manage_users]
+   */
+  @ApiOperation({ summary: 'Admin lấy danh sách người dùng' })
   @Get()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
-  async getAll(): Promise<Partial<User>[]> {
-    const users = await this.userRepository.find()
-    return users.map(user => {
-      const { passwordHash, pin, twoFactor, smartOTP, ...safeUser } = user
-      void passwordHash
-      return {
-        ...safeUser,
-        ...withoutSmartOtpDevices(smartOTP),
-        hasPin: !!pin?.hash,
-        twoFactorEnabled: twoFactor?.enabled || false,
+  async getAll(@Query() query?: QueryUsersDto): Promise<
+    | {
+        items: Record<string, unknown>[]
+        total: number
+        page: number
+        limit: number
+        totalPages: number
       }
-    })
+    | Record<string, unknown>[]
+  > {
+    return this.getEffectiveUsersService().getUsers(query)
+  }
+
+  /**
+   * Admin tạo nhanh tài khoản nhân viên nội bộ
+   * [uc_manage_users]
+   */
+  @ApiOperation({ summary: 'Admin tạo nhanh tài khoản nhân viên nội bộ' })
+  @Post('staff')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  async createStaffUser(
+    @Body() dto: CreateStaffUserDto
+  ): Promise<Record<string, unknown>> {
+    return this.getEffectiveUsersService().createStaffUser(dto)
+  }
+
+  /**
+   * Admin cập nhật trạng thái hoạt động tài khoản (active / suspended)
+   * [uc_manage_users]
+   */
+  @ApiOperation({ summary: 'Admin cập nhật trạng thái hoạt động tài khoản' })
+  @Patch(':id/status')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  async updateUserStatus(
+    @Param('id') id: string,
+    @Body() dto: UpdateUserStatusDto,
+    @Request() req: { user: { _id: string } }
+  ): Promise<{ success: boolean; userId: string; status: string }> {
+    return this.getEffectiveUsersService().updateUserStatus(
+      id,
+      req.user._id,
+      dto.status
+    )
   }
 
   /**
