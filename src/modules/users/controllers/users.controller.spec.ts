@@ -305,4 +305,45 @@ describe('UsersController PATCH /users/:id/role', () => {
       controller.updateRole(id.toHexString(), ['admin'])
     ).rejects.toThrow(NotFoundException)
   })
+
+  describe('createStaffUser & updateUserStatus [uc_manage_users]', () => {
+    it('calls service.createStaffUser', async () => {
+      const mockService = {
+        createStaffUser: jest.fn().mockResolvedValue({ fullName: 'Staff A' }),
+      }
+      const controller = new UsersController({} as never, mockService as never)
+
+      const result = await controller.createStaffUser({
+        fullName: 'Staff A',
+        email: 'staff@test.com',
+        phone: '0901111111',
+        password: 'Password123',
+      })
+
+      expect(result).toEqual({ fullName: 'Staff A' })
+      expect(mockService.createStaffUser).toHaveBeenCalled()
+    })
+
+    it('calls service.updateUserStatus', async () => {
+      const mockService = {
+        updateUserStatus: jest
+          .fn()
+          .mockResolvedValue({ success: true, status: 'suspended' }),
+      }
+      const controller = new UsersController({} as never, mockService as never)
+
+      const result = await controller.updateUserStatus(
+        'target-id',
+        { status: 'suspended' as never },
+        { user: { _id: 'admin-id' } }
+      )
+
+      expect(result).toEqual({ success: true, status: 'suspended' })
+      expect(mockService.updateUserStatus).toHaveBeenCalledWith(
+        'target-id',
+        'admin-id',
+        'suspended'
+      )
+    })
+  })
 })

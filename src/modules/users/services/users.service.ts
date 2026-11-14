@@ -7,9 +7,17 @@ import {
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import { ObjectId } from 'mongodb'
-import { User, DEFAULT_NOTIFICATION_PREFERENCES } from '../schemas/user.schema'
+import * as bcrypt from 'bcryptjs'
+import {
+  User,
+  UserStatus,
+  type UserRoleName,
+  DEFAULT_NOTIFICATION_PREFERENCES,
+} from '../schemas/user.schema'
 import { UpdateUserProfileDto } from '../dto/update-user-profile.dto'
 import { NotificationPreferencesDto } from '../dto/notification-preferences.dto'
+import { CreateStaffUserDto } from '../dto/create-staff-user.dto'
+import { QueryUsersDto } from '../dto/query-users.dto'
 import {
   SessionListResponseDto,
   SessionItemDto,
@@ -221,6 +229,192 @@ export class UsersService {
       throw new NotFoundException(
         'Phiên đăng nhập không tồn tại hoặc không thuộc về tài khoản này'
       )
+    }
+  }
+
+  /**
+   * Tạo tài khoản nhân viên nội bộ mới với roles = ['staff'] và status = 'active'
+   * [uc_manage_users]
+   */
+  async createStaffUser(
+    dto: CreateStaffUserDto
+  ): Promise<Record<string, unknown>> {
+    const email = dto.email.toLowerCase().trim()
+    const phone = dto.phone.trim()
+
+    const existingEmail = await this.userRepository.findOne({
+      where: { email },
+    })
+    if (existingEmail) {
+      throw new BadRequestException('Email đã được sử dụng bởi tài khoản khác')
+    }
+
+    const existingPhone = await this.userRepository.findOne({
+      where: { phone },
+    })
+    if (existingPhone) {
+      throw new BadRequestException(
+        'Số điện thoại đã được sử dụng bởi tài khoản khác'
+      )
+    }
+
+    const hashedPassword = await bcrypt.hash(dto.password, 10)
+    const now = new Date()
+
+    const staffUser = this.userRepository.create({
+      fullName: dto.fullName.trim(),
+      email,
+      phone,
+      passwordHash: hashedPassword,
+      roles: ['staff'],
+      status: UserStatus.ACTIVE,
+      kycStatus: 'not-started',
+      walletAddress: null,
+      createdAt: now,
+      updatedAt: now,
+    })
+
+    const saved = await this.userRepository.save(staffUser)
+    const {
+      passwordHash: _omittedHash,
+      pin,
+      twoFactor,
+      smartOTP,
+      ...safeUser
+    } = saved
+    void _omittedHash
+    void pin
+    void twoFactor
+    return {
+      ...safeUser,
+      ...withoutSmartOtpDevices(smartOTP),
+      hasPin: false,
+      twoFactorEnabled: false,
+    }
+  }
+
+  /**
+   * Cập nhật trạng thái hoạt động tài khoản (active hoặc suspended)
+   * Ngăn chặn admin tự khóa chính mình
+   * [uc_manage_users]
+   */
+  async updateUserStatus(
+    targetUserId: string,
+    currentAdminId: string,
+    status: UserStatus
+  ): Promise<{ success: boolean; userId: string; status: UserStatus }> {
+    if (targetUserId === currentAdminId) {
+      throw new BadRequestException(
+        'Không thể tự cập nhật trạng thái của chính tài khoản hiện tại'
+      )
+    }
+
+    let objectId: ObjectId
+    try {
+      objectId = new ObjectId(targetUserId)
+    } catch {
+      throw new NotFoundException('Người dùng không tồn tại')
+    }
+
+    const user = await this.userRepository.findOne({
+      where: { _id: objectId },
+    })
+
+    if (!user) {
+      throw new NotFoundException('Người dùng không tồn tại')
+    }
+
+    await this.userRepository.update(user._id, {
+      status,
+      updatedAt: new Date(),
+    })
+
+    return {
+      success: true,
+      userId: targetUserId,
+      status,
+    }
+  }
+
+  /**
+   * Lấy danh sách người dùng có hỗ trợ tìm kiếm, lọc vai trò/trạng thái và phân trang
+   * [uc_manage_users]
+   */
+  async getUsers(query?: QueryUsersDto): Promise<
+    | {
+        items: Record<string, unknown>[]
+        total: number
+        page: number
+        limit: number
+        totalPages: number
+      }
+    | Record<string, unknown>[]
+  > {
+    const allUsers = await this.userRepository.find()
+
+    let filtered = allUsers
+
+    if (query?.search) {
+      const searchLower = query.search.toLowerCase().trim()
+      filtered = filtered.filter(
+        u =>
+          (u.fullName && u.fullName.toLowerCase().includes(searchLower)) ||
+          (u.email && u.email.toLowerCase().includes(searchLower)) ||
+          (u.phone && u.phone.includes(searchLower))
+      )
+    }
+
+    if (query?.role && query.role !== 'all') {
+      if (query.role === 'customer') {
+        filtered = filtered.filter(
+          u => u.roles?.includes('tenant') || u.roles?.includes('landlord')
+        )
+      } else {
+        filtered = filtered.filter(u =>
+          u.roles?.includes(query.role as UserRoleName)
+        )
+      }
+    }
+
+    if (query?.status && query.status !== 'all') {
+      filtered = filtered.filter(u => u.status === query.status)
+    }
+
+    // Sắp xếp người dùng mới nhất lên trước
+    filtered.sort((a, b) => {
+      const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0
+      const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0
+      return timeB - timeA
+    })
+
+    const mapSafeUser = (user: User): Record<string, unknown> => {
+      const { passwordHash, pin, twoFactor, smartOTP, ...safeUser } = user
+      void passwordHash
+      return {
+        ...safeUser,
+        ...withoutSmartOtpDevices(smartOTP),
+        hasPin: !!pin?.hash,
+        twoFactorEnabled: twoFactor?.enabled || false,
+      }
+    }
+
+    // Nếu không có tham số page, trả về mảng trực tiếp để giữ tương thích ngược
+    if (query?.page === undefined) {
+      return filtered.map(mapSafeUser)
+    }
+
+    const total = filtered.length
+    const page = Math.max(1, query.page || 1)
+    const limit = Math.max(1, Math.min(100, query.limit || 20))
+    const skip = (page - 1) * limit
+    const paginated = filtered.slice(skip, skip + limit)
+
+    return {
+      items: paginated.map(mapSafeUser),
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
     }
   }
 }
