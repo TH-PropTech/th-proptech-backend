@@ -1789,6 +1789,39 @@ describe('ContractsService activation', () => {
 })
 
 describe('ContractsService verifyIntegrity 4-state', () => {
+  it('anchors off-chain and on-chain checks to the artifact hash for activated contracts', async () => {
+    const contract = {
+      _id: new ObjectId('507f1f77bcf86cd799439011'),
+      contractHash: 'artifact-hash',
+      artifactRef: { artifactHash: 'artifact-hash' },
+      blockchainAddress: 'tx-1',
+      ledgerStatus: 'confirmed',
+      appliedPolicies: {},
+    } as unknown as Contract
+    const fabricService = {
+      evaluateTransaction: vi.fn().mockResolvedValue({ valid: true }),
+    }
+    const service = Object.create(
+      ContractsService.prototype
+    ) as ContractsService
+    vi.spyOn(service, 'findOne').mockResolvedValue(contract)
+    Reflect.set(service, 'buildContractHash', () => 'legacy-formula-hash')
+    Reflect.set(service, 'fabricService', fabricService)
+    Reflect.set(service, 'artifactService', {
+      resolveCanonicalArtifact: vi
+        .fn()
+        .mockResolvedValue({ artifact: { artifactHash: 'artifact-hash' } }),
+    })
+
+    const result = await service.verifyIntegrity(contract._id.toHexString())
+    expect(result.layers.offChain.status).toBe('valid')
+    expect(fabricService.evaluateTransaction).toHaveBeenCalledWith(
+      'verifyContract',
+      [contract._id.toHexString(), 'artifact-hash']
+    )
+    expect(result.verificationStatus).toBe('valid')
+  })
+
   it('returns invalid with isValid=false when mongo hash does not match computed hash', async () => {
     const contract = {
       _id: new ObjectId('507f1f77bcf86cd799439011'),

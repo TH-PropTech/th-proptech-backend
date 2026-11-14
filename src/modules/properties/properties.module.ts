@@ -5,6 +5,9 @@ import { ReviewCase } from './schemas/review-case.schema'
 import { SavedSearchRecord } from './schemas/saved-search-record.schema'
 import { FavoriteApartment } from './schemas/favorite-apartment.schema'
 import { DesignRequest } from './schemas/design-request.schema'
+import { ListingEditRequest } from './schemas/listing-edit-request.schema'
+import { ListingEditRequestsService } from './services/listing-edit-requests.service'
+import { ListingEditRequestsController } from './controllers/listing-edit-requests.controller'
 import { DesignRequestsService } from './services/design-requests.service'
 import { DesignRequestsController } from './controllers/design-requests.controller'
 import { ActivityLog } from '../activity-log/schemas/activity-log.schema'
@@ -47,6 +50,7 @@ import { NotificationsModule } from '../notifications/notifications.module'
       SavedSearchRecord,
       FavoriteApartment,
       DesignRequest,
+      ListingEditRequest,
       ActivityLog,
       SystemConfig,
     ]),
@@ -59,6 +63,7 @@ import { NotificationsModule } from '../notifications/notifications.module'
     MaintenanceTicketsService,
     ApartmentDesignsService,
     DesignRequestsService,
+    ListingEditRequestsService,
     ApartmentMediaUploadService,
     ApartmentExpirationService,
     ListingFreshnessService,
@@ -75,6 +80,7 @@ import { NotificationsModule } from '../notifications/notifications.module'
     ApartmentsController,
     ApartmentDesignsController,
     DesignRequestsController,
+    ListingEditRequestsController,
     SavedSearchesController,
     FavoritesController,
     PriceBenchmarkController,
