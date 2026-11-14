@@ -29,7 +29,6 @@ import {
   type DesignRequestDetail,
   type DesignRequestListResult,
 } from '../services/design-requests.service'
-import { RequirePermission } from '../../rbac/guards/require-permission.decorator'
 
 function actorOf(user: UserPayload): DesignRequestActor {
   if (!user._id) throw new UnauthorizedException()
@@ -57,7 +56,6 @@ export class DesignRequestsController {
   constructor(private readonly service: DesignRequestsService) {}
 
   @Post()
-  @RequirePermission('create', 'DesignRequest')
   @Roles('landlord')
   @ApiOperation({ summary: 'Chủ nhà gửi yêu cầu thiết kế 3D' })
   create(
@@ -68,7 +66,6 @@ export class DesignRequestsController {
   }
 
   @Get('my')
-  @RequirePermission('read', 'DesignRequest')
   @Roles('landlord')
   @ApiOperation({ summary: 'Yêu cầu của tôi' })
   listMine(
@@ -79,7 +76,6 @@ export class DesignRequestsController {
   }
 
   @Get('queue')
-  @RequirePermission('read', 'DesignRequest')
   @Roles('staff', 'admin')
   @ApiOperation({ summary: 'Hàng đợi yêu cầu (cũ nhất trước)' })
   queue(
@@ -89,7 +85,6 @@ export class DesignRequestsController {
   }
 
   @Get(':id')
-  @RequirePermission('read', 'DesignRequest')
   @Roles('landlord', 'staff', 'admin')
   @ApiOperation({ summary: 'Chi tiết yêu cầu kèm lịch sử' })
   getOne(
@@ -100,7 +95,6 @@ export class DesignRequestsController {
   }
 
   @Post(':id/reply')
-  @RequirePermission('update', 'DesignRequest')
   @HttpCode(HttpStatus.OK)
   @Roles('landlord')
   @ApiOperation({ summary: 'Chủ nhà bổ sung thông tin' })
@@ -113,7 +107,6 @@ export class DesignRequestsController {
   }
 
   @Post(':id/approve')
-  @RequirePermission('approve', 'DesignRequest')
   @HttpCode(HttpStatus.OK)
   @Roles('landlord')
   @ApiOperation({ summary: 'Chủ nhà duyệt thiết kế' })
@@ -125,7 +118,6 @@ export class DesignRequestsController {
   }
 
   @Post(':id/feedback')
-  @RequirePermission('update', 'DesignRequest')
   @HttpCode(HttpStatus.OK)
   @Roles('landlord')
   @ApiOperation({ summary: 'Chủ nhà gửi phản hồi, yêu cầu chỉnh sửa' })
@@ -138,7 +130,6 @@ export class DesignRequestsController {
   }
 
   @Post(':id/cancel')
-  @RequirePermission('update', 'DesignRequest')
   @HttpCode(HttpStatus.OK)
   @Roles('landlord')
   @ApiOperation({ summary: 'Chủ nhà huỷ yêu cầu' })
@@ -150,7 +141,6 @@ export class DesignRequestsController {
   }
 
   @Post(':id/request-info')
-  @RequirePermission('update', 'DesignRequest')
   @HttpCode(HttpStatus.OK)
   @Roles('staff', 'admin')
   @ApiOperation({ summary: 'Nhân viên hỏi thêm thông tin' })
@@ -163,7 +153,6 @@ export class DesignRequestsController {
   }
 
   @Post(':id/reject')
-  @RequirePermission('update', 'DesignRequest')
   @HttpCode(HttpStatus.OK)
   @Roles('staff', 'admin')
   @ApiOperation({ summary: 'Từ chối yêu cầu' })
@@ -176,7 +165,6 @@ export class DesignRequestsController {
   }
 
   @Post(':id/start')
-  @RequirePermission('update', 'DesignRequest')
   @HttpCode(HttpStatus.OK)
   @Roles('staff', 'admin')
   @ApiOperation({ summary: 'Nhân viên nhận và bắt đầu thiết kế' })
@@ -188,7 +176,6 @@ export class DesignRequestsController {
   }
 
   @Post(':id/deliver')
-  @RequirePermission('update', 'DesignRequest')
   @HttpCode(HttpStatus.OK)
   @Roles('staff', 'admin')
   @ApiOperation({ summary: 'Nhân viên bàn giao thiết kế cho chủ nhà duyệt' })

@@ -1,4 +1,8 @@
-import { ConflictException, ForbiddenException } from '@nestjs/common'
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common'
 
 import type { KycService } from '../../users/services/kyc.service'
 import { ObjectId } from 'mongodb'
@@ -35,6 +39,46 @@ function createInMemoryTransactionEventService(): {
   const service = new RentalTransactionEventService(repository as never)
   return { service, events }
 }
+
+describe('ContractsService distinct contract parties', () => {
+  function createGuardedService(): {
+    service: ContractsService
+    repository: { findOne: jest.Mock; save: jest.Mock }
+  } {
+    const repository = {
+      findOne: jest.fn().mockResolvedValue(null),
+      save: jest.fn((value: unknown) => Promise.resolve(value)),
+    }
+    const service = Object.create(
+      ContractsService.prototype
+    ) as ContractsService
+    Reflect.set(service, 'contractRepository', repository)
+    return { service, repository }
+  }
+
+  it('rejects an application draft where landlord and tenant are the same account', async () => {
+    const { service, repository } = createGuardedService()
+    await expect(
+      service.createDraftFromApplication({
+        rentalApplicationId: 'app-self',
+        landlordId: 'user-1',
+        tenantId: 'user-1',
+      } as never)
+    ).rejects.toBeInstanceOf(BadRequestException)
+    expect(repository.save).not.toHaveBeenCalled()
+  })
+
+  it('rejects a direct contract where landlord and tenant are the same account', async () => {
+    const { service, repository } = createGuardedService()
+    await expect(
+      service.createContract({
+        landlordId: 'user-1',
+        tenantId: 'user-1',
+      } as never)
+    ).rejects.toBeInstanceOf(BadRequestException)
+    expect(repository.save).not.toHaveBeenCalled()
+  })
+})
 
 describe('ContractsService application draft factory', () => {
   it('creates a non-active draft from the immutable package snapshot and reuses it', async () => {

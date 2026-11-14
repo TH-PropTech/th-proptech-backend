@@ -18,7 +18,6 @@ import { ScheduleModule } from '@nestjs/schedule'
 // Cắt ngang
 import { HealthModule } from './modules/health/health.module'
 import { AuthModule } from './modules/auth/auth.module'
-import { RbacModule } from './modules/rbac/rbac.module'
 import { ActivityLogModule } from './modules/activity-log/activity-log.module'
 // Domain
 import { UsersModule } from './modules/users/users.module'
@@ -92,7 +91,6 @@ import { JobsModule } from './modules/jobs/jobs.module'
     // Cắt ngang
     HealthModule,
     AuthModule,
-    RbacModule,
     ActivityLogModule,
     // Domain
     UsersModule,

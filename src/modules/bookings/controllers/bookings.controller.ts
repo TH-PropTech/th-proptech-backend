@@ -24,7 +24,6 @@ import { BookingQueryDto } from '../dto/booking-query.dto'
 import { UserPayload } from '../../auth/interfaces/auth.interface'
 import { Booking } from '../schemas/booking.schema'
 import { Public } from '../../../common/decorators/public.decorator'
-import { RequirePermission } from '../../rbac/guards/require-permission.decorator'
 
 @ApiTags('bookings')
 @Controller('bookings')
@@ -40,7 +39,8 @@ export class BookingsController {
    */
   @Public()
   @Post()
-  @RequirePermission('create', 'Booking', ['tenant'])
+  @UseGuards(RolesGuard)
+  @Roles('tenant')
   async create(
     @Request() req: { user?: UserPayload },
     @Body() dto: CreateBookingDto
@@ -54,7 +54,8 @@ export class BookingsController {
    * Tenant: Xem các lịch hẹn mình đã đặt
    */
   @Get('my')
-  @RequirePermission('read', 'Booking', ['tenant'])
+  @UseGuards(RolesGuard)
+  @Roles('tenant')
   async getMyBookings(
     @Request() req: { user: UserPayload },
     @Query() query: BookingQueryDto
@@ -73,7 +74,8 @@ export class BookingsController {
    * Tenant: Hủy lịch hẹn
    */
   @Patch(':id/cancel')
-  @RequirePermission('update', 'Booking', ['tenant'])
+  @UseGuards(RolesGuard)
+  @Roles('tenant')
   async cancel(
     @Param('id') id: string,
     @Request() req: { user: UserPayload }
@@ -90,7 +92,8 @@ export class BookingsController {
    * Landlord: Xem các yêu cầu xem nhà gửi đến căn hộ của mình
    */
   @Get('landlord')
-  @RequirePermission('read', 'Booking', ['landlord'])
+  @UseGuards(RolesGuard)
+  @Roles('landlord')
   async getLandlordBookings(
     @Request() req: { user: UserPayload },
     @Query() query: BookingQueryDto
@@ -110,7 +113,8 @@ export class BookingsController {
    * Landlord: Xác nhận hoặc từ chối lịch hẹn
    */
   @Patch(':id/status')
-  @RequirePermission('approve', 'Booking', ['landlord'])
+  @UseGuards(RolesGuard)
+  @Roles('landlord')
   async updateStatus(
     @Param('id') id: string,
     @Body() dto: UpdateBookingStatusDto,
@@ -133,7 +137,6 @@ export class BookingsController {
    * Staff/Admin: Giám sát toàn bộ lịch hẹn
    */
   @Get()
-  @RequirePermission('read', 'Booking')
   @UseGuards(RolesGuard)
   @Roles('staff', 'admin')
   async findAll(@Query() query: BookingQueryDto): Promise<BookingListResult> {

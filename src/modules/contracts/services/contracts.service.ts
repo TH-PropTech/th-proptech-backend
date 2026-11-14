@@ -422,9 +422,19 @@ export class ContractsService {
 
   // ── Tạo draft từ application snapshot — không mở payment/signing ──
 
+  /** Một tài khoản có cả vai tenant và landlord không được đứng ở cả hai phía của một hợp đồng. */
+  private assertDistinctParties(landlordId: string, tenantId: string): void {
+    if (landlordId === tenantId) {
+      throw new BadRequestException(
+        'Chủ nhà và khách thuê không thể là cùng một tài khoản'
+      )
+    }
+  }
+
   async createDraftFromApplication(
     input: CreateContractFromApplicationInput
   ): Promise<Contract> {
+    this.assertDistinctParties(input.landlordId, input.tenantId)
     const existing = await this.contractRepository.findOne({
       where: { rentalApplicationId: input.rentalApplicationId },
     })
@@ -504,6 +514,7 @@ export class ContractsService {
   // ── Tạo hợp đồng mới — validate theo chính sách pháp luật ──
 
   async createContract(input: CreateContractInput): Promise<Contract> {
+    this.assertDistinctParties(input.landlordId, input.tenantId)
     // Bước 1-2: Đọc chính sách pháp luật hiện hành rồi kiểm tra tuân thủ
     const start = new Date(input.startDate)
     const end = new Date(input.endDate)

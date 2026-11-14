@@ -321,13 +321,8 @@ export class UsersController {
     }
 
     // Ghi từng trường (không save toàn document) để không ghi đè smartOTP.devices.
-    // Ba tập hợp lệ không giao nhau, nên đổi sang tập khác thì `baseRole` của vai trò tùy chỉnh
-    // cũ không còn nằm trong `roles` mới: bỏ `roleId`.
-    const sameSet =
-      [...(user.roles ?? [])].sort().join() === [...roles].sort().join()
     await this.userRepository.update(user._id, {
       roles,
-      ...(sameSet ? {} : { roleId: null }),
       updatedAt: new Date(),
     })
 

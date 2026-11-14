@@ -206,14 +206,6 @@ export class User {
   @Column({ type: 'json' })
   roles!: UserRoleName[]
 
-  /**
-   * `_id` (chuỗi) của vai trò tùy chỉnh (`Role`, có `baseRole`) gán cho người dùng. `roles` vẫn
-   * quyết định route nào dùng được; vai trò này chỉ thay bảng bật/tắt thao tác (RBAC).
-   * Chỉ ghi bằng `updateOne`/`update`, không `save(User)` toàn document.
-   */
-  @Column({ type: 'string', nullable: true })
-  roleId?: string | null
-
   @Column({
     type: 'string',
     enum: UserStatus,
