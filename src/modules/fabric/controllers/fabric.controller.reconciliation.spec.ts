@@ -280,14 +280,11 @@ describe('FabricController reconciliation routes (PROP-399 task 8.5)', () => {
       'listReconciliationRuns',
       'getReconciliationRun',
       'listReconciliationFindings',
-    ])(
-      '%s is readable by admin and staff but not by tenant/landlord',
-      handler => {
-        expect(allows(handler, ['admin'])).toBe(true)
-        expect(allows(handler, ['staff'])).toBe(true)
-        expect(allows(handler, ['tenant'])).toBe(false)
-        expect(allows(handler, ['landlord'])).toBe(false)
-      }
-    )
+    ])('%s is admin-only (staff, tenant and landlord get 403)', handler => {
+      expect(allows(handler, ['admin'])).toBe(true)
+      expect(allows(handler, ['staff'])).toBe(false)
+      expect(allows(handler, ['tenant'])).toBe(false)
+      expect(allows(handler, ['landlord'])).toBe(false)
+    })
   })
 })

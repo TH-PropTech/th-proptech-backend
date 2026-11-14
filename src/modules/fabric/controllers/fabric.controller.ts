@@ -323,12 +323,12 @@ export class FabricController {
     }
   }
 
-  /** Danh sách snapshot governance (mới nhất trước) — Admin, Nhân viên */
+  /** Danh sách snapshot governance (mới nhất trước) — Chỉ Admin */
   @Get('governance-snapshots')
-  @Roles('admin', 'staff')
+  @Roles('admin')
   @ApiOperation({ summary: 'Danh sách governance snapshot (phân trang)' })
   @ApiOkResponse({ type: GovernanceSnapshotPageResponseDto })
-  @ApiForbiddenResponse({ description: 'Chỉ admin, staff' })
+  @ApiForbiddenResponse({ description: 'Chỉ admin' })
   async listGovernanceSnapshots(
     @Query() query: GovernanceSnapshotListQueryDto
   ): Promise<GovernanceSnapshotPageResponseDto> {
@@ -344,9 +344,9 @@ export class FabricController {
     }
   }
 
-  /** Chi tiết snapshot governance — Admin, Nhân viên */
+  /** Chi tiết snapshot governance — Chỉ Admin */
   @Get('governance-snapshots/:id')
-  @Roles('admin', 'staff')
+  @Roles('admin')
   @ApiOperation({ summary: 'Chi tiết governance snapshot' })
   @ApiOkResponse({ type: GovernanceSnapshotResponseDto })
   @ApiNotFoundResponse({ description: 'GOVERNANCE_SNAPSHOT_NOT_FOUND' })
@@ -358,9 +358,9 @@ export class FabricController {
     )
   }
 
-  /** Đối chiếu manifestHash cục bộ với Fabric (read-only) — Admin, Nhân viên */
+  /** Đối chiếu manifestHash cục bộ với Fabric (read-only) — Chỉ Admin */
   @Get('governance-snapshots/:id/verify')
-  @Roles('admin', 'staff')
+  @Roles('admin')
   @ApiOperation({
     summary:
       'Xác minh snapshot với Fabric: verified | mismatch | unavailable | not-recorded',
@@ -375,28 +375,28 @@ export class FabricController {
     )
   }
 
-  // ── Audit Center (PROP-399 D6/D9/D13) — đọc: admin + staff ──
+  // ── Audit Center (PROP-399 D6/D9/D13) — chỉ admin ──
 
-  /** Tổng quan runtime, outbox, độ phủ bằng chứng và đối soát — Admin, Nhân viên */
+  /** Tổng quan runtime, outbox, độ phủ bằng chứng và đối soát — Chỉ Admin */
   @Get('audit/overview')
-  @Roles('admin', 'staff')
+  @Roles('admin')
   @ApiOperation({
     summary:
       'Tổng quan Audit Center: runtime (live/simulation/degraded/unavailable), outbox, ledger, identity, coverage',
   })
   @ApiOkResponse({ type: AuditOverviewResponseDto })
-  @ApiForbiddenResponse({ description: 'Chỉ admin, staff' })
+  @ApiForbiddenResponse({ description: 'Chỉ admin' })
   getAuditOverview(): Promise<AuditOverviewResponseDto> {
     return this.auditQueryService.getOverview()
   }
 
-  /** Danh sách sự kiện bằng chứng (lọc phía server, phân trang) — Admin, Nhân viên */
+  /** Danh sách sự kiện bằng chứng (lọc phía server, phân trang) — Chỉ Admin */
   @Get('audit/events')
-  @Roles('admin', 'staff')
+  @Roles('admin')
   @ApiOperation({ summary: 'Danh sách sự kiện bằng chứng, lọc phía server' })
   @ApiOkResponse({ type: AuditEventsPageResponseDto })
   @ApiBadRequestResponse({ description: 'AUDIT_FILTER_INVALID' })
-  @ApiForbiddenResponse({ description: 'Chỉ admin, staff' })
+  @ApiForbiddenResponse({ description: 'Chỉ admin' })
   listAuditEvents(
     @Query() query: AuditEventsQueryDto
   ): Promise<AuditEventsPageResponseDto> {
@@ -413,9 +413,9 @@ export class FabricController {
     })
   }
 
-  /** Chi tiết sự kiện đã khử nhạy cảm — Admin, Nhân viên */
+  /** Chi tiết sự kiện đã khử nhạy cảm — Chỉ Admin */
   @Get('audit/events/:id')
-  @Roles('admin', 'staff')
+  @Roles('admin')
   @ApiOperation({
     summary: 'Chi tiết sự kiện: phụ thuộc, xác minh ledger, liên kết Explorer',
   })
@@ -427,7 +427,7 @@ export class FabricController {
     return this.auditQueryService.getEvent(params.id)
   }
 
-  // ── Reconciliation (PROP-399 D7/D9/D13): đọc = admin + staff; start/resume/cancel/repair = chỉ admin ──
+  // ── Reconciliation (PROP-399 D7/D9/D13): mọi thao tác = chỉ admin ──
 
   /** Bắt đầu một lần đối soát có giới hạn — chỉ Admin */
   @Post('reconciliation-runs')
@@ -453,9 +453,9 @@ export class FabricController {
     return ReconciliationRunResponseDto.fromEntity(run)
   }
 
-  /** Danh sách lần đối soát — Admin, Nhân viên */
+  /** Danh sách lần đối soát — Chỉ Admin */
   @Get('reconciliation-runs')
-  @Roles('admin', 'staff')
+  @Roles('admin')
   @ApiOperation({ summary: 'Danh sách lần đối soát (mới nhất trước)' })
   @ApiOkResponse({ type: ReconciliationRunsPageResponseDto })
   async listReconciliationRuns(
@@ -473,9 +473,9 @@ export class FabricController {
     }
   }
 
-  /** Chi tiết lần đối soát và bộ đếm — Admin, Nhân viên */
+  /** Chi tiết lần đối soát và bộ đếm — Chỉ Admin */
   @Get('reconciliation-runs/:id')
-  @Roles('admin', 'staff')
+  @Roles('admin')
   @ApiOperation({ summary: 'Chi tiết lần đối soát' })
   @ApiOkResponse({ type: ReconciliationRunResponseDto })
   @ApiNotFoundResponse({ description: 'RECONCILIATION_RUN_NOT_FOUND' })
@@ -487,9 +487,9 @@ export class FabricController {
     )
   }
 
-  /** Phát hiện của một lần đối soát (đã khử nhạy cảm) — Admin, Nhân viên */
+  /** Phát hiện của một lần đối soát (đã khử nhạy cảm) — Chỉ Admin */
   @Get('reconciliation-runs/:id/findings')
-  @Roles('admin', 'staff')
+  @Roles('admin')
   @ApiOperation({
     summary: 'Các phát hiện của lần đối soát, lọc theo nhóm/trạng thái',
   })

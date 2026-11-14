@@ -469,18 +469,11 @@ describe('FabricController', () => {
         tenant: false,
         landlord: false,
       }
-      const adminAndStaff = {
-        admin: true,
-        staff: true,
-        tenant: false,
-        landlord: false,
-      }
-
       it.each([
         ['publishGovernanceSnapshot', adminOnly],
-        ['listGovernanceSnapshots', adminAndStaff],
-        ['getGovernanceSnapshot', adminAndStaff],
-        ['verifyGovernanceSnapshot', adminAndStaff],
+        ['listGovernanceSnapshots', adminOnly],
+        ['getGovernanceSnapshot', adminOnly],
+        ['verifyGovernanceSnapshot', adminOnly],
       ])('%s', (handler, matrix) => {
         for (const [role, expected] of Object.entries(matrix)) {
           expect({ role, allowed: allows(handler, [role]) }).toEqual({

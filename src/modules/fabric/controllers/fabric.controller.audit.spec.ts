@@ -155,10 +155,10 @@ describe('FabricController audit routes (PROP-399 tasks 7.3/7.4)', () => {
     }
 
     it.each(['getAuditOverview', 'listAuditEvents', 'getAuditEvent'])(
-      '%s is readable by admin and staff only',
+      '%s is admin-only (staff, tenant and landlord get 403)',
       handler => {
         expect(allows(handler, ['admin'])).toBe(true)
-        expect(allows(handler, ['staff'])).toBe(true)
+        expect(allows(handler, ['staff'])).toBe(false)
         expect(allows(handler, ['tenant'])).toBe(false)
         expect(allows(handler, ['landlord'])).toBe(false)
         expect(allows(handler, [])).toBe(false)
