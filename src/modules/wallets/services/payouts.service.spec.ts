@@ -748,7 +748,7 @@ describe('PayoutsService.getContractSummary', () => {
     contracts: Mocks<'findOne'>
     payments: Mocks<'find'>
     deposits: Mocks<'findOne'>
-    payouts: Mocks<'find'>
+    payouts: Mocks<'find' | 'findOne'>
     wallets: Mocks<'findOne'>
   } {
     const payouts = {
@@ -880,6 +880,71 @@ describe('PayoutsService.getContractSummary', () => {
         status: 'paid-pending-disbursement',
       }),
     ])
+  })
+
+  it('reports the deposit as paid-out using its payout, even though that payout has no contractId', async () => {
+    const { service, contracts, deposits, payouts, wallets } = setupSummary()
+    contracts.findOne.mockResolvedValue({ landlordId: LANDLORD })
+    wallets.findOne.mockResolvedValue({ userId: LANDLORD, status: 'linked' })
+    const depositId = new ObjectId()
+    deposits.findOne.mockResolvedValue({
+      _id: depositId,
+      amount: 10_000_000,
+      status: 'applied-to-lease-security',
+    })
+    payouts.find.mockResolvedValue([])
+    payouts.findOne.mockResolvedValue(
+      makePayout({
+        paymentId: depositId.toHexString(),
+        contractId: null,
+        status: 'paid-out',
+        sentAmount: 10_000_000,
+        receivedAmount: 10_000_000,
+      })
+    )
+
+    const result = await service.getContractSummary(contractId, {
+      userId: LANDLORD,
+      isLandlordScoped: true,
+    })
+
+    expect(payouts.findOne).toHaveBeenCalledWith({
+      where: { paymentId: depositId.toHexString() },
+    })
+    expect(result.items).toEqual([
+      expect.objectContaining({ kind: 'DEPOSIT', status: 'paid-out' }),
+    ])
+    expect(result.totals).toEqual({ received: 10_000_000, pending: 0 })
+  })
+
+  it('reports a deposit payout still waiting for the landlord wallet as awaiting-wallet', async () => {
+    const { service, contracts, deposits, payouts } = setupSummary()
+    contracts.findOne.mockResolvedValue({ landlordId: LANDLORD })
+    const depositId = new ObjectId()
+    deposits.findOne.mockResolvedValue({
+      _id: depositId,
+      amount: 10_000_000,
+      status: 'paid',
+    })
+    payouts.findOne.mockResolvedValue(
+      makePayout({
+        paymentId: depositId.toHexString(),
+        contractId: null,
+        status: 'awaiting-wallet',
+        sentAmount: 10_000_000,
+        receivedAmount: 10_000_000,
+      })
+    )
+
+    const result = await service.getContractSummary(contractId, {
+      userId: LANDLORD,
+      isLandlordScoped: true,
+    })
+
+    expect(result.items).toEqual([
+      expect.objectContaining({ kind: 'DEPOSIT', status: 'awaiting-wallet' }),
+    ])
+    expect(result.totals).toEqual({ received: 0, pending: 10_000_000 })
   })
 
   it('reports the wallet as not linked so the UI can prompt linking it', async () => {

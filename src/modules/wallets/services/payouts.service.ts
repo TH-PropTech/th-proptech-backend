@@ -525,14 +525,20 @@ export class PayoutsService {
         })
       : null
     if (depositAgreement) {
+      // Payout của cọc được tạo lúc khách trả cọc, khi thỏa thuận chưa gắn vào hợp đồng
+      // (contractId = null), nên không nằm trong `payouts` theo hợp đồng ở trên: tra theo paymentId.
+      const depositPayout = await this.payoutRepository.findOne({
+        where: { paymentId: depositAgreement._id.toHexString() },
+      })
       items.push({
         kind: 'DEPOSIT',
         ref: depositAgreement._id.toHexString(),
         label: 'Tiền đặt cọc',
         dueAt: null,
-        sentAmount: depositAgreement.amount,
-        receivedAmount: depositAgreement.amount,
-        status: this.depositLineStatus(depositAgreement),
+        sentAmount: depositPayout?.sentAmount ?? depositAgreement.amount,
+        receivedAmount:
+          depositPayout?.receivedAmount ?? depositAgreement.amount,
+        status: this.depositLineStatus(depositAgreement, depositPayout),
       })
     }
 
@@ -579,17 +585,20 @@ export class PayoutsService {
     }
   }
 
-  /** Dòng cọc: suy ra từ trạng thái thỏa thuận. */
-  private depositLineStatus(agreement: DepositAgreement): string {
+  /** Dòng cọc: trạng thái thỏa thuận, và khi cọc đã trả thì lấy trạng thái payout thật. */
+  private depositLineStatus(
+    agreement: DepositAgreement,
+    payout?: Payout | null
+  ): string {
     if (agreement.status === 'released') return 'released'
     if (agreement.status === 'refunded') return 'refunded'
     if (
       agreement.status === 'paid' ||
       agreement.status === 'applied-to-lease-security'
     ) {
-      // Cọc đã trả nhưng chưa có payout cho chủ nhà — khác với "chưa trả",
+      // Chưa có payout (cọc trả nhưng chưa tạo được khoản chuyển) — khác với "chưa trả",
       // nên không dùng `unpaid` kẻo hiểu nhầm là khách thuê chưa đóng cọc.
-      return 'paid-pending-disbursement'
+      return payout?.status ?? 'paid-pending-disbursement'
     }
     return 'unpaid'
   }
