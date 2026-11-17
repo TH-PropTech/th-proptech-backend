@@ -4,6 +4,7 @@ import type { RentalPackageRecord } from '../../properties/utils/rental-package.
 export type RentalApplicationContextReason =
   | 'RENTAL_FLOW_DISABLED'
   | 'LISTING_UNAVAILABLE'
+  | 'LISTING_EXPIRED'
   | 'LEGACY_PRICING'
   | 'NO_ACTIVE_PACKAGE'
   | 'OWNER_NOT_ELIGIBLE'
