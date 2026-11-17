@@ -60,6 +60,19 @@ const COMPATIBILITY_PACKAGE_VERSION = 1
 const AUTO_REJECT_NOTE =
   'Căn hộ đã có hồ sơ khác được chấp thuận nên hồ sơ này được tự động từ chối.'
 
+/**
+ * Tin hết hạn: đã bị job đánh dấu `expired`, hoặc đã quá `expiresAt` mà job chưa chạy.
+ * Phân biệt với `LISTING_UNAVAILABLE` để khách biết tin cần được chủ nhà đăng lại.
+ */
+function isListingExpired(apartment: {
+  status: string
+  expiresAt?: Date | string | null
+}): boolean {
+  if (apartment.status === 'expired') return true
+  if (!apartment.expiresAt) return false
+  return new Date(apartment.expiresAt).getTime() <= Date.now()
+}
+
 @Injectable()
 export class RentalApplicationsService {
   private readonly logger = new Logger(RentalApplicationsService.name)
@@ -139,6 +152,9 @@ export class RentalApplicationsService {
     if (apartment.landlordId === tenantId) {
       return { ...base, reasonCode: 'OWNER_NOT_ELIGIBLE' }
     }
+    if (isListingExpired(apartment)) {
+      return { ...base, reasonCode: 'LISTING_EXPIRED' }
+    }
     if (
       apartment.status !== 'available' ||
       (apartment.rentalReservation !== null &&
@@ -203,6 +219,9 @@ export class RentalApplicationsService {
     const apartment = await this.apartmentsService.findOne(dto.apartmentId)
     if (apartment.landlordId === tenantId) {
       throw new BadRequestException('Cannot apply to your own listing')
+    }
+    if (isListingExpired(apartment)) {
+      throw new ConflictException('LISTING_EXPIRED')
     }
     if (
       apartment.status !== 'available' ||

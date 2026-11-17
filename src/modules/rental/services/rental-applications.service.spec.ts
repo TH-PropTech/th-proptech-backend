@@ -575,6 +575,51 @@ describe('RentalApplicationsService', () => {
     )
   })
 
+  it('rejects an expired listing with LISTING_EXPIRED, not the generic unavailable code', async () => {
+    apartments.findOne.mockResolvedValue({ ...apartment, status: 'expired' })
+    await expect(service.create('tenant-1', input())).rejects.toThrow(
+      'LISTING_EXPIRED'
+    )
+    expect(repository.save).not.toHaveBeenCalled()
+  })
+
+  it('rejects a listing past expiresAt even before the expiry job has marked it', async () => {
+    apartments.findOne.mockResolvedValue({
+      ...apartment,
+      expiresAt: new Date(Date.now() - 60_000),
+    })
+    await expect(service.create('tenant-1', input())).rejects.toThrow(
+      'LISTING_EXPIRED'
+    )
+  })
+
+  it('still accepts a listing whose expiresAt is in the future', async () => {
+    apartments.findOne.mockResolvedValue({
+      ...apartment,
+      expiresAt: new Date(Date.now() + 86_400_000),
+    })
+    repository.create.mockImplementation(
+      (value: unknown) =>
+        ({ _id: new ObjectId(), ...(value as object) }) as RentalApplication
+    )
+    repository.save.mockImplementation((value: unknown) =>
+      Promise.resolve(value as RentalApplication)
+    )
+    await expect(
+      service.create(
+        'tenant-1',
+        input({ occupants: 2, occupation: 'Engineer' })
+      )
+    ).resolves.toBeDefined()
+  })
+
+  it('reports an expired listing in the eligibility context', async () => {
+    apartments.findOne.mockResolvedValue({ ...apartment, status: 'expired' })
+    const context = await service.getContext('tenant-1', 'apartment-1')
+    expect(context.eligible).toBe(false)
+    expect(context.reasonCode).toBe('LISTING_EXPIRED')
+  })
+
   it('prevents duplicate pending applications', async () => {
     apartments.findOne.mockResolvedValue(apartment)
     repository.findOne.mockResolvedValue(application())
