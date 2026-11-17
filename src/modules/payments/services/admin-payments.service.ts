@@ -44,6 +44,7 @@ export interface AdminPaymentPartyView {
 }
 
 export interface AdminPaymentPayoutView {
+  id: string
   status: PayoutStatus
   relayRef: string | null
   failureReason: string | null
@@ -403,6 +404,7 @@ export class AdminPaymentsService {
         paidAt,
         payout: payout
           ? {
+              id: String(payout._id),
               status: payout.status,
               relayRef: payout.relayRef ?? null,
               failureReason: payout.failureReason,

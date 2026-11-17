@@ -154,6 +154,7 @@ describe('AdminPaymentsService.list', () => {
     expect(row.provider).toBe('momo')
     expect(row.payeeRole).toBe('landlord')
     expect(row.paymentStatus).toBe('paid')
+    expect(row.payout?.id).toEqual(expect.any(String))
     expect(row.payout?.status).toBe('paid-out')
     expect(row.payout?.relayRef).toBe('MOCBANK-TX-1')
     expect(row.payout?.settlement).toBe('relay')
