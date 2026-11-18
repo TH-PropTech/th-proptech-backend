@@ -10,6 +10,7 @@ import { KycService } from '../../users/services/kyc.service'
 import type { KycRecord } from '../../users/schemas/user.schema'
 import { LedgerAuditQueryService } from '../../fabric/services/ledger-audit-query.service'
 import { ContractArtifactService } from './contract-artifact.service'
+import { Payment } from '../../payments/schemas/payment.schema'
 
 describe('ContractViewService', () => {
   let service: ContractViewService
@@ -18,6 +19,7 @@ describe('ContractViewService', () => {
   let kycService: jest.Mocked<KycService>
   let artifactService: { resolveCanonicalArtifact: jest.Mock }
   let ledgerQueryService: { getContractEvents: jest.Mock }
+  let paymentRepo: { find: jest.Mock }
 
   const validContractId = new ObjectId().toString()
 
@@ -85,6 +87,10 @@ describe('ContractViewService', () => {
           provide: ContractArtifactService,
           useValue: mockArtifactService,
         },
+        {
+          provide: getRepositoryToken(Payment),
+          useValue: { find: jest.fn().mockResolvedValue([]) },
+        },
       ],
     }).compile()
 
@@ -94,6 +100,7 @@ describe('ContractViewService', () => {
     kycService = module.get(KycService)
     artifactService = module.get(ContractArtifactService)
     ledgerQueryService = module.get(LedgerAuditQueryService)
+    paymentRepo = module.get(getRepositoryToken(Payment))
   })
 
   it('should return enriched ContractViewDto for authorized tenant and calculate eligible=true', async () => {
@@ -452,6 +459,55 @@ describe('ContractViewService', () => {
         stage: 'document',
       },
     ])
+  })
+
+  it('hides the PAY_FEE action once the platform fee invoice is waived or paid', async () => {
+    contractRepo.findOne.mockResolvedValue({
+      ...mockContract,
+      status: 'active',
+      signedByTenant: true,
+      signedByLandlord: true,
+      feeSnapshot: {
+        quote: [
+          { payerRole: 'landlord', amount: 110000 },
+          { payerRole: 'tenant', amount: 110000 },
+        ],
+      },
+    } as unknown as Contract)
+    kycService.findByUserId.mockResolvedValue({
+      status: 'verified',
+      idCardNumber: '079987654321',
+    } as KycRecord)
+    const payFee = async (): Promise<boolean> => {
+      const view = await service.getForActor(
+        validContractId,
+        'user-landlord-1',
+        false
+      )
+      return (view.flow?.nextActions ?? []).some(
+        item => item.action === 'PAY_FEE'
+      )
+    }
+
+    expect(await payFee()).toBe(true)
+
+    paymentRepo.find.mockResolvedValue([
+      {
+        type: 'platform-fee',
+        feeKind: 'LANDLORD_COMMISSION',
+        status: 'waived',
+      },
+    ])
+    expect(await payFee()).toBe(false)
+
+    paymentRepo.find.mockResolvedValue([
+      {
+        type: 'platform-fee',
+        feeKind: 'LANDLORD_COMMISSION',
+        status: 'unpaid',
+      },
+    ])
+    expect(await payFee()).toBe(true)
   })
 
   it('keeps a contract without a linked agreement compatible with null consent metadata', async () => {
