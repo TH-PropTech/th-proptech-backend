@@ -338,7 +338,16 @@ describe('ContractDocumentProjector', () => {
       expect(article9).toContain('bảng khấu trừ')
       expect(article9).toContain('cổng thanh toán xác nhận')
       expect(article9).toContain('không bảo đảm khoản tiền được hoàn trả')
-      expect(article9).toContain('chấm dứt hợp đồng theo Điều 11')
+      expect(article9).toContain('Bên A xác nhận kết thúc hợp đồng')
+      expect(article9).toContain('không phân xử và không giữ tiền')
+      expect(article9).toContain('10%/năm')
+      const article11 = project(snapshotWith()).sections[10]!.content
+      expect(article11).toContain('Thỏa thuận chấm dứt')
+      expect(article11).toContain('Đơn phương chấm dứt')
+      expect(article11).toContain('phản đối chỉ được ghi nhận')
+      const article12 = project(snapshotWith()).sections[11]!.content
+      expect(article12).toContain('Trình tự ký')
+      expect(article9).toContain('không gửi thêm yêu cầu thêm người ở')
       expect(article9).toContain('được xem là Bên B chấp nhận')
       expect(article9).toContain('tranh chấp')
     })
