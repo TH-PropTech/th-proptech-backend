@@ -87,6 +87,26 @@ describe('SmartCaSigningService v2', () => {
     expect(provider.signV2).not.toHaveBeenCalled()
   })
 
+  it('rejects an ordinary certificate on the password and OTP path when an integrated one exists', async () => {
+    process.env['SMARTCA_V2_ENABLED'] = 'true'
+    const { service, provider } = build({
+      listCertificates: jest.fn().mockResolvedValue([
+        { ...certificate, serialNumber: 'SERIAL-ORD', serviceType: 'SMARTCA' },
+        { ...certificate, serialNumber: 'SERIAL-INT', serviceType: 'ESEAL' },
+      ]),
+    })
+
+    await expect(
+      service.createSessionV2(contractId, 'tenant-1', {
+        ...credentials,
+        certificateSerial: 'SERIAL-ORD',
+      })
+    ).rejects.toMatchObject({
+      message: 'SMARTCA_INTEGRATED_CERTIFICATE_REQUIRED',
+    })
+    expect(provider['signV2']).not.toHaveBeenCalled()
+  })
+
   it('signs then confirms with sad and never persists credentials', async () => {
     process.env['SMARTCA_V2_ENABLED'] = 'true'
     const { service, provider, sessionRepository, contractsService } = build()

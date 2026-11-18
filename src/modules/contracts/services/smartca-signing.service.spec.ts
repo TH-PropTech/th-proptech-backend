@@ -256,7 +256,7 @@ describe('SmartCaSigningService', () => {
     ).resolves.toEqual({ certificates: [validCertificate] })
   })
 
-  it('rejects an ordinary certificate when an integrated one is available', async () => {
+  it('lets the app-confirm path sign with an ordinary certificate even when an integrated one exists', async () => {
     const ordinary = {
       ...validCertificate,
       serialNumber: 'SERIAL-ORD',
@@ -267,26 +267,29 @@ describe('SmartCaSigningService', () => {
       serialNumber: 'SERIAL-INT',
       serviceType: 'ESEAL',
     }
-    const wrong = context()
-    wrong.provider.listCertificates.mockResolvedValue([ordinary, integrated])
-
-    await expect(
-      wrong.service.createSession(contractId, 'tenant-1', {
-        ...signingInputWithoutSerial,
-        certificateSerial: 'SERIAL-ORD',
-      })
-    ).rejects.toMatchObject({
-      message: 'SMARTCA_INTEGRATED_CERTIFICATE_REQUIRED',
+    const ordinaryRun = context()
+    ordinaryRun.provider.listCertificates.mockResolvedValue([
+      ordinary,
+      integrated,
+    ])
+    await ordinaryRun.service.createSession(contractId, 'tenant-1', {
+      ...signingInputWithoutSerial,
+      certificateSerial: 'SERIAL-ORD',
     })
-    expect(wrong.provider.requestSignature).not.toHaveBeenCalled()
+    expect(ordinaryRun.provider.requestSignature).toHaveBeenCalledWith(
+      expect.objectContaining({ certificateSerial: 'SERIAL-ORD' })
+    )
 
-    const right = context()
-    right.provider.listCertificates.mockResolvedValue([ordinary, integrated])
-    await right.service.createSession(contractId, 'tenant-1', {
+    const integratedRun = context()
+    integratedRun.provider.listCertificates.mockResolvedValue([
+      ordinary,
+      integrated,
+    ])
+    await integratedRun.service.createSession(contractId, 'tenant-1', {
       ...signingInputWithoutSerial,
       certificateSerial: 'SERIAL-INT',
     })
-    expect(right.provider.requestSignature).toHaveBeenCalledWith(
+    expect(integratedRun.provider.requestSignature).toHaveBeenCalledWith(
       expect.objectContaining({ certificateSerial: 'SERIAL-INT' })
     )
   })

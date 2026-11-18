@@ -205,7 +205,8 @@ export class SmartCaSigningService {
     const certificates = await this.resolveValidCertificates(signerCccd)
     const certificate = this.selectCertificate(
       certificates,
-      input.certificateSerial
+      input.certificateSerial,
+      { requireIntegrated: true }
     )
     const idempotencyKey = input.idempotencyKey?.trim() || randomUUID()
     const transactionId = this.createTransactionId(
@@ -314,9 +315,11 @@ export class SmartCaSigningService {
 
     const signerCccd = await this.resolveCccd(signerId)
     const certificates = await this.resolveValidCertificates(signerCccd)
+    // Ký xác nhận trên app: người ký tự duyệt trong app VNPT SmartCA nên chứng thư thường vẫn dùng được.
     const certificate = this.selectCertificate(
       certificates,
-      input.certificateSerial
+      input.certificateSerial,
+      { requireIntegrated: false }
     )
     const idempotencyKey = requestedKey ?? randomUUID()
     const transactionId = this.createTransactionId(
@@ -544,7 +547,8 @@ export class SmartCaSigningService {
 
   private selectCertificate(
     certificates: SmartCaCertificate[],
-    requestedSerial: string | undefined
+    requestedSerial: string | undefined,
+    options: { requireIntegrated: boolean }
   ): SmartCaCertificate {
     if (certificates.length === 0) {
       throw new ConflictException('SMARTCA_CERTIFICATE_INVALID')
@@ -557,6 +561,7 @@ export class SmartCaSigningService {
         throw new ConflictException('SMARTCA_CERTIFICATE_INVALID')
       }
       if (
+        options.requireIntegrated &&
         !isIntegratedCertificate(selected) &&
         certificates.some(isIntegratedCertificate)
       ) {
