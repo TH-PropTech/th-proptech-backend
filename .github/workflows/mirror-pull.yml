@@ -1,0 +1,49 @@
+name: Mirror pull (fallback)
+# Dự phòng khi Actions của org TH-PropTech không chạy (hết credits/billing lỗi): workflow Mirror
+# ở org không khởi động được. Workflow này chạy trong repo cá nhân (còn credits), cứ 5 phút kéo
+# main từ org về. Không bao giờ kéo lùi: repo cá nhân đã chứa commit của org thì bỏ qua.
+# Cần secret SYNC_PAT ở repo cá nhân: quyền đọc repo org và ghi repo cá nhân.
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: mirror-pull
+  cancel-in-progress: false
+
+jobs:
+  pull:
+    if: github.repository_owner == 'thachtaro2210'
+    runs-on: ubuntu-latest
+    env:
+      SYNC_PAT: ${{ secrets.SYNC_PAT }}
+      SOURCE: TH-PropTech/backend
+      TARGET: thachtaro2210/Th_proptech_BE
+    steps:
+      - name: Check token
+        run: |
+          [ -n "$SYNC_PAT" ] || { echo "::warning::SYNC_PAT is empty, bỏ qua"; echo "skip=1" >> "$GITHUB_ENV"; }
+      - uses: actions/checkout@v4
+        if: env.skip != '1'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Pull main from org and push to personal
+        if: env.skip != '1'
+        run: |
+          src="https://x-access-token:${SYNC_PAT}@github.com/${SOURCE}.git"
+          dst="https://x-access-token:${SYNC_PAT}@github.com/${TARGET}.git"
+          git fetch --quiet "$src" "+main:refs/remotes/org/main"
+          base=$(git rev-parse refs/remotes/org/main)
+          git fetch --quiet "$dst" "+main:refs/remotes/mirror/main"
+          if git merge-base --is-ancestor "$base" refs/remotes/mirror/main; then
+            echo "Repo cá nhân đã chứa ${base::7} hoặc mới hơn, bỏ qua."
+            exit 0
+          fi
+          git checkout --detach "$base"
+          subject=$(git log -1 --format=%s)
+          git config user.name "Tống Phan Kim Thạch"
+          git config user.email "142247448+thachtaro2210@users.noreply.github.com"
+          git commit --allow-empty -m "mirror: ${base::7} ${subject}"
+          git push --force-with-lease=main:$(git rev-parse refs/remotes/mirror/main) "$dst" HEAD:refs/heads/main
