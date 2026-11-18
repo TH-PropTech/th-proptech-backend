@@ -15,6 +15,7 @@ import { Repository } from 'typeorm'
 import { mongoIn } from '../../../common/utils/mongo-in'
 import { ContractTerminationRequest } from '../schemas/contract-termination-request.schema'
 import { MoveOutHandover } from '../../rental/schemas/move-out-handover.schema'
+import { DepositSettlementStatement } from '../../rental/schemas/deposit-settlement-statement.schema'
 import { ObjectId } from 'mongodb'
 import * as crypto from 'crypto'
 import {
@@ -220,7 +221,10 @@ export class ContractsService {
     private readonly terminationRequestRepository?: Repository<ContractTerminationRequest>,
     @Optional()
     @InjectRepository(MoveOutHandover)
-    private readonly moveOutHandoverRepository?: Repository<MoveOutHandover>
+    private readonly moveOutHandoverRepository?: Repository<MoveOutHandover>,
+    @Optional()
+    @InjectRepository(DepositSettlementStatement)
+    private readonly depositStatementRepository?: Repository<DepositSettlementStatement>
   ) {}
 
   private async recordTransactionEvent(input: {
@@ -1257,6 +1261,53 @@ export class ContractsService {
       terminatedAt,
     })
     return contract
+  }
+
+  /**
+   * Kết thúc hợp đồng bình thường: chỉ chủ nhà, khi biên bản trả nhà đã hoàn tất và
+   * bảng khấu trừ cọc đã đóng (cọc đã hoàn xong). Khác chấm dứt trước hạn (hai bên chưa
+   * thống nhất): không cần lý do, không cần bên kia ký. Nhả căn hộ ngay.
+   */
+  async completeContract(
+    contractId: string,
+    actorId: string
+  ): Promise<Contract> {
+    const contract = await this.findOne(contractId)
+    if (contract.landlordId !== actorId) {
+      throw new ForbiddenException('CONTRACT_COMPLETE_LANDLORD_ONLY')
+    }
+    if (contract.status === 'completed') return contract
+    if (contract.status !== 'active') {
+      throw new ConflictException('CONTRACT_COMPLETE_REQUIRES_ACTIVE')
+    }
+    const handover = await this.moveOutHandoverRepository?.findOne({
+      where: { contractId, status: 'completed' },
+    })
+    if (!handover) {
+      throw new ConflictException('CONTRACT_COMPLETE_MOVE_OUT_PENDING')
+    }
+    const statement = await this.depositStatementRepository?.findOne({
+      where: { contractId, status: 'closed' },
+    })
+    if (!statement) {
+      throw new ConflictException('CONTRACT_COMPLETE_DEPOSIT_PENDING')
+    }
+
+    contract.status = 'completed'
+    contract.completedAt = new Date()
+    const saved = await this.contractRepository.save(contract)
+    await this.cancelOpenTerminationRequests(saved)
+    await this.releaseApartmentForContract(saved)
+    await this.recordTransactionEvent({
+      contractId,
+      applicationId: saved.rentalApplicationId ?? null,
+      eventType: 'contract.completed',
+      actorRole: 'landlord',
+      actorId,
+      transitionKey: `contract:${contractId}:completed`,
+    })
+    await this.flowNotificationService?.notifyForContract(contractId)
+    return saved
   }
 
   /** Staff chấm dứt: các yêu cầu chấm dứt đang mở không còn hiệu lực. */

@@ -2204,3 +2204,90 @@ describe('ContractsService draft lease terms from the package snapshot', () => {
     expect(draft.customClauses).toBeNull()
   })
 })
+
+describe('ContractsService.completeContract', () => {
+  function setup(opts: {
+    status?: string
+    handover?: unknown
+    statement?: unknown
+  }): {
+    service: ContractsService
+    contract: Contract
+    release: unknown
+  } {
+    const contract = {
+      _id: new ObjectId('507f1f77bcf86cd799439021'),
+      landlordId: 'landlord-1',
+      status: opts.status ?? 'active',
+      rentalApplicationId: null,
+    } as unknown as Contract
+    const service = Object.create(
+      ContractsService.prototype
+    ) as ContractsService
+    Reflect.set(service, 'contractRepository', {
+      save: jest.fn((v: unknown): Promise<unknown> => Promise.resolve(v)),
+    })
+    Reflect.set(service, 'moveOutHandoverRepository', {
+      findOne: jest.fn().mockResolvedValue(opts.handover ?? null),
+    })
+    Reflect.set(service, 'depositStatementRepository', {
+      findOne: jest.fn().mockResolvedValue(opts.statement ?? null),
+    })
+    jest.spyOn(service, 'findOne').mockResolvedValue(contract)
+    const release = jest
+      .spyOn(service, 'releaseApartmentForContract')
+      .mockResolvedValue(undefined)
+    Reflect.set(service, 'cancelOpenTerminationRequests', jest.fn())
+    Reflect.set(service, 'recordTransactionEvent', jest.fn())
+    return { service, contract, release }
+  }
+  const id = '507f1f77bcf86cd799439021'
+
+  it('completes the contract and releases the apartment once move-out and refund are done', async () => {
+    const { service, release } = setup({ handover: {}, statement: {} })
+    const result = await service.completeContract(id, 'landlord-1')
+    expect(result.status).toBe('completed')
+    expect(result.completedAt).toBeInstanceOf(Date)
+    expect(release).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects anyone but the landlord', async () => {
+    const { service } = setup({ handover: {}, statement: {} })
+    await expect(service.completeContract(id, 'tenant-1')).rejects.toThrow(
+      'CONTRACT_COMPLETE_LANDLORD_ONLY'
+    )
+  })
+
+  it('rejects while the move-out handover is not completed', async () => {
+    const { service, release } = setup({ statement: {} })
+    await expect(service.completeContract(id, 'landlord-1')).rejects.toThrow(
+      'CONTRACT_COMPLETE_MOVE_OUT_PENDING'
+    )
+    expect(release).not.toHaveBeenCalled()
+  })
+
+  it('rejects while the deposit statement is not closed', async () => {
+    const { service } = setup({ handover: {} })
+    await expect(service.completeContract(id, 'landlord-1')).rejects.toThrow(
+      'CONTRACT_COMPLETE_DEPOSIT_PENDING'
+    )
+  })
+
+  it('is idempotent for an already completed contract', async () => {
+    const { service, release } = setup({ status: 'completed' })
+    const result = await service.completeContract(id, 'landlord-1')
+    expect(result.status).toBe('completed')
+    expect(release).not.toHaveBeenCalled()
+  })
+
+  it('rejects a terminated contract', async () => {
+    const { service } = setup({
+      status: 'terminated',
+      handover: {},
+      statement: {},
+    })
+    await expect(service.completeContract(id, 'landlord-1')).rejects.toThrow(
+      'CONTRACT_COMPLETE_REQUIRES_ACTIVE'
+    )
+  })
+})

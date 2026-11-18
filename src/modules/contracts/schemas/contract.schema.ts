@@ -297,6 +297,10 @@ export class Contract {
   @Column({ nullable: true })
   terminatedAt?: Date | null
 
+  /** Hợp đồng kết thúc bình thường (đã trả nhà và hoàn cọc xong), khác với chấm dứt trước hạn. */
+  @Column({ nullable: true })
+  completedAt?: Date | null
+
   @Column({ nullable: true })
   terminationReason?: string | null
 
