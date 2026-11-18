@@ -20,6 +20,7 @@ import { ContractAmendmentStore } from './contract-amendment.store'
 import { MoveInSettlement } from '../../rental/schemas/move-in-settlement.schema'
 import { MoveOutHandover } from '../../rental/schemas/move-out-handover.schema'
 import { DepositSettlementStatement } from '../../rental/schemas/deposit-settlement-statement.schema'
+import { computeLeaseEndDate } from '../commercial/lease-end-date'
 import {
   resolveEffectiveCommercial,
   withContractExtras,
@@ -472,6 +473,11 @@ export class ContractViewService {
       contract.commercialDraft
         ? withContractExtras(contract, contract.commercialDraft)
         : resolveEffectiveCommercial(contract)
+    // Trước khi khóa, ngày kết thúc xem trước theo thời hạn đã thương lượng (khóa sẽ ghi lại đúng giá trị này).
+    const previewEndDate =
+      !isContentLocked && contract.commercialDraft && contract.startDate
+        ? computeLeaseEndDate(contract.startDate, commercial.durationMonths)
+        : contract.endDate
     const settlement = this.settlementRepository
       ? await this.settlementRepository.findOne({ where: { contractId } })
       : null
@@ -546,9 +552,7 @@ export class ContractViewService {
         startDate: contract.startDate
           ? new Date(contract.startDate).toISOString()
           : '',
-        endDate: contract.endDate
-          ? new Date(contract.endDate).toISOString()
-          : '',
+        endDate: previewEndDate ? new Date(previewEndDate).toISOString() : '',
         executionMethod: contract.executionMethod || 'POC_ECONSENT',
         notarizationStatus: contract.notarizationStatus || 'not-requested',
         terminationRequestId: contract.terminationRequestId ?? null,
