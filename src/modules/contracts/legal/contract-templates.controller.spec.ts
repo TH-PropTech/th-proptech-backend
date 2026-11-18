@@ -1,6 +1,7 @@
 import { ROLES_KEY } from '../../../common/decorators/roles.decorator'
 import type { ContractTemplateGovernanceService } from './contract-template-governance.service'
 import { ContractTemplatesController } from './contract-templates.controller'
+import { buildReviewedLeaseTemplateSeed } from './lease-template.seed'
 
 describe('ContractTemplatesController', () => {
   const service = {
@@ -111,5 +112,35 @@ describe('ContractTemplatesController', () => {
     expect(rolesFor('saveDraft')).toEqual(['admin'])
     expect(rolesFor('validateDraft')).toEqual(['admin'])
     expect(rolesFor('publishDraft')).toEqual(['admin'])
+  })
+
+  it('writes the sample PDF bytes straight to the response, not through the JSON envelope', async () => {
+    service.getPublishedVersion.mockResolvedValue({
+      ...buildReviewedLeaseTemplateSeed('PRIVATE_CIVIL_APARTMENT_LEASE'),
+      templateKey: 'VN_INDIVIDUAL_RESIDENTIAL_LEASE',
+      version: 4,
+    })
+    const response = {
+      setHeader: jest.fn(),
+      status: jest.fn().mockReturnThis(),
+      end: jest.fn(),
+    }
+
+    await controller.getSamplePdf(
+      'VN_INDIVIDUAL_RESIDENTIAL_LEASE',
+      '4',
+      response as never
+    )
+
+    expect(service.getPublishedVersion).toHaveBeenCalledWith(
+      'VN_INDIVIDUAL_RESIDENTIAL_LEASE',
+      4
+    )
+    expect(response.setHeader).toHaveBeenCalledWith(
+      'Content-Type',
+      'application/pdf'
+    )
+    const bytes = response.end.mock.calls[0]![0] as Buffer
+    expect(bytes.subarray(0, 5).toString()).toBe('%PDF-')
   })
 })
