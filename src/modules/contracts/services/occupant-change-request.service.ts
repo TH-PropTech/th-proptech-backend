@@ -18,6 +18,7 @@ import type {
   OccupantRequestDecisionDto,
 } from '../dto/occupant-change-request.dto'
 import { Contract } from '../schemas/contract.schema'
+import { MoveOutHandover } from '../../rental/schemas/move-out-handover.schema'
 import {
   OccupantChangeRequest,
   type OccupantRequestAuditEntry,
@@ -57,7 +58,10 @@ export class OccupantChangeRequestService {
     @InjectRepository(Apartment)
     private readonly apartments: Repository<Apartment>,
     private readonly amendmentService: ContractAmendmentService,
-    @Optional() private readonly notificationsService?: NotificationsService
+    @Optional() private readonly notificationsService?: NotificationsService,
+    @Optional()
+    @InjectRepository(MoveOutHandover)
+    private readonly moveOutHandovers?: Repository<MoveOutHandover>
   ) {}
 
   async create(
@@ -71,6 +75,10 @@ export class OccupantChangeRequestService {
     }
     if (contract.status !== 'active') {
       throw new ConflictException('OCCUPANT_REQUEST_CONTRACT_NOT_ACTIVE')
+    }
+    // Đã có biên bản trả nhà thì khách đang rời đi, không thêm người ở nữa.
+    if (await this.moveOutHandovers?.findOne({ where: { contractId } })) {
+      throw new ConflictException('OCCUPANT_REQUEST_MOVE_OUT_STARTED')
     }
     await this.assertNoOpenRequest(contractId)
     const { current, max } = await this.occupancy(contract)
