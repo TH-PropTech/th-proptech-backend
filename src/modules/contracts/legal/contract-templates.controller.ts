@@ -1,10 +1,13 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
   Param,
   ParseIntPipe,
   Post,
+  Query,
+  StreamableFile,
   UseGuards,
 } from '@nestjs/common'
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger'
@@ -30,6 +33,7 @@ import {
 import type { ContractTemplateAddendum } from '../schemas/contract-template.schema'
 import type { ContractTemplateAuditView } from './contract-template-audit.mapper'
 import type { ContractTemplateValidation } from './contract-template-governance.service'
+import { renderTemplateSamplePdf } from './contract-template-sample'
 import {
   toContractTemplateResponse,
   type ContractTemplateResponse,
@@ -138,6 +142,28 @@ export class ContractTemplatesController {
     return this.governanceService
       .getPublishedVersion(templateKey, version)
       .then(toContractTemplateResponse)
+  }
+
+  /** PDF mẫu dựng từ bản đã phát hành (mặc định bản mới nhất) với dữ liệu giả. */
+  @Get(':templateKey/sample-pdf')
+  @Roles('admin', 'staff')
+  async getSamplePdf(
+    @Param('templateKey') templateKey: string,
+    @Query('version') version?: string
+  ): Promise<StreamableFile> {
+    const parsed = version === undefined ? undefined : Number(version)
+    if (parsed !== undefined && !Number.isInteger(parsed)) {
+      throw new BadRequestException('CONTRACT_TEMPLATE_VERSION_INVALID')
+    }
+    const template = await this.governanceService.getPublishedVersion(
+      templateKey,
+      parsed
+    )
+    const bytes = await renderTemplateSamplePdf(template)
+    return new StreamableFile(bytes, {
+      type: 'application/pdf',
+      disposition: `inline; filename="mau-hop-dong-v${template.version}.pdf"`,
+    })
   }
 
   @Get(':templateKey/audits')
