@@ -57,7 +57,13 @@ export class PaymentAttempt {
   contractId!: string | null
 
   @Column({ type: 'string' })
-  paymentType!: 'deposit' | 'rent' | 'settlement' | 'invoice'
+  paymentType!:
+    | 'deposit'
+    | 'rent'
+    | 'settlement'
+    | 'invoice'
+    /** Chủ nhà hoàn cọc cho khách qua Ví Mộc; `paymentId` là id bảng khấu trừ cọc. */
+    | 'deposit-refund'
 
   @Column()
   userId!: string

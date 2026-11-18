@@ -211,6 +211,129 @@ describe('MockBankService', () => {
     }
   }
 
+  describe('deposit refund via Ví Mộc', () => {
+    const contractId = 'contract-1'
+    const statementId = new ObjectId().toHexString()
+
+    function withRefund(remaining = 1_500_000): {
+      context: ReturnType<typeof createContext>
+      statements: {
+        refundPaymentTarget: jest.Mock
+        recordRefund: jest.Mock
+        findByContract: jest.Mock
+        remainingRefund: jest.Mock
+      }
+      wallets: { getMocbankAccountNumber: jest.Mock }
+    } {
+      const context = createContext()
+      const statements = {
+        refundPaymentTarget: jest.fn().mockResolvedValue({
+          statementId,
+          tenantId,
+          amount: remaining,
+        }),
+        recordRefund: jest.fn().mockResolvedValue({}),
+        findByContract: jest.fn().mockResolvedValue({}),
+        remainingRefund: jest.fn().mockReturnValue(remaining),
+      }
+      const wallets = {
+        getMocbankAccountNumber: jest.fn().mockResolvedValue('812345678901'),
+      }
+      Reflect.set(context.service, 'moduleRef', {
+        get: jest.fn().mockReturnValue(statements),
+      })
+      Reflect.set(context.service, 'walletsService', wallets)
+      const mocbank = {
+        ...(context.providerRegistry.get() as object),
+        name: 'mocbank' as const,
+      }
+      context.providerRegistry.get.mockReturnValue(mocbank)
+      return { context, statements, wallets }
+    }
+
+    it('pays the remaining deposit from the landlord to the tenant wallet', async () => {
+      const { context, wallets } = withRefund()
+      context.attemptRepository.findOne.mockResolvedValueOnce(null)
+
+      const result = await context.service.initDepositRefundPayment(
+        contractId,
+        'landlord-1'
+      )
+
+      expect(result.amount).toBe(1_500_000)
+      expect(wallets.getMocbankAccountNumber).toHaveBeenCalledWith(
+        tenantId,
+        'mocbank'
+      )
+      expect(context.attemptRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          paymentType: 'deposit-refund',
+          paymentId: statementId,
+          userId: 'landlord-1',
+          contractId,
+          payeeAccountNumber: '812345678901',
+        })
+      )
+    })
+
+    it('asks the tenant to link Ví Mộc first', async () => {
+      const { context, wallets } = withRefund()
+      wallets.getMocbankAccountNumber.mockResolvedValue(null)
+      context.attemptRepository.findOne.mockResolvedValueOnce(null)
+
+      await expect(
+        context.service.initDepositRefundPayment(contractId, 'landlord-1')
+      ).rejects.toThrow('TENANT_WALLET_NOT_LINKED')
+    })
+
+    it('records the refund with the gateway reference once the payment succeeds', async () => {
+      const { context, statements } = withRefund()
+      Object.assign(context.attempt, {
+        paymentType: 'deposit-refund',
+        userId: 'landlord-1',
+        contractId,
+        paymentId: statementId,
+        amount: 1_500_000,
+      })
+
+      const outcome = await context.service.settleVerifiedAttempt(
+        context.attempt as never,
+        { succeeded: true, providerTransactionId: 'MB-TX-1' },
+        'digest'
+      )
+
+      expect(outcome).toBe('settled')
+      expect(statements.recordRefund).toHaveBeenCalledWith(
+        contractId,
+        'landlord-1',
+        expect.objectContaining({
+          amount: 1_500_000,
+          transactionRef: 'MB-TX-1',
+        })
+      )
+      expect(context.attempt.status).toBe('succeeded')
+    })
+
+    it('does not record twice when the deposit was already refunded another way', async () => {
+      const { context, statements } = withRefund(0)
+      Object.assign(context.attempt, {
+        paymentType: 'deposit-refund',
+        userId: 'landlord-1',
+        contractId,
+        amount: 1_500_000,
+      })
+
+      const outcome = await context.service.settleVerifiedAttempt(
+        context.attempt as never,
+        { succeeded: true, providerTransactionId: 'MB-TX-2' },
+        'digest'
+      )
+
+      expect(outcome).toBe('duplicate-paid')
+      expect(statements.recordRefund).not.toHaveBeenCalled()
+    })
+  })
+
   it('assesses late penalty after a paid transition and survives an assessment failure', async () => {
     const { service, payment, attempt, paymentRepository } = createContext()
     const assessForPaidRent = jest
