@@ -386,12 +386,6 @@ export class MoveInSettlementsService {
     const tenantFee = contract.feeSnapshot?.quote?.find(
       line => line.payerRole === 'tenant'
     )
-    const payments = await this.paymentRepo.find({
-      where: { contractId, type: 'rent' },
-    })
-    const firstRent = payments.sort((a, b) =>
-      (a.periodKey ?? '').localeCompare(b.periodKey ?? '')
-    )[0]
     const dueAt = new Date(contract.startDate)
     dueAt.setDate(dueAt.getDate() - (policy?.firstPaymentDueOffsetDays ?? 3))
     const minimumDue = new Date(activatedAt)
@@ -417,14 +411,7 @@ export class MoveInSettlementsService {
         paymentId: topUpPayment._id.toHexString(),
       })
     }
-    // gói "chỉ đặt cọc": tiền thuê kỳ đầu không thu khi nhận nhà mà theo lịch thanh toán thường
-    const collectFirstRentAtMoveIn = contract.prepaidRentMonths !== 0
-    if (firstRent && collectFirstRentAtMoveIn)
-      lines.push({
-        kind: 'FIRST_RENT',
-        amount: firstRent.amount,
-        paymentId: firstRent._id.toHexString(),
-      })
+    // Tiền thuê kỳ đầu không thu ở bước nhận nhà: khách trả như mọi kỳ theo lịch tiền thuê.
     if (tenantFee && tenantFee.amount > 0) {
       const existingFeeInvoice = await this.paymentRepo.findOne({
         where: { contractId, type: 'platform-fee', feeKind: 'TENANT_SERVICE' },
@@ -448,7 +435,8 @@ export class MoveInSettlementsService {
         paymentId: feeInvoice._id.toHexString(),
       })
     }
-    if (!lines.length) return null
+    // Không còn khoản phải trả (đã có cọc, tiền thuê trả theo lịch): bước nhận nhà chỉ còn biên bản
+    // bàn giao, nên bản ghi này đóng ngay để không bị tính quá hạn.
     const total = lines.reduce((sum, line) => sum + line.amount, 0)
     const canonical = JSON.stringify({
       contractId,
@@ -463,7 +451,7 @@ export class MoveInSettlementsService {
       lines,
       total,
       dueAt,
-      status: 'pending',
+      status: lines.length === 0 ? 'paid' : 'pending',
       statementHash: createHash('sha256').update(canonical).digest('hex'),
       handover: null,
     })

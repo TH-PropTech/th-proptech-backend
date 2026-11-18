@@ -637,16 +637,16 @@ describe('rental flow E2E integration — SIGN_FIRST with holding deposit paid b
     const topUpLine = settlement!.lines.find(
       line => line.kind === 'DEPOSIT_TOPUP'
     )
-    const firstRentLine = settlement!.lines.find(
-      line => line.kind === 'FIRST_RENT'
-    )
     const tenantFeeLine = settlement!.lines.find(
       line => line.kind === 'TENANT_SERVICE_FEE'
     )
     expect(topUpLine?.amount).toBe(14_000_000)
-    expect(firstRentLine?.amount).toBe(30_000_000)
+    // Tiền thuê kỳ đầu trả theo lịch tiền thuê, không nằm trong bước nhận nhà.
+    expect(settlement!.lines.some(line => line.kind === 'FIRST_RENT')).toBe(
+      false
+    )
     expect(tenantFeeLine?.amount).toBe(220_000)
-    expect(settlement!.total).toBe(14_000_000 + 30_000_000 + 220_000)
+    expect(settlement!.total).toBe(14_000_000 + 220_000)
 
     const feeInvoices = await context.paymentRepo.find({
       where: { contractId, type: 'platform-fee' },
