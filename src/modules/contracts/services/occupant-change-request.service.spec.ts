@@ -56,6 +56,7 @@ function build(
   amendments: { create: jest.Mock }
   notifications: { createNotification: jest.Mock }
   stored: OccupantChangeRequest[]
+  moveOutHandovers: { findOne: jest.Mock }
 } {
   const contract = {
     _id: contractId,
@@ -102,14 +103,23 @@ function build(
     create: jest.fn().mockResolvedValue({ _id: new ObjectId() }),
   }
   const notifications = { createNotification: jest.fn().mockResolvedValue({}) }
+  const moveOutHandovers = { findOne: jest.fn().mockResolvedValue(null) }
   const service = new OccupantChangeRequestService(
     requests as never,
     contracts as never,
     apartments as never,
     amendments as never,
-    notifications as never
+    notifications as never,
+    moveOutHandovers as never
   )
-  return { service, requests, amendments, notifications, stored }
+  return {
+    service,
+    requests,
+    moveOutHandovers,
+    amendments,
+    notifications,
+    stored,
+  }
 }
 
 describe('OccupantChangeRequestService', () => {
@@ -124,6 +134,14 @@ describe('OccupantChangeRequestService', () => {
       expect.any(String),
       'occupant-change-request',
       expect.any(Object)
+    )
+  })
+
+  it('rejects a request once a move-out handover exists', async () => {
+    const { service, moveOutHandovers } = build()
+    moveOutHandovers.findOne.mockResolvedValue({ contractId: 'x' })
+    await expect(service.create(id, input, tenant)).rejects.toThrow(
+      'OCCUPANT_REQUEST_MOVE_OUT_STARTED'
     )
   })
 
