@@ -20,7 +20,10 @@ import { ContractAmendmentStore } from './contract-amendment.store'
 import { MoveInSettlement } from '../../rental/schemas/move-in-settlement.schema'
 import { MoveOutHandover } from '../../rental/schemas/move-out-handover.schema'
 import { DepositSettlementStatement } from '../../rental/schemas/deposit-settlement-statement.schema'
-import { resolveEffectiveCommercial } from '../commercial/resolve-effective-commercial'
+import {
+  resolveEffectiveCommercial,
+  withContractExtras,
+} from '../commercial/resolve-effective-commercial'
 import {
   resolveDepositConfirmation,
   type DepositConfirmation,
@@ -459,7 +462,16 @@ export class ContractViewService {
       onChainValid: null,
     }
 
-    const commercial = resolveEffectiveCommercial(contract)
+    // Trước khi khóa, bản nháp đã thương lượng mới là số hai bên đang xem trong nội dung hợp đồng.
+    const isContentLocked = Boolean(
+      contract.contentLockedAt || contract.contentLockedHash
+    )
+    const commercial =
+      !isContentLocked &&
+      !contract.effectiveCommercial &&
+      contract.commercialDraft
+        ? withContractExtras(contract, contract.commercialDraft)
+        : resolveEffectiveCommercial(contract)
     const settlement = this.settlementRepository
       ? await this.settlementRepository.findOne({ where: { contractId } })
       : null
@@ -471,9 +483,13 @@ export class ContractViewService {
       isLandlord || isStaff
         ? (feeLines.find(line => line.payerRole === 'landlord')?.amount ?? 0)
         : 0
-    const holdingDeposit =
-      contract.packageSnapshot?.resolvedHoldingDepositAmount ?? contract.deposit
-    const securityTopUpAmount = Math.max(0, contract.deposit - holdingDeposit)
+    // Cọc giữ chỗ không thể lớn hơn tiền cọc sau khi hai bên đã đổi tiền cọc.
+    const holdingDeposit = Math.min(
+      contract.packageSnapshot?.resolvedHoldingDepositAmount ??
+        commercial.deposit,
+      commercial.deposit
+    )
+    const securityTopUpAmount = Math.max(0, commercial.deposit - holdingDeposit)
     const prepaidMonths = contract.prepaidRentMonths
     const prepaidPolicy = contract.packageSnapshot?.prepaidRent?.type
     const prepaidRent =
