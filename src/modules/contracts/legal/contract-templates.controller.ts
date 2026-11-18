@@ -7,10 +7,11 @@ import {
   ParseIntPipe,
   Post,
   Query,
-  StreamableFile,
+  Res,
   UseGuards,
 } from '@nestjs/common'
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger'
+import { ApiBearerAuth, ApiProduces, ApiTags } from '@nestjs/swagger'
+import type { Response } from 'express'
 import {
   IsArray,
   IsIn,
@@ -147,10 +148,13 @@ export class ContractTemplatesController {
   /** PDF mẫu dựng từ bản đã phát hành (mặc định bản mới nhất) với dữ liệu giả. */
   @Get(':templateKey/sample-pdf')
   @Roles('admin', 'staff')
+  @ApiProduces('application/pdf')
   async getSamplePdf(
     @Param('templateKey') templateKey: string,
-    @Query('version') version?: string
-  ): Promise<StreamableFile> {
+    @Query('version') version: string | undefined,
+    // Ghi byte trực tiếp: trả Buffer qua handler sẽ bị ResponseEnvelopeInterceptor bọc thành JSON.
+    @Res() response: Response
+  ): Promise<void> {
     const parsed = version === undefined ? undefined : Number(version)
     if (parsed !== undefined && !Number.isInteger(parsed)) {
       throw new BadRequestException('CONTRACT_TEMPLATE_VERSION_INVALID')
@@ -160,10 +164,15 @@ export class ContractTemplatesController {
       parsed
     )
     const bytes = await renderTemplateSamplePdf(template)
-    return new StreamableFile(bytes, {
-      type: 'application/pdf',
-      disposition: `inline; filename="mau-hop-dong-v${template.version}.pdf"`,
-    })
+    response.setHeader('Content-Type', 'application/pdf')
+    response.setHeader('Cache-Control', 'private, no-store')
+    response.setHeader('X-Content-Type-Options', 'nosniff')
+    response.setHeader(
+      'Content-Disposition',
+      `inline; filename="mau-hop-dong-v${template.version}.pdf"`
+    )
+    response.setHeader('Content-Length', String(bytes.length))
+    response.status(200).end(bytes)
   }
 
   @Get(':templateKey/audits')
