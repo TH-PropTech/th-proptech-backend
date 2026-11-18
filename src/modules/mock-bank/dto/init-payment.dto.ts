@@ -86,6 +86,11 @@ export class InitInvoicePaymentDto extends PaymentInitChoiceDto {
   paymentId!: string
 }
 
+export class InitDepositRefundPaymentDto extends PaymentInitChoiceDto {
+  @IsMongoId()
+  contractId!: string
+}
+
 export class PaymentCallbackDto {
   @IsString()
   txRef!: string

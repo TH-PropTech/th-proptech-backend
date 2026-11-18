@@ -391,6 +391,36 @@ export class DepositSettlementStatementsService {
     return saved
   }
 
+  /** Phần cọc còn phải hoàn (đồng); 0 khi đã hoàn đủ. */
+  remainingRefund(statement: Statement): number {
+    return Math.max(
+      0,
+      refundableAmount(statement) - sum(statement.refunds.map(r => r.amount))
+    )
+  }
+
+  /**
+   * Khoản hoàn cọc chủ nhà sắp trả qua Ví Mộc: phần cọc còn phải hoàn, người nhận là khách.
+   * Cùng điều kiện như khai báo hoàn cọc bằng tay.
+   */
+  async refundPaymentTarget(
+    contractId: string,
+    actorId: string
+  ): Promise<{ statementId: string; tenantId: string; amount: number }> {
+    const statement = await this.findOrFail(contractId)
+    if (actorId !== statement.landlordId)
+      throw new ForbiddenException('STATEMENT_ACCESS_DENIED')
+    if (!['accepted', 'disputed', 'refund-recorded'].includes(statement.status))
+      throw new ConflictException('STATEMENT_REFUND_NOT_ALLOWED')
+    const amount = this.remainingRefund(statement)
+    if (amount <= 0) throw new ConflictException('STATEMENT_REFUND_COMPLETE')
+    return {
+      statementId: statement._id.toHexString(),
+      tenantId: statement.tenantId,
+      amount,
+    }
+  }
+
   /** Khai báo của chủ nhà; sàn không chuyển tiền và không kiểm chứng giao dịch. */
   async recordRefund(
     contractId: string,

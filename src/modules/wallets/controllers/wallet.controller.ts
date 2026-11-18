@@ -38,13 +38,16 @@ export class WalletController {
     private readonly payoutsService: PayoutsService
   ) {}
 
+  // Khách thuê cũng liên kết Ví Mộc để nhận hoàn cọc trực tiếp từ chủ nhà.
   @Get()
+  @Roles('landlord', 'tenant')
   @ApiOperation({ summary: 'My payout bank link (no balance held by us)' })
   getMine(@CurrentUser() user: UserPayload): Promise<WalletView> {
     return this.walletsService.getMine(this.requireUserId(user))
   }
 
   @Post('link')
+  @Roles('landlord', 'tenant')
   @ApiOperation({ summary: 'Link (or change) the bank account of my wallet' })
   async link(
     @Body() dto: LinkWalletDto,

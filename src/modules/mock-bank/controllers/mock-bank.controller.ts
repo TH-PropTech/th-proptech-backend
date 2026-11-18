@@ -33,6 +33,7 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard'
 import type { UserPayload } from '../../auth/interfaces/auth.interface'
 import {
   InitDepositPaymentDto,
+  InitDepositRefundPaymentDto,
   InitInvoicePaymentDto,
   InitRentPaymentDto,
   InitSettlementPaymentDto,
@@ -184,6 +185,25 @@ export class MockBankController {
       zalopayMethod: dto.zalopayMethod,
       clientIp,
     })
+  }
+
+  /** Chủ nhà hoàn phần cọc còn lại cho khách qua Ví Mộc (người nhận là ví khách). */
+  @Post('deposit-refund/init')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  initDepositRefund(
+    @Body() dto: InitDepositRefundPaymentDto,
+    @CurrentUser('id') userId: string,
+    @Ip() clientIp: string
+  ): Promise<MockPaymentInit> {
+    return this.mockBankService.initDepositRefundPayment(
+      dto.contractId,
+      userId,
+      {
+        clientChannel: dto.clientChannel,
+        clientIp,
+      }
+    )
   }
 
   @Public()

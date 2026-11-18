@@ -9,6 +9,7 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common'
+import { ModuleRef } from '@nestjs/core'
 import { ConfigService } from '@nestjs/config'
 import { InjectRepository } from '@nestjs/typeorm'
 import {
@@ -18,6 +19,7 @@ import {
   timingSafeEqual,
 } from 'node:crypto'
 import { Repository } from 'typeorm'
+import { DepositSettlementStatementsService } from '../../rental/services/deposit-settlement-statements.service'
 import { DepositAgreementsService } from '../../contracts/services/deposit-agreements.service'
 import { evaluatePayDeposit } from '../../contracts/flow/flow-guards'
 import { Payment } from '../../payments/schemas/payment.schema'
@@ -81,7 +83,7 @@ export type MockPaymentInit = {
 export type GatewayPaymentResult = {
   txRef: string
   provider: PaymentProviderName
-  paymentType: 'deposit' | 'rent' | 'settlement' | 'invoice'
+  paymentType: PaymentAttempt['paymentType']
   attemptStatus: PaymentAttemptStatus
   targetPaid: boolean
   contractId: string | null
@@ -171,8 +173,82 @@ export class MockBankService {
     @InjectRepository(RentalApplication)
     private readonly rentalApplicationRepository?: Repository<RentalApplication>,
     @Optional() private readonly fabricService?: FabricService,
-    @Optional() private readonly latePenaltyService?: LatePenaltyService
+    @Optional() private readonly latePenaltyService?: LatePenaltyService,
+    @Optional() private readonly moduleRef?: ModuleRef
   ) {}
+
+  /** Lấy lười để không tạo vòng phụ thuộc module giữa cổng thanh toán và rental. */
+  private depositStatements(): DepositSettlementStatementsService {
+    const service = this.moduleRef?.get(DepositSettlementStatementsService, {
+      strict: false,
+    })
+    if (!service) throw new ConflictException('DEPOSIT_REFUND_UNAVAILABLE')
+    return service
+  }
+
+  /**
+   * Chủ nhà hoàn phần cọc còn lại cho khách qua Ví Mộc. Tiền đi thẳng từ ví chủ nhà sang
+   * ví khách (`payeeAccountNumber`), sàn không giữ tiền; cổng báo thành công thì hệ thống
+   * tự ghi khoản hoàn với mã giao dịch của cổng.
+   */
+  async initDepositRefundPayment(
+    contractId: string,
+    currentUserId: string,
+    options: PaymentInitOptions = {}
+  ): Promise<MockPaymentInit> {
+    const target = await this.depositStatements().refundPaymentTarget(
+      contractId,
+      currentUserId
+    )
+    const description = `Hoàn cọc hợp đồng ${contractId}`
+    const { payment } = await this.createAttempt({
+      userId: currentUserId,
+      amount: target.amount,
+      description,
+      paymentId: target.statementId,
+      paymentType: 'deposit-refund',
+      contractId,
+      payeeUserId: target.tenantId,
+      payeeMissingCode: 'TENANT_WALLET_NOT_LINKED',
+      options: { ...options, provider: 'mocbank', brand: 'mocbank' },
+    })
+    return payment
+  }
+
+  private async settleDepositRefundAttempt(
+    attempt: PaymentAttempt,
+    callbackDigest: string
+  ): Promise<void> {
+    const contractId = attempt.contractId ?? ''
+    await this.depositStatements().recordRefund(contractId, attempt.userId, {
+      amount: attempt.amount,
+      transactionRef: attempt.providerTransactionId ?? attempt.txRef,
+      paidAt: new Date().toISOString(),
+      note: 'Hoàn qua Ví Mộc, cổng thanh toán đã xác nhận.',
+    })
+    await this.markAttemptSucceeded(attempt, callbackDigest)
+    await this.recordTransactionEvent({
+      transactionKey: contractId,
+      contractId,
+      eventType: 'payment.succeeded',
+      actorRole: 'provider',
+      refs: { settlementId: attempt.paymentId },
+      transitionKey: `payment:${attempt._id.toHexString()}:succeeded`,
+    })
+  }
+
+  /** Còn phải hoàn ít hơn khoản này thì tiền đã được hoàn bằng đường khác. */
+  private async isDepositRefundCovered(
+    attempt: PaymentAttempt
+  ): Promise<boolean> {
+    const statements = this.depositStatements()
+    const statement = await statements.findByContract(
+      attempt.contractId ?? '',
+      attempt.userId,
+      false
+    )
+    return statements.remainingRefund(statement) < attempt.amount
+  }
 
   private async recordTransactionEvent(input: {
     transactionKey: string
@@ -276,6 +352,9 @@ export class MockBankService {
         throw new ForbiddenException('PAYMENT_ACCESS_DENIED')
       }
       targetPaid = settlement.status === 'paid'
+    } else if (attempt.paymentType === 'deposit-refund') {
+      // Attempt tìm theo userId nên chỉ chủ nhà đã tạo nó xem được.
+      targetPaid = attempt.status === 'succeeded'
     } else {
       const payment = await this.findPayment(attempt.paymentId)
       if ((payment.payerId ?? payment.tenantId) !== userId) {
@@ -682,6 +761,8 @@ export class MockBankService {
         )
       case 'invoice':
         return this.settleInvoiceAttempt(attempt, callbackDigest, receiptSecret)
+      case 'deposit-refund':
+        return this.settleDepositRefundAttempt(attempt, callbackDigest)
       default:
         return this.settleRentAttempt(attempt, callbackDigest, receiptSecret)
     }
@@ -706,6 +787,9 @@ export class MockBankService {
     if (attempt.paymentType === 'settlement') {
       const settlement = await this.findSettlement(attempt.paymentId)
       return settlement.status === 'paid'
+    }
+    if (attempt.paymentType === 'deposit-refund') {
+      return this.isDepositRefundCovered(attempt)
     }
     const payment = await this.findPayment(attempt.paymentId)
     return (
@@ -1001,13 +1085,18 @@ export class MockBankService {
     paymentIds?: string[] | null
     /** Chủ nhà nhận khoản này; không có khi khoản thuộc về sàn. */
     payeeLandlordId?: string | null
+    /** Người nhận khác chủ nhà (khách nhận hoàn cọc); ưu tiên hơn `payeeLandlordId`. */
+    payeeUserId?: string | null
+    /** Mã lỗi khi người nhận chưa liên kết Ví Mộc. */
+    payeeMissingCode?: string
     options: PaymentInitOptions
   }): Promise<{ payment: MockPaymentInit; reused: boolean }> {
     const adapter = this.providerRegistry.get(input.options.provider)
     const payeeAccountNumber = await this.resolvePayeeAccount(
       adapter.name,
-      input.payeeLandlordId,
-      input.options.brand ?? 'mocbank'
+      input.payeeUserId ?? input.payeeLandlordId,
+      input.options.brand ?? 'mocbank',
+      input.payeeMissingCode
     )
     const momoMethod =
       adapter.name === 'momo' ? (input.options.momoMethod ?? 'wallet') : null
@@ -1103,13 +1192,14 @@ export class MockBankService {
   private async resolvePayeeAccount(
     provider: PaymentProviderName,
     landlordId: string | null | undefined,
-    brand: WalletBrand = 'mocbank'
+    brand: WalletBrand = 'mocbank',
+    missingCode = 'LANDLORD_WALLET_NOT_LINKED'
   ): Promise<string | null> {
     if (!landlordId || provider !== 'mocbank') return null
     const account =
       (await this.walletsService?.getMocbankAccountNumber(landlordId, brand)) ??
       null
-    if (!account) throw new ConflictException('LANDLORD_WALLET_NOT_LINKED')
+    if (!account) throw new ConflictException(missingCode)
     return account
   }
 
@@ -1234,7 +1324,7 @@ export class MockBankService {
   private async verifyCallback(
     body: PaymentCallbackDto,
     headers: CallbackHeaders,
-    expectedType: 'deposit' | 'rent' | 'settlement' | 'invoice'
+    expectedType: PaymentType
   ): Promise<PaymentAttempt> {
     if (
       body.status !== 'success' ||
