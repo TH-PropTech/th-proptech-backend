@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -35,6 +36,7 @@ import {
 } from '../utils/move-out.util'
 import { MoveOutSupportService } from './move-out-support.service'
 import { ContractsService } from '../../contracts/services/contracts.service'
+import { startOfDayVietnam } from '../../contracts/utils/termination-dates'
 
 const MOVE_OUT_CONTRACT_STATUSES: ReadonlySet<string> = new Set([
   'active',
@@ -99,6 +101,7 @@ export class MoveOutHandoversService {
       throw new ConflictException('MOVE_OUT_HANDOVER_EXISTS')
     const baseline = await this.loadBaseline(contractId)
     const responseDays = resolveMoveOutResponseDays(contract.packageSnapshot)
+    this.assertHandedBackDate(input.handedBackAt, baseline, now)
     this.assertMeterNotBelowMoveIn(input, baseline)
     const body = this.buildBody(1, input, baseline)
     const handoverHash = this.hashOf(body)
@@ -149,6 +152,7 @@ export class MoveOutHandoversService {
     this.assertOpen(current)
     const baseline = await this.loadBaseline(contractId)
     const responseDays = resolveMoveOutResponseDays(contract.packageSnapshot)
+    this.assertHandedBackDate(input.handedBackAt, baseline, now)
     this.assertMeterNotBelowMoveIn(input, baseline)
     const body = this.buildBody(current.revision + 1, input, baseline)
     const handoverHash = this.hashOf(body)
@@ -452,6 +456,30 @@ export class MoveOutHandoversService {
   }
 
   /** Công tơ có thể đã được thay, nên chỉ chặn đến khi người ghi xác nhận lại. */
+  /**
+   * Ngày trả nhà (theo ngày Việt Nam) phải từ ngày nhận nhà tới hôm nay. So theo ngày
+   * vì mobile chỉ chọn ngày, không chọn giờ.
+   */
+  private assertHandedBackDate(
+    handedBackAt: string,
+    baseline: Baseline,
+    now: Date
+  ): void {
+    const handedBackDay = startOfDayVietnam(handedBackAt).getTime()
+    if (handedBackDay > startOfDayVietnam(now).getTime()) {
+      throw new BadRequestException({
+        code: 'MOVE_OUT_DATE_IN_FUTURE',
+        message: 'Thời gian trả nhà không được sau hôm nay.',
+      })
+    }
+    if (handedBackDay < startOfDayVietnam(baseline.handedOverAt).getTime()) {
+      throw new BadRequestException({
+        code: 'MOVE_OUT_DATE_BEFORE_MOVE_IN',
+        message: 'Thời gian trả nhà không được trước thời gian nhận nhà.',
+      })
+    }
+  }
+
   private assertMeterNotBelowMoveIn(
     input: RecordMoveOutInput,
     baseline: Baseline

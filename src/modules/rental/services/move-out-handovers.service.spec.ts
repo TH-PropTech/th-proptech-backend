@@ -77,6 +77,7 @@ function setup(
             contractId: CID,
             handover: {
               completedAt: NOW,
+              handedOverAt: new Date('2030-01-10T03:00:00.000Z'),
               ...(options.baselineMeter
                 ? { meterReadings: options.baselineMeter }
                 : {}),
@@ -245,7 +246,7 @@ describe('MoveOutHandoversService', () => {
       const { service, repo } = setup()
       jest.spyOn(repo, 'save').mockRejectedValueOnce({ code: 11000 })
       await expect(
-        service.record(CID, 'landlord', INPUT)
+        service.record(CID, 'landlord', INPUT, NOW)
       ).rejects.toMatchObject({ message: 'MOVE_OUT_HANDOVER_EXISTS' })
     })
 
@@ -253,7 +254,9 @@ describe('MoveOutHandoversService', () => {
       const { service, repo } = setup()
       const failure = new Error('disk full')
       jest.spyOn(repo, 'save').mockRejectedValueOnce(failure)
-      await expect(service.record(CID, 'landlord', INPUT)).rejects.toBe(failure)
+      await expect(service.record(CID, 'landlord', INPUT, NOW)).rejects.toBe(
+        failure
+      )
     })
 
     it('returns 409 when a handover already exists', async () => {
@@ -263,6 +266,38 @@ describe('MoveOutHandoversService', () => {
       await expect(
         service.record(CID, 'landlord', INPUT)
       ).rejects.toMatchObject({ message: 'MOVE_OUT_HANDOVER_EXISTS' })
+    })
+  })
+
+  describe('handed-back date', () => {
+    it.each([
+      [
+        'before the move-in day',
+        '2030-01-09T10:00:00.000Z',
+        'MOVE_OUT_DATE_BEFORE_MOVE_IN',
+      ],
+      ['after today', '2030-03-02T01:00:00.000Z', 'MOVE_OUT_DATE_IN_FUTURE'],
+    ])(
+      'rejects a date %s on record and revise',
+      async (_, handedBackAt, code) => {
+        const input = { ...INPUT, handedBackAt }
+        await expect(
+          setup().service.record(CID, 'landlord', input, NOW)
+        ).rejects.toMatchObject({ response: { code } })
+        const { service } = setup()
+        await service.record(CID, 'landlord', INPUT, NOW)
+        await expect(
+          service.revise(CID, 'landlord', input, NOW)
+        ).rejects.toMatchObject({ response: { code } })
+      }
+    )
+
+    it('accepts the move-in day itself, earlier in the day than the move-in', async () => {
+      // 2030-01-10 08:00 Việt Nam, trước giờ nhận nhà 10:00 cùng ngày.
+      const input = { ...INPUT, handedBackAt: '2030-01-10T01:00:00.000Z' }
+      await expect(
+        setup().service.record(CID, 'landlord', input, NOW)
+      ).resolves.toBeDefined()
     })
   })
 
