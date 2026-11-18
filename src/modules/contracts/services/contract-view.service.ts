@@ -20,6 +20,7 @@ import { ContractAmendmentStore } from './contract-amendment.store'
 import { MoveInSettlement } from '../../rental/schemas/move-in-settlement.schema'
 import { MoveOutHandover } from '../../rental/schemas/move-out-handover.schema'
 import { DepositSettlementStatement } from '../../rental/schemas/deposit-settlement-statement.schema'
+import { Payment } from '../../payments/schemas/payment.schema'
 import { computeLeaseEndDate } from '../commercial/lease-end-date'
 import {
   resolveEffectiveCommercial,
@@ -79,8 +80,26 @@ export class ContractViewService {
     private readonly moveOutHandoverRepository?: Repository<MoveOutHandover>,
     @Optional()
     @InjectRepository(DepositSettlementStatement)
-    private readonly depositStatementRepository?: Repository<DepositSettlementStatement>
+    private readonly depositStatementRepository?: Repository<DepositSettlementStatement>,
+    @Optional()
+    @InjectRepository(Payment)
+    private readonly paymentRepository?: Repository<Payment>
   ) {}
+
+  /** Loại phí nền tảng của hợp đồng đã được trả hoặc miễn; phí này không còn việc cần làm. */
+  private async loadSettledFeeKinds(contractId: string): Promise<Set<string>> {
+    const invoices =
+      (await this.paymentRepository?.find({
+        where: { contractId, type: 'platform-fee' },
+      })) ?? []
+    return new Set(
+      invoices
+        .filter(
+          invoice => invoice.status === 'paid' || invoice.status === 'waived'
+        )
+        .flatMap(invoice => (invoice.feeKind ? [invoice.feeKind] : []))
+    )
+  }
 
   /**
    * Lấy read model enriched view của hợp đồng cho một actor cụ thể
@@ -483,6 +502,7 @@ export class ContractViewService {
       : null
     const moveOut = await this.loadMoveOutFacts(contractId)
     const feeLines = contract.feeSnapshot?.quote ?? []
+    const settledFeeKinds = await this.loadSettledFeeKinds(contractId)
     const tenantServiceFee =
       feeLines.find(line => line.payerRole === 'tenant')?.amount ?? 0
     const landlordCommission =
@@ -634,12 +654,14 @@ export class ContractViewService {
             moveInHandoverMissing: Boolean(settlement) && !settlement?.handover,
           },
           fees: {
-            tenantDue: Boolean(
-              feeLines.find(line => line.payerRole === 'tenant')?.amount
-            ),
-            landlordDue: Boolean(
-              feeLines.find(line => line.payerRole === 'landlord')?.amount
-            ),
+            tenantDue:
+              Boolean(
+                feeLines.find(line => line.payerRole === 'tenant')?.amount
+              ) && !settledFeeKinds.has('TENANT_SERVICE'),
+            landlordDue:
+              Boolean(
+                feeLines.find(line => line.payerRole === 'landlord')?.amount
+              ) && !settledFeeKinds.has('LANDLORD_COMMISSION'),
           },
         })
       ),
