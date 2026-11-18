@@ -93,14 +93,11 @@ describe('MoveInSettlementsService', () => {
     }
   }
 
-  it('creates a single statement with holding top-up and first-cycle rent', async () => {
+  it('creates a single statement with the holding top-up only, the first rent stays in the rent schedule', async () => {
     const { service, settlementRepo, paymentRepo } = setup()
-    const firstPayment = {
-      _id: new ObjectId(),
-      amount: 30_000_000,
-      periodKey: '2030-01',
-    } as Payment
-    paymentRepo.find.mockResolvedValue([firstPayment])
+    paymentRepo.find.mockResolvedValue([
+      { _id: new ObjectId(), amount: 30_000_000, periodKey: '2030-01' },
+    ] as Payment[])
     const contract = {
       _id: new ObjectId(),
       tenantId: 'tenant',
@@ -124,13 +121,9 @@ describe('MoveInSettlementsService', () => {
         amount: 14_000_000,
         paymentId: expect.any(String) as string,
       },
-      {
-        kind: 'FIRST_RENT',
-        amount: 30_000_000,
-        paymentId: firstPayment._id.toHexString(),
-      },
     ])
-    expect(result?.total).toBe(44_000_000)
+    expect(result?.total).toBe(14_000_000)
+    expect(result?.status).toBe('pending')
     expect(result?.statementHash).toMatch(/^[a-f0-9]{64}$/)
     expect(settlementRepo.save).toHaveBeenCalledTimes(1)
     expect(paymentRepo.save).toHaveBeenCalledWith(
@@ -142,7 +135,7 @@ describe('MoveInSettlementsService', () => {
     )
   })
 
-  describe('prepaid rent', () => {
+  describe('first rent', () => {
     const contractWith = (
       prepaidRentMonths: number | null | undefined
     ): Contract =>
@@ -158,52 +151,21 @@ describe('MoveInSettlementsService', () => {
           settlementPolicy: { firstPaymentDueOffsetDays: 3 },
         },
       }) as Contract
-    const firstPayment = (amount: number): Payment =>
-      ({ _id: new ObjectId(), amount, periodKey: '2030-02' }) as Payment
 
-    it('collects the prepaid months at move-in as the first-rent line', async () => {
-      const { service, paymentRepo } = setup()
-      paymentRepo.find.mockResolvedValue([firstPayment(60_000_000)])
-
-      const result = await service.createForContract(
-        contractWith(6),
-        new Date('2030-01-01T00:00:00.000Z')
-      )
-
-      expect(result?.lines.map(line => line.kind)).toEqual([
-        'DEPOSIT_TOPUP',
-        'FIRST_RENT',
-      ])
-      expect(result?.total).toBe(14_000_000 + 60_000_000)
-    })
-
-    it('leaves the first rent out of the move-in statement when the package is deposit-only', async () => {
-      const { service, paymentRepo } = setup()
-      paymentRepo.find.mockResolvedValue([firstPayment(10_000_000)])
-
-      const result = await service.createForContract(
-        contractWith(0),
-        new Date('2030-01-01T00:00:00.000Z')
-      )
-
-      expect(result?.lines.map(line => line.kind)).toEqual(['DEPOSIT_TOPUP'])
-      expect(result?.total).toBe(14_000_000)
-    })
-
-    it('keeps the legacy behaviour for contracts that predate the prepayment policy', async () => {
-      for (const legacy of [undefined, null]) {
+    it('never collects the first rent at move-in, whatever the prepayment policy says', async () => {
+      for (const prepaid of [6, 0, undefined, null]) {
         const { service, paymentRepo } = setup()
-        paymentRepo.find.mockResolvedValue([firstPayment(10_000_000)])
+        paymentRepo.find.mockResolvedValue([
+          { _id: new ObjectId(), amount: 60_000_000, periodKey: '2030-02' },
+        ] as Payment[])
 
         const result = await service.createForContract(
-          contractWith(legacy),
+          contractWith(prepaid),
           new Date('2030-01-01T00:00:00.000Z')
         )
 
-        expect(result?.lines.map(line => line.kind)).toEqual([
-          'DEPOSIT_TOPUP',
-          'FIRST_RENT',
-        ])
+        expect(result?.lines.map(line => line.kind)).toEqual(['DEPOSIT_TOPUP'])
+        expect(result?.total).toBe(14_000_000)
       }
     })
   })
@@ -296,14 +258,11 @@ describe('MoveInSettlementsService', () => {
     expect(paymentRepo.find).not.toHaveBeenCalled()
   })
 
-  it('creates a FIRST_RENT-only settlement for a package without settlement policy or tenant fee', async () => {
+  it('creates a closed, handover-only settlement when nothing is payable at move-in', async () => {
     const { service, settlementRepo, paymentRepo } = setup()
-    const firstPayment = {
-      _id: new ObjectId(),
-      amount: 8_000_000,
-      periodKey: '2030-01',
-    } as Payment
-    paymentRepo.find.mockResolvedValue([firstPayment])
+    paymentRepo.find.mockResolvedValue([
+      { _id: new ObjectId(), amount: 8_000_000, periodKey: '2030-01' },
+    ] as Payment[])
     const contract = {
       _id: new ObjectId(),
       tenantId: 'tenant',
@@ -317,32 +276,11 @@ describe('MoveInSettlementsService', () => {
       new Date('2030-01-01T00:00:00.000Z')
     )
 
-    expect(result?.lines).toEqual([
-      {
-        kind: 'FIRST_RENT',
-        amount: 8_000_000,
-        paymentId: firstPayment._id.toHexString(),
-      },
-    ])
-    expect(result?.total).toBe(8_000_000)
-    expect(result?.dueAt).toEqual(new Date('2030-01-29T00:00:00.000Z'))
+    expect(result?.lines).toEqual([])
+    expect(result?.total).toBe(0)
+    expect(result?.status).toBe('paid')
     expect(settlementRepo.save).toHaveBeenCalledTimes(1)
     expect(paymentRepo.save).not.toHaveBeenCalled()
-  })
-
-  it('returns null when a contract without policy has no rent cycle and nothing to top up', async () => {
-    const { service, settlementRepo, paymentRepo } = setup()
-    paymentRepo.find.mockResolvedValue([])
-    await expect(
-      service.createForContract({
-        _id: new ObjectId(),
-        tenantId: 'tenant',
-        landlordId: 'landlord',
-        deposit: 0,
-        startDate: new Date('2030-02-01T00:00:00.000Z'),
-      } as Contract)
-    ).resolves.toBeNull()
-    expect(settlementRepo.save).not.toHaveBeenCalled()
   })
 
   it('requires paid settlement for handover and completes after both confirmations', async () => {
