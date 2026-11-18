@@ -89,3 +89,26 @@ export function assertPartyOrStaff(
   if (!isStaff && !isPartyOf(record, actorId))
     throw new ForbiddenException(code)
 }
+
+/**
+ * Hợp đồng chấm dứt khi khách chưa nhận nhà: đã có bản ghi nhận nhà nhưng chủ nhà
+ * chưa ghi biên bản bàn giao. Chưa giao nhà thì không có gì để trả, nên bỏ bước
+ * biên bản trả nhà, nhả căn ngay và cho lập bảng khấu trừ cọc.
+ *
+ * Nguồn (danh mục `GET /legal-sources`, khóa `civil-code-2015`, `housing-law-2023`):
+ * - Khoản 2 Điều 328 Bộ luật Dân sự 2015 (Luật số 91/2015/QH13): cọc được trả lại,
+ *   thuộc về bên nhận cọc, hoặc bên nhận cọc trả thêm khoản tương đương, tùy bên từ
+ *   chối thực hiện hợp đồng, trừ thỏa thuận khác. Điều luật không đòi bàn giao tài sản.
+ * - Điều 171, 172 Luật Nhà ở 2023 (Luật số 27/2023/QH15): chấm dứt hợp đồng thuê nhà ở.
+ * - Thực tế xét xử: tòa xử lý cọc theo thỏa thuận chấm dứt và lỗi của bên từ chối,
+ *   không theo việc đã bàn giao nhà (vd. plo.vn "Đơn phương chấm dứt hợp đồng thuê
+ *   nhà, có đòi lại được tiền đặt cọc?").
+ *
+ * Không có bản ghi nhận nhà (hợp đồng cũ) thì không suy ra là chưa nhận nhà.
+ */
+export function isTerminatedBeforeMoveIn(
+  contractStatus: string | null | undefined,
+  moveIn: { handover?: unknown } | null | undefined
+): boolean {
+  return contractStatus === 'terminated' && Boolean(moveIn) && !moveIn?.handover
+}

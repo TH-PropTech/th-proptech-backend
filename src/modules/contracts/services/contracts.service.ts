@@ -67,6 +67,7 @@ import { computeLeaseEndDate } from '../commercial/lease-end-date'
 import { syncBaseCommercialColumns } from '../commercial/sync-base-commercial'
 import { resolveLatePenaltyRate } from '../commercial/resolve-late-penalty-rate'
 import { MoveInSettlementsService } from '../../rental/services/move-in-settlements.service'
+import { isTerminatedBeforeMoveIn } from '../../rental/utils/move-out.util'
 import { ContractLayoutService } from '../layout/contract-layout.service'
 import { RentalTransactionEventService } from '../../rental/services/rental-transaction-event.service'
 import type { RentalTransactionActorRole } from '../../rental/schemas/rental-transaction-event.schema'
@@ -1173,7 +1174,8 @@ export class ContractsService {
 
   /**
    * D5/D6: Áp dụng chấm dứt hợp đồng (đặt status = terminated, ghi nhận ledger).
-   * Không nhả căn hộ ngay; căn hộ chỉ được nhả khi biên bản trả nhà hoàn tất.
+   * Không nhả căn hộ ngay; căn hộ chỉ được nhả khi biên bản trả nhà hoàn tất,
+   * trừ khi khách chưa nhận nhà (nhả ngay, không có bước trả nhà).
    */
   async applyTermination(
     contract: Contract,
@@ -1233,6 +1235,13 @@ export class ContractsService {
     await this.contractRepository.save(contract)
     if (!input.terminationRequestId) {
       await this.cancelOpenTerminationRequests(contract)
+    }
+    // Chưa nhận nhà thì không có biên bản trả nhà để chờ: nhả căn ngay (xem isTerminatedBeforeMoveIn).
+    const moveIn = await this.moveInSettlementsService?.findByContract(
+      contract._id.toHexString()
+    )
+    if (isTerminatedBeforeMoveIn(contract.status, moveIn)) {
+      await this.releaseApartmentForContract(contract)
     }
     await this.enqueueTerminationLedgerEvent(contract, input.actorId, {
       reasonCode: normalizedReasonCode,

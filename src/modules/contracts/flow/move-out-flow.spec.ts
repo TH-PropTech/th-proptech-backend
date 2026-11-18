@@ -210,6 +210,41 @@ describe('projectContractFlow — move-out phases (derived, no new contract.stat
     })
   })
 
+  describe('terminated before move-in (BLDS 2015 Đ.328 k.2: cọc không phụ thuộc bàn giao)', () => {
+    const notMovedIn = (
+      statement: MoveOut['statementStatus'] = null
+    ): MoveOut => ({
+      ...mo(null, statement),
+      moveInHandoverMissing: true,
+    })
+
+    it('skips the move-out handover and lets the landlord create the statement', () => {
+      const flow = flowOf('terminated', notMovedIn(), asLandlord)
+      expect(flow.moveOut?.phase).toBe('awaiting-deposit-settlement')
+      expect(action(flow, 'RECORD_MOVE_OUT_HANDOVER')).toBeUndefined()
+      expect(action(flow, 'CREATE_DEPOSIT_STATEMENT')?.enabled).toBe(true)
+    })
+
+    it('reaches settled once the statement is closed', () => {
+      const flow = flowOf('terminated', notMovedIn('closed'), asLandlord)
+      expect(flow.moveOut?.phase).toBe('settled')
+    })
+
+    it('keeps the move-out step when the move-in handover exists', () => {
+      const flow = flowOf(
+        'terminated',
+        { ...mo(null), moveInHandoverMissing: false },
+        asLandlord
+      )
+      expect(flow.moveOut?.phase).toBe('awaiting-move-out')
+      expect(action(flow, 'CREATE_DEPOSIT_STATEMENT')).toBeUndefined()
+    })
+
+    it('does nothing while the contract is still active', () => {
+      expect(flowOf('active', notMovedIn(), asLandlord).moveOut).toBeUndefined()
+    })
+  })
+
   it('draft statement keeps create enabled; a submitted one disables it', () => {
     expect(
       action(

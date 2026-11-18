@@ -373,6 +373,10 @@ export class MoveInSettlementsService {
     }
   }
 
+  findByContract(contractId: string): Promise<MoveInSettlement | null> {
+    return this.settlementRepo.findOne({ where: { contractId } })
+  }
+
   async createForContract(
     contract: Contract,
     activatedAt = new Date()

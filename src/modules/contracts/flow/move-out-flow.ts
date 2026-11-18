@@ -24,6 +24,23 @@ export interface MoveOutFacts {
   handoverStatus: MoveOutHandoverStatus | null
   statementStatus: DepositStatementStatus | null
   hasUnacknowledgedRefund: boolean
+  /**
+   * Đã có bản ghi nhận nhà nhưng chưa ghi biên bản bàn giao. Khi hợp đồng
+   * `terminated` thì bỏ bước trả nhà (xem `isTerminatedBeforeMoveIn`).
+   */
+  moveInHandoverMissing?: boolean
+}
+
+/** Chấm dứt khi chưa nhận nhà và chưa có biên bản trả nhà: không có gì để trả. */
+export function skipsMoveOutHandover(
+  contractStatus: string,
+  facts: MoveOutFacts | undefined
+): boolean {
+  return (
+    contractStatus === 'terminated' &&
+    facts?.moveInHandoverMissing === true &&
+    facts.handoverStatus === null
+  )
 }
 
 type MoveOutActor = 'tenant' | 'landlord' | 'staff'
@@ -40,7 +57,10 @@ export function deriveMoveOutPhase(
   // facts vắng mặt = chưa nạp dữ liệu kết thúc thuê (khác với "đã nạp, chưa có bản ghi").
   if (!facts || contractStatus === 'cancelled') return null
   if (facts.statementStatus === 'closed') return 'settled'
-  if (facts.handoverStatus === 'completed') {
+  if (
+    facts.handoverStatus === 'completed' ||
+    skipsMoveOutHandover(contractStatus, facts)
+  ) {
     return 'awaiting-deposit-settlement'
   }
   if (contractStatus === 'terminated' || facts.handoverStatus) {
@@ -151,7 +171,11 @@ export function moveOutActions(
           toAction(
             'CREATE_DEPOSIT_STATEMENT',
             role,
-            evaluateCreateDepositStatement(handover, statement)
+            evaluateCreateDepositStatement(
+              handover,
+              statement,
+              skipsMoveOutHandover(contractStatus, facts)
+            )
           ),
           toAction(
             'RECORD_DEPOSIT_REFUND',

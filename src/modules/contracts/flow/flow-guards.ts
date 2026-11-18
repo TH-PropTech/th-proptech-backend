@@ -195,9 +195,10 @@ export function evaluateRespondMoveOutHandover(
 
 export function evaluateCreateDepositStatement(
   handover: MoveOutHandoverStatus | null,
-  statement: DepositStatementStatus | null
+  statement: DepositStatementStatus | null,
+  moveOutSkipped = false
 ): GuardResult {
-  if (handover !== 'completed') {
+  if (handover !== 'completed' && !moveOutSkipped) {
     return deny('MOVE_OUT_HANDOVER_NOT_COMPLETED')
   }
   if (statement !== null && statement !== 'draft') {
