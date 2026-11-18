@@ -68,6 +68,12 @@ export class SmartCaCertificateDto {
 
   @ApiPropertyOptional({ format: 'date-time' })
   validTo?: string
+
+  @ApiPropertyOptional({
+    description:
+      'Loại chứng thư của VNPT: SMARTCA là chứng thư thường, ESEAL là chứng thư tích hợp với TH PropTech',
+  })
+  serviceType?: string
 }
 
 export class SmartCaCertificateListDto {
@@ -152,6 +158,9 @@ export function toSmartCaCertificateListDto(
       ...(certificate.issuer ? { issuer: certificate.issuer } : {}),
       ...(certificate.validFrom ? { validFrom: certificate.validFrom } : {}),
       ...(certificate.validTo ? { validTo: certificate.validTo } : {}),
+      ...(certificate.serviceType
+        ? { serviceType: certificate.serviceType }
+        : {}),
     })),
   }
 }
