@@ -1011,6 +1011,30 @@ describe('ContractsService.terminateContract open termination requests (B2)', ()
     expect(requestRepository.save).not.toHaveBeenCalled()
   })
 
+  it('releases the apartment when termination comes after a completed move-out handover', async () => {
+    const { service, contract } = setup([])
+    Reflect.set(service, 'moveOutHandoverRepository', {
+      findOne: jest.fn().mockResolvedValue({ status: 'completed' }),
+    })
+    const release = jest
+      .spyOn(service, 'releaseApartmentForContract')
+      .mockResolvedValue(undefined)
+    await terminate(service, contract)
+    expect(release).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not release the apartment on termination without a completed move-out handover', async () => {
+    const { service, contract } = setup([])
+    Reflect.set(service, 'moveOutHandoverRepository', {
+      findOne: jest.fn().mockResolvedValue(null),
+    })
+    const release = jest
+      .spyOn(service, 'releaseApartmentForContract')
+      .mockResolvedValue(undefined)
+    await terminate(service, contract)
+    expect(release).not.toHaveBeenCalled()
+  })
+
   it('propagates repository errors', async () => {
     const { service, contract, requestRepository } = setup([])
     requestRepository.find.mockRejectedValue(new Error('db down'))

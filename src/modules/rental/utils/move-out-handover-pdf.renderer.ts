@@ -219,6 +219,23 @@ export function renderMoveOutHandoverPdf(
             : '—',
         },
       ])
+      pdf.moveDown(1)
+      drawSummaryBox(pdf, theme, 'Ghi chú kết thúc hợp đồng', [
+        {
+          label: 'Hợp đồng',
+          value:
+            'Biên bản này là bước đầu của việc kết thúc hợp đồng. Sau đó là hoàn cọc, rồi hai bên xác nhận chấm dứt hợp đồng theo Điều 9 và Điều 11.',
+        },
+        {
+          label: 'Căn hộ',
+          value: 'Được mở lại cho thuê sau khi hợp đồng đã chấm dứt.',
+        },
+        {
+          label: 'Hoàn cọc',
+          value:
+            'Thực hiện sau biên bản, qua Ví Mộc hoặc hai bên tự thanh toán. Nền tảng không giữ, không chuyển và không kiểm chứng tiền cọc giữa hai bên.',
+        },
+      ])
       pdf.moveDown(0.5)
       pdf
         .font(FONT_ITALIC)
