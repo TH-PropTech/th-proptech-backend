@@ -9,7 +9,7 @@ import { LEASE_ARTICLE_DEFINITIONS } from './lease-template.articles'
 
 /** Bản soạn 2026-11 (hoàn cọc qua Ví Mộc, thứ tự trả nhà, hoàn cọc, chấm dứt, lãi chậm hoàn; thêm căn cứ Điều 172 Luật Nhà ở 2023 nợ từ 03 tháng trở lên, điều khoản thông báo qua nền tảng TH-PropTech, lãi chậm trả Điều 357 và 468, báo trước theo khoản 4 Điều 172, chế tài khoản 2 Điều 328): chưa có xác nhận của luật sư; ghi rõ để không bị hiểu là đã thẩm định. Đổi chuỗi này sẽ làm bootstrap phát hành phiên bản mẫu kế tiếp. */
 export const LEASE_TEMPLATE_SEED_REVIEW_REFERENCE =
-  'PROP-399-LEGAL-DRAFT-2026-11-MOVE-OUT-ORDER-MOCBANK-REFUND'
+  'PROP-399-LEGAL-DRAFT-2026-11-MOVE-OUT-COMPLETE-TERMINATION-TYPES-DISPUTE-SIGNING'
 
 const REQUIRED_ANNEXES: readonly ContractTemplateAnnexDefinition[] = [
   {

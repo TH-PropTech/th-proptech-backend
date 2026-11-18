@@ -224,11 +224,11 @@ export function renderMoveOutHandoverPdf(
         {
           label: 'Hợp đồng',
           value:
-            'Biên bản này là bước đầu của việc kết thúc hợp đồng. Sau đó là hoàn cọc, rồi hai bên xác nhận chấm dứt hợp đồng theo Điều 9 và Điều 11.',
+            'Biên bản này là bước đầu của việc kết thúc hợp đồng. Sau đó là hoàn cọc, rồi chủ nhà xác nhận kết thúc hợp đồng theo Điều 9. Từ biên bản này không gửi thêm yêu cầu thêm người ở.',
         },
         {
           label: 'Căn hộ',
-          value: 'Được mở lại cho thuê sau khi hợp đồng đã chấm dứt.',
+          value: 'Được mở lại cho thuê sau khi hợp đồng đã kết thúc.',
         },
         {
           label: 'Hoàn cọc',
