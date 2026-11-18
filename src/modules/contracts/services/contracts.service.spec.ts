@@ -809,6 +809,37 @@ describe('ContractsService.terminateContract', () => {
     expect(context.apartment.isVerified).toBe(true)
   })
 
+  // Khoản 2 Điều 328 BLDS 2015: cọc xử lý theo bên từ chối, không cần bàn giao nhà.
+  it.each([
+    [
+      'releases the apartment at once when the tenant never moved in',
+      { handover: null },
+      'available',
+    ],
+    [
+      'keeps it reserved when the move-in handover exists',
+      { handover: {} },
+      'rented',
+    ],
+    ['keeps it reserved when there is no move-in record', null, 'rented'],
+  ])('%s', async (_, moveIn, expected) => {
+    const context = createTerminationService()
+    context.apartment.status = 'rented'
+    Reflect.set(context.service, 'moveInSettlementsService', {
+      findByContract: jest.fn().mockResolvedValue(moveIn),
+    })
+
+    await context.service.terminateContract(
+      context.contract._id.toHexString(),
+      'staff-1',
+      'MUTUAL',
+      'Hai bên hủy trước ngày nhận nhà',
+      'term-before-move-in'
+    )
+
+    expect(context.apartment.status).toBe(expected)
+  })
+
   it('replays the same idempotency key without changing state or creating a second event', async () => {
     const context = createTerminationService()
     await context.service.terminateContract(

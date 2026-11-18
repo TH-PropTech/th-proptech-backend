@@ -629,7 +629,10 @@ export class ContractViewService {
                 completedAt: settlement.handover?.completedAt ?? null,
               }
             : undefined,
-          moveOut,
+          moveOut: moveOut && {
+            ...moveOut,
+            moveInHandoverMissing: Boolean(settlement) && !settlement?.handover,
+          },
           fees: {
             tenantDue: Boolean(
               feeLines.find(line => line.payerRole === 'tenant')?.amount

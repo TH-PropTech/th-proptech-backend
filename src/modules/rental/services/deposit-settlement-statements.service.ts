@@ -46,6 +46,7 @@ import {
   addDays,
   assertPartyOrStaff,
   isDuplicateKeyError,
+  isTerminatedBeforeMoveIn,
   loadContract,
   pendingEvidence,
   resolveMoveOutResponseDays,
@@ -786,8 +787,16 @@ export class DepositSettlementStatementsService {
 
   private async assertHandoverCompleted(contractId: string): Promise<void> {
     const handover = await this.handoverRepo.findOne({ where: { contractId } })
-    if (handover?.status !== 'completed')
-      throw new ConflictException('MOVE_OUT_HANDOVER_NOT_COMPLETED')
+    if (handover?.status === 'completed') return
+    // Chấm dứt khi chưa nhận nhà: không có biên bản trả nhà, lập bảng cọc ngay.
+    if (!handover) {
+      const [contract, moveIn] = await Promise.all([
+        loadContract(this.contractRepo, contractId),
+        this.settlementRepo?.findOne({ where: { contractId } }),
+      ])
+      if (isTerminatedBeforeMoveIn(contract.status, moveIn)) return
+    }
+    throw new ConflictException('MOVE_OUT_HANDOVER_NOT_COMPLETED')
   }
 
   private async findOrFail(contractId: string): Promise<Statement> {

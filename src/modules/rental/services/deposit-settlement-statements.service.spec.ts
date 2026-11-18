@@ -47,6 +47,8 @@ function setup(
     handover?: 'completed' | 'recorded' | null
     anchor?: boolean
     storageConfigured?: boolean
+    contractStatus?: string
+    moveIn?: { handover: unknown } | null
   } = {}
 ): Ctx {
   const contract = {
@@ -55,6 +57,7 @@ function setup(
     landlordId: 'landlord',
     deposit: DEPOSIT,
     packageSnapshot: { moveOutPolicy: { responseDays: 4 } },
+    status: options.contractStatus ?? 'terminated',
   } as unknown as Contract
   const contractRepo = { findOne: jest.fn().mockResolvedValue(contract) }
   const handoverRepo = createMemoryRepo<MoveOutHandover>(
@@ -71,7 +74,14 @@ function setup(
     contractRepo as never,
     handoverRepo as never,
     support as never,
-    createStorage(options.storageConfigured ?? true)
+    createStorage(options.storageConfigured ?? true),
+    {
+      findOne: jest
+        .fn()
+        .mockResolvedValue(
+          options.moveIn === undefined ? { handover: {} } : options.moveIn
+        ),
+    } as never
   )
   return { service, repo, support }
 }
@@ -214,6 +224,38 @@ describe('DepositSettlementStatementsService', () => {
       await expect(
         service.saveDraft(CID, 'landlord', [{ ...LINE, evidenceUrls: [] }], NOW)
       ).resolves.toBeDefined()
+    })
+
+    describe('contract terminated before move-in (BLDS 2015 Đ.328 k.2)', () => {
+      it('creates and submits the statement without a move-out handover', async () => {
+        const { service } = setup({
+          handover: null,
+          moveIn: { handover: null },
+        })
+        await service.saveDraft(CID, 'landlord', [LINE], NOW)
+        await expect(
+          service.submit(CID, 'landlord', NOW)
+        ).resolves.toMatchObject({
+          status: 'awaiting-tenant',
+        })
+      })
+
+      it.each([
+        ['the move-in handover exists', { moveIn: { handover: {} } }],
+        ['there is no move-in record', { moveIn: null }],
+        [
+          'the contract is still active',
+          { moveIn: { handover: null }, contractStatus: 'active' },
+        ],
+      ])('still requires the move-out handover when %s', async (_, extra) => {
+        await expect(
+          setup({ handover: null, ...extra }).service.saveDraft(
+            CID,
+            'landlord',
+            [LINE]
+          )
+        ).rejects.toMatchObject({ message: 'MOVE_OUT_HANDOVER_NOT_COMPLETED' })
+      })
     })
 
     it('rejects a non-landlord with 403', async () => {
