@@ -10,6 +10,7 @@ import {
   DEPOSIT_REFUND_DUE_TEXT,
 } from '../../rental/utils/deposit-refund.constants'
 import type { Contract } from '../schemas/contract.schema'
+import { computeLeaseEndDate } from '../commercial/lease-end-date'
 import { resolveEffectiveCommercial } from '../commercial/resolve-effective-commercial'
 import { resolveLatePenaltyRate } from '../commercial/resolve-late-penalty-rate'
 import {
@@ -206,7 +207,12 @@ export class ContractDocumentProjector {
         : 'Theo hồ sơ',
       propertyFurniture: contract.propertyFurniture || 'Theo biên bản bàn giao',
       startDate: this.formatTemplateDate(contract.startDate),
-      endDate: this.formatTemplateDate(contract.endDate),
+      // Bản nháp đã đổi thời hạn thì ngày kết thúc cũng đổi theo, giống lúc khóa nội dung.
+      endDate: this.formatTemplateDate(
+        commercial?.durationMonths
+          ? computeLeaseEndDate(contract.startDate, commercial.durationMonths)
+          : contract.endDate
+      ),
       durationMonths: String(
         commercial?.durationMonths ?? contract.durationMonths ?? 12
       ),

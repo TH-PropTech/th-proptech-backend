@@ -170,13 +170,15 @@ describe('ContractViewService', () => {
       ...mockContract,
       monthlyRent: 10_000_000,
       deposit: 10_000_000,
+      startDate: new Date(2026, 10, 18),
+      endDate: new Date(2027, 10, 18),
       commercialDraft: {
         monthlyRent: 8_000_000,
         deposit: 6_000_000,
         paymentDay: 1,
         latePenaltyRate: 0,
         terminationNoticeDays: 30,
-        durationMonths: 12,
+        durationMonths: 3,
       },
       contentLockedAt: null,
       contentLockedHash: null,
@@ -189,6 +191,8 @@ describe('ContractViewService', () => {
     )
     expect(view.contract.commercial.monthlyRent).toBe(8_000_000)
     expect(view.contract.commercial.deposit).toBe(6_000_000)
+    // Thời hạn 3 tháng đã thương lượng kéo theo ngày kết thúc xem trước, dù cột gốc còn 12 tháng.
+    expect(new Date(view.contract.endDate ?? '').getMonth()).toBe(1)
   })
 
   it('never reports a holding deposit larger than the agreed deposit', async () => {
