@@ -326,17 +326,19 @@ describe('ContractDocumentProjector', () => {
       )
     })
 
-    it('states direct refund by the landlord within 07 calendar days', () => {
+    it('states refund via Ví Mộc by the landlord within 07 calendar days', () => {
       const article5 = project(snapshotWith()).sections[4]!.content
       const article9 = project(snapshotWith()).sections[8]!.content
       expect(article5).toContain('Bên A giữ')
       expect(article5).toContain('07 (bảy) ngày')
       expect(article5).not.toContain('ngày làm việc')
-      expect(article5).toContain('không nhận, không giữ và không chuyển tiền')
+      expect(article5).toContain('qua Ví Mộc')
+      expect(article5).toContain('không nhận và không giữ tiền đặt cọc')
       expect(article9).toContain('biên bản trả nhà')
       expect(article9).toContain('bảng khấu trừ')
-      expect(article9).toContain('lời khai của Bên A')
-      expect(article9).toContain('nền tảng không bảo đảm')
+      expect(article9).toContain('cổng thanh toán xác nhận')
+      expect(article9).toContain('không bảo đảm khoản tiền được hoàn trả')
+      expect(article9).toContain('chấm dứt hợp đồng theo Điều 11')
       expect(article9).toContain('được xem là Bên B chấp nhận')
       expect(article9).toContain('tranh chấp')
     })

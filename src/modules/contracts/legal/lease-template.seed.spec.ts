@@ -23,7 +23,7 @@ describe('reviewed lease template seed', () => {
       true
     )
     expect(seed.reviewReference).toContain('PROP-399')
-    expect(seed.reviewReference).toContain('PARTY-TERMINATION')
+    expect(seed.reviewReference).toContain('MOVE-OUT-ORDER')
   })
 
   it('contains Housing Law 172 grounds (>= 03 months rent debt) and platform notification clause in Điều 11', () => {

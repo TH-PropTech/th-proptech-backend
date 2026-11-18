@@ -14,6 +14,7 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import { mongoIn } from '../../../common/utils/mongo-in'
 import { ContractTerminationRequest } from '../schemas/contract-termination-request.schema'
+import { MoveOutHandover } from '../../rental/schemas/move-out-handover.schema'
 import { ObjectId } from 'mongodb'
 import * as crypto from 'crypto'
 import {
@@ -216,7 +217,10 @@ export class ContractsService {
     private readonly apartmentChangeNotifier?: ApartmentChangeNotifier,
     @Optional()
     @InjectRepository(ContractTerminationRequest)
-    private readonly terminationRequestRepository?: Repository<ContractTerminationRequest>
+    private readonly terminationRequestRepository?: Repository<ContractTerminationRequest>,
+    @Optional()
+    @InjectRepository(MoveOutHandover)
+    private readonly moveOutHandoverRepository?: Repository<MoveOutHandover>
   ) {}
 
   private async recordTransactionEvent(input: {
@@ -1240,7 +1244,11 @@ export class ContractsService {
     const moveIn = await this.moveInSettlementsService?.findByContract(
       contract._id.toHexString()
     )
-    if (isTerminatedBeforeMoveIn(contract.status, moveIn)) {
+    // Trả nhà xong trước khi chấm dứt: biên bản đã hoàn tất nên không còn bước nào nhả căn, nhả ở đây.
+    const moveOutDone = await this.moveOutHandoverRepository?.findOne({
+      where: { contractId: contract._id.toHexString(), status: 'completed' },
+    })
+    if (isTerminatedBeforeMoveIn(contract.status, moveIn) || moveOutDone) {
       await this.releaseApartmentForContract(contract)
     }
     await this.enqueueTerminationLedgerEvent(contract, input.actorId, {
