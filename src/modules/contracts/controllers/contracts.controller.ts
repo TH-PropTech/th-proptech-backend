@@ -880,6 +880,16 @@ export class ContractsController {
     )
   }
 
+  /** Chủ nhà kết thúc hợp đồng sau khi trả nhà và hoàn cọc xong; căn hộ được mở lại. */
+  @Post(':id/complete')
+  @Roles('landlord')
+  complete(
+    @Param('id') id: string,
+    @CurrentUser('id') actorId: string
+  ): Promise<Contract> {
+    return this.contractsService.completeContract(id, actorId)
+  }
+
   /** Xác minh tính toàn vẹn hợp đồng với Hyperledger Fabric */
   @Get(':id/verify')
   @Roles('admin', 'staff', 'landlord', 'tenant')
