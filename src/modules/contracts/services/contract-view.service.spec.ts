@@ -161,6 +161,57 @@ describe('ContractViewService', () => {
     expect('utilityRates' in legacy.contract.commercial).toBe(false)
   })
 
+  it('shows the negotiated draft terms before the content is locked', async () => {
+    kycService.findByUserId.mockResolvedValue({
+      status: 'verified',
+      idCardNumber: '079123456789',
+    } as KycRecord)
+    contractRepo.findOne.mockResolvedValue({
+      ...mockContract,
+      monthlyRent: 10_000_000,
+      deposit: 10_000_000,
+      commercialDraft: {
+        monthlyRent: 8_000_000,
+        deposit: 6_000_000,
+        paymentDay: 1,
+        latePenaltyRate: 0,
+        terminationNoticeDays: 30,
+        durationMonths: 12,
+      },
+      contentLockedAt: null,
+      contentLockedHash: null,
+      effectiveCommercial: null,
+    } as unknown as Contract)
+    const view = await service.getForActor(
+      validContractId,
+      'user-tenant-1',
+      false
+    )
+    expect(view.contract.commercial.monthlyRent).toBe(8_000_000)
+    expect(view.contract.commercial.deposit).toBe(6_000_000)
+  })
+
+  it('never reports a holding deposit larger than the agreed deposit', async () => {
+    kycService.findByUserId.mockResolvedValue({
+      status: 'verified',
+      idCardNumber: '079123456789',
+    } as KycRecord)
+    contractRepo.findOne.mockResolvedValue({
+      ...mockContract,
+      deposit: 6_000_000,
+      packageSnapshot: { resolvedHoldingDepositAmount: 10_000_000 },
+    } as unknown as Contract)
+    const view = await service.getForActor(
+      validContractId,
+      'user-tenant-1',
+      false
+    )
+    expect(view.financialSummary?.holdingDeposit).toBeLessThanOrEqual(
+      view.contract.commercial.deposit
+    )
+    expect(view.financialSummary?.securityTopUpAmount).toBe(0)
+  })
+
   it('projects the current linked deposit agreement revision and hash for tenant consent', async () => {
     const agreementId = new ObjectId()
     contractRepo.findOne.mockResolvedValue({

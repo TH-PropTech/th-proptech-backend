@@ -63,6 +63,7 @@ import {
   validateLeaseCompliance,
 } from '../legal/lease-compliance.validator'
 import { resolveEffectiveCommercial } from '../commercial/resolve-effective-commercial'
+import { syncBaseCommercialColumns } from '../commercial/sync-base-commercial'
 import { resolveLatePenaltyRate } from '../commercial/resolve-late-penalty-rate'
 import { MoveInSettlementsService } from '../../rental/services/move-in-settlements.service'
 import { ContractLayoutService } from '../layout/contract-layout.service'
@@ -1049,6 +1050,7 @@ export class ContractsService {
       contract.commercialDraft ?? resolveEffectiveCommercial(contract)
     contract.effectiveCommercial = { ...effectiveCommercial }
     contract.effectiveCommercialRevision = contract.commercialRevision ?? 0
+    syncBaseCommercialColumns(contract, effectiveCommercial)
     const effectiveEndDate = new Date(contract.startDate)
     effectiveEndDate.setMonth(
       effectiveEndDate.getMonth() + effectiveCommercial.durationMonths
