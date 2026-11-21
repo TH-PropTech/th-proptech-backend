@@ -90,6 +90,10 @@ describe('PAdES signing helpers', () => {
       .update(signed.subarray(c))
       .digest('hex')
     expect(finalDigest).toBe(prepared.contentDigestHex)
+    // Không phải mã băm của chuỗi rỗng (lỗi cũ: node-forge ghi đè messageDigest).
+    expect(prepared.contentDigestHex).not.toBe(
+      createHash('sha256').update('').digest('hex')
+    )
 
     // Trích CMS từ /Contents và kiểm chữ ký trên signedAttributes.
     const hex = text.slice(b + 1, c - 1).replace(/0+$/, '')
@@ -100,9 +104,21 @@ describe('PAdES signing helpers', () => {
         rawCapture: {
           signature: string
           authenticatedAttributes: forge.asn1.Asn1[]
+          digest: string
         }
       }
     ).rawCapture
+    // messageDigest trong CMS phải bằng SHA-256 của vùng /ByteRange.
+    const messageDigestAttr = signerInfo.authenticatedAttributes
+      .map(a => a.value as forge.asn1.Asn1[])
+      .find(
+        v =>
+          forge.asn1.derToOid(v[0]?.value as string) ===
+          forge.pki.oids['messageDigest']
+      )
+    const attrValue = (messageDigestAttr?.[1]?.value as forge.asn1.Asn1[])[0]
+      ?.value as string
+    expect(forge.util.bytesToHex(attrValue)).toBe(finalDigest)
     const attrsSet = forge.asn1.create(
       forge.asn1.Class.UNIVERSAL,
       forge.asn1.Type.SET,

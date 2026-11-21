@@ -86,10 +86,17 @@ function hashRange(pdf: Buffer, gap: Gap): string {
     .digest('hex')
 }
 
+/** Các byte được ký: toàn bộ tệp trừ vùng /Contents (đúng theo /ByteRange). */
+function rangeBytes(pdf: Buffer, gap: Gap): Buffer {
+  return Buffer.concat([pdf.subarray(0, gap.start), pdf.subarray(gap.end)])
+}
+
 type SignerKey = { sign: (md: forge.md.MessageDigest) => string }
 
 function buildCms(input: {
   contentDigestHex: string
+  /** Byte vùng /ByteRange. node-forge tự tính messageDigest từ chính nội dung này. */
+  signedContent: Buffer
   signingTime: Date
   signerPem: string
   chainPem: string[]
@@ -97,7 +104,9 @@ function buildCms(input: {
 }): forge.pkcs7.PkcsSignedData {
   const p7 = forge.pkcs7.createSignedData()
   const signer = forge.pki.certificateFromPem(input.signerPem)
-  p7.content = forge.util.createBuffer('')
+  // node-forge ghi đè thuộc tính messageDigest bằng mã băm của p7.content,
+  // nên p7.content phải là các byte của vùng /ByteRange (không được để rỗng).
+  p7.content = forge.util.createBuffer(input.signedContent.toString('binary'))
   p7.addCertificate(signer)
   for (const pem of input.chainPem) {
     p7.addCertificate(forge.pki.certificateFromPem(pem))
@@ -124,6 +133,24 @@ function buildCms(input: {
     ],
   })
   p7.sign({ detached: true })
+
+  // Chốt chặn: messageDigest trong CMS phải đúng bằng SHA-256 vùng /ByteRange.
+  const attrs = (
+    (p7 as unknown as { signers: unknown[] }).signers[0] as {
+      authenticatedAttributes: { type: string; value: unknown }[]
+    }
+  ).authenticatedAttributes
+  const digestAttr = attrs.find(
+    a => a.type === (forge.pki.oids['messageDigest'] as string)
+  )
+  const value = digestAttr?.value
+  const actualHex =
+    typeof value === 'string'
+      ? forge.util.bytesToHex(value)
+      : (value as forge.util.ByteStringBuffer | undefined)?.toHex()
+  if (actualHex !== input.contentDigestHex) {
+    throw new Error('PADES_MESSAGE_DIGEST_MISMATCH')
+  }
   return p7
 }
 
@@ -154,6 +181,7 @@ export function preparePadesSigning(
   let captured = ''
   buildCms({
     contentDigestHex,
+    signedContent: rangeBytes(pdf, gap),
     signingTime,
     signerPem,
     chainPem,
@@ -181,8 +209,10 @@ export function embedPadesSignature(
   const signatureBytes = Buffer.from(signatureBase64, 'base64').toString(
     'binary'
   )
+  const gap = locateContentsGap(prepared.pdf)
   const p7 = buildCms({
     contentDigestHex: prepared.contentDigestHex,
+    signedContent: rangeBytes(prepared.pdf, gap),
     signingTime: prepared.signingTime,
     signerPem,
     chainPem,
@@ -192,7 +222,6 @@ export function embedPadesSignature(
     .toString('hex')
     .toUpperCase()
 
-  const gap = locateContentsGap(prepared.pdf)
   const reserved = gap.end - gap.start - 2
   if (cmsHex.length > reserved) throw new Error('PADES_SIGNATURE_TOO_LARGE')
   const body = Buffer.from(cmsHex.padEnd(reserved, '0'), 'ascii')
