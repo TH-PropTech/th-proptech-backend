@@ -8,7 +8,7 @@ import {
   Optional,
 } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { FindOperator, FindOptionsWhere, Repository } from 'typeorm'
+import { FindOptionsWhere, Repository } from 'typeorm'
 import { mongoIn } from '../../../common/utils/mongo-in'
 import { ObjectId } from 'mongodb'
 import { Apartment } from '../schemas/apartment.schema'
@@ -164,15 +164,6 @@ function validateRentalPackages(
   }
 }
 
-const LISTING_VALIDITY_DAYS = 30
-const EXPIRY_REMINDER_DAYS = 3
-const DAY_MS = 24 * 60 * 60 * 1000
-
-/** Mongo range operator; TypeORM's typed operators do not cover $gt/$lte on Mongo. */
-function mongoDateRange(range: { $gt?: Date; $lte: Date }): FindOperator<Date> {
-  return range as unknown as FindOperator<Date>
-}
-
 const ADDRESS_PART_KEYS = ['street', 'ward', 'district', 'city'] as const
 
 /** Địa chỉ đầy đủ: dùng giá trị client gửi, nếu trống thì ghép từ đường, phường, quận, thành phố. */
@@ -216,74 +207,6 @@ export class ApartmentsService {
     const saved = await this.apartmentRepository.save(apartment)
     await this.apartmentChangeNotifier?.changed(saved._id?.toString())
     return saved
-  }
-
-  // ── Đánh dấu hết hạn các bài đã quá expiresAt và báo chủ nhà ──
-  async checkExpiration(): Promise<void> {
-    const expiredApartments = await this.apartmentRepository.find({
-      where: {
-        status: 'available',
-        expiresAt: mongoDateRange({ $lte: new Date() }),
-      },
-    })
-
-    if (expiredApartments.length === 0) return
-    this.logger.log(
-      `Found ${expiredApartments.length} expired listings. Expiring them...`
-    )
-    for (const apt of expiredApartments) {
-      apt.status = 'expired'
-      const saved = await this.saveAndNotify(apt)
-      await this.notifyLandlord(
-        saved,
-        'Bài đăng đã hết hạn',
-        `Bài đăng "${saved.title}" đã hết hạn, nhấn Gia hạn để tiếp tục.`,
-        'listing-expired'
-      )
-    }
-  }
-
-  // ── Nhắc chủ nhà các bài sắp hết hạn trong 3 ngày ──
-  // Cửa sổ (now+2d, now+3d] rộng đúng 1 ngày: chạy mỗi ngày một lần thì mỗi bài chỉ được nhắc một lần.
-  async remindExpiringSoon(): Promise<void> {
-    const now = Date.now()
-    const expiringApartments = await this.apartmentRepository.find({
-      where: {
-        status: 'available',
-        expiresAt: mongoDateRange({
-          $gt: new Date(now + (EXPIRY_REMINDER_DAYS - 1) * DAY_MS),
-          $lte: new Date(now + EXPIRY_REMINDER_DAYS * DAY_MS),
-        }),
-      },
-    })
-
-    for (const apt of expiringApartments) {
-      await this.notifyLandlord(
-        apt,
-        'Bài đăng sắp hết hạn',
-        `Bài đăng "${apt.title}" sẽ hết hạn trong ${EXPIRY_REMINDER_DAYS} ngày.`,
-        'listing-expiring'
-      )
-    }
-  }
-
-  private async notifyLandlord(
-    apartment: Apartment,
-    title: string,
-    body: string,
-    type: string
-  ): Promise<void> {
-    try {
-      await this.notificationsService.createNotification(
-        apartment.landlordId,
-        title,
-        body,
-        type,
-        { apartmentId: apartment._id.toString() }
-      )
-    } catch (err) {
-      this.logger.error(`Error sending landlord ${type} notification:`, err)
-    }
   }
 
   // ── Lấy toàn bộ danh sách căn hộ kèm bộ lọc ──
@@ -814,7 +737,6 @@ export class ApartmentsService {
     apartment.isVerified = true
     apartment.approvedAt = new Date()
     apartment.approvedBy = staffId
-    apartment.expiresAt = new Date(Date.now() + LISTING_VALIDITY_DAYS * DAY_MS)
     apartment.rejectedReason = null
 
     const saved = await this.saveAndNotify(apartment)
@@ -950,33 +872,6 @@ export class ApartmentsService {
       this.logger.error('Error notifying staff of resubmitted listing:', err)
     })
     return saved
-  }
-
-  // ── Gia hạn bài đăng (30 ngày) ──
-  async renew(id: string, userId: string, isStaff = false): Promise<Apartment> {
-    this.logger.log(`Renewing apartment: ${id} by user: ${userId}`)
-    const apartment = await this.apartmentRepository.findOne({
-      where: { _id: new ObjectId(id) },
-    })
-    if (!apartment) {
-      throw new NotFoundException(`Không tìm thấy căn hộ với ID: ${id}`)
-    }
-
-    if (!isStaff && apartment.landlordId !== userId) {
-      throw new ForbiddenException('Bạn không có quyền gia hạn bài đăng này')
-    }
-
-    if (apartment.status !== 'available' && apartment.status !== 'expired') {
-      throw new BadRequestException(
-        'Chỉ có thể gia hạn bài đăng đang hoạt động hoặc đã hết hạn'
-      )
-    }
-
-    apartment.status = 'available'
-    apartment.expiresAt = new Date(Date.now() + LISTING_VALIDITY_DAYS * DAY_MS)
-    apartment.rejectedReason = null
-
-    return this.saveAndNotify(apartment)
   }
 
   // ── Chỉnh sửa bài đăng (chỉ khi đang chờ duyệt hoặc bị từ chối) ──

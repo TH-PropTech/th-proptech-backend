@@ -48,12 +48,11 @@ function buildController(): {
 }
 
 describe('ApartmentsController listing posting', () => {
-  it('lets landlord, staff and admin create, edit, renew and upload', () => {
+  it('lets landlord, staff and admin create, edit and upload', () => {
     const expected = ['landlord', 'staff', 'admin']
 
     expect(rolesOf('create')).toEqual(expected)
     expect(rolesOf('update')).toEqual(expected)
-    expect(rolesOf('renew')).toEqual(expected)
     expect(rolesOf('uploadImages')).toEqual(expected)
   })
 
@@ -69,22 +68,6 @@ describe('ApartmentsController listing posting', () => {
   it('keeps resubmit and my-listings landlord only', () => {
     expect(rolesOf('resubmit')).toEqual(['landlord'])
     expect(rolesOf('getMyListings')).toEqual(['landlord'])
-  })
-
-  describe('renew', () => {
-    it.each([
-      { user: { roles: ['landlord'] }, isStaff: false },
-      { user: { roles: ['staff'] }, isStaff: true },
-      { user: { roles: ['admin'] }, isStaff: true },
-      { user: {}, isStaff: false },
-    ])('passes isStaff=$isStaff for user $user', async ({ user, isStaff }) => {
-      const { controller, apartments } = buildController()
-      apartments.renew.mockResolvedValue({ _id: 'a-1' })
-
-      await controller.renew('a-1', 'user-1', user).catch(() => undefined)
-
-      expect(apartments.renew).toHaveBeenCalledWith('a-1', 'user-1', isStaff)
-    })
   })
 
   describe('update', () => {

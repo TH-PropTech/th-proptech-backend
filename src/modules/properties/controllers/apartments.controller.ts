@@ -247,22 +247,6 @@ export class ApartmentsController {
     return ApartmentResponseMapper.toWebJson(resubmitted)
   }
 
-  @Patch(':id/renew')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('landlord', 'staff', 'admin')
-  async renew(
-    @Param('id') id: string,
-    @CurrentUser('id') userId: string,
-    @CurrentUser() user: UserPayload
-  ): Promise<WebApartmentResponse> {
-    const renewed = await this.apartmentsService.renew(
-      id,
-      userId,
-      isStaffOrAdmin(user)
-    )
-    return ApartmentResponseMapper.toWebJson(renewed)
-  }
-
   @Patch(':id/price')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('landlord')

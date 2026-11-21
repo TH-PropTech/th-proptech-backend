@@ -20,7 +20,6 @@ import { ApartmentDesignsController } from './controllers/apartment-designs.cont
 import { MaintenanceTicketsService } from './services/maintenance-tickets.service'
 import { ListingQualityService } from './services/listing-quality.service'
 import { ApartmentMediaUploadService } from './services/apartment-media-upload.service'
-import { ApartmentExpirationService } from './services/apartment-expiration.service'
 import { ListingFreshnessService } from './services/listing-freshness.service'
 import { SavedSearchesService } from './services/saved-searches.service'
 import { FavoritesService } from './services/favorites.service'
@@ -65,7 +64,6 @@ import { NotificationsModule } from '../notifications/notifications.module'
     DesignRequestsService,
     ListingEditRequestsService,
     ApartmentMediaUploadService,
-    ApartmentExpirationService,
     ListingFreshnessService,
     SavedSearchesService,
     FavoritesService,
@@ -92,7 +90,6 @@ import { NotificationsModule } from '../notifications/notifications.module'
     TypeOrmModule,
     ApartmentsService,
     ApartmentDesignsService,
-    ApartmentExpirationService,
     ListingFreshnessService,
     SavedSearchesService,
     FavoritesService,

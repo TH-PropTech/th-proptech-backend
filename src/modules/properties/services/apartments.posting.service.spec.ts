@@ -12,7 +12,6 @@ import type { CreateApartmentDto } from '../dto/create-apartment.dto'
 import type { UpdateApartmentDto } from '../dto/update-apartment.dto'
 
 const APARTMENT_ID = '507f1f77bcf86cd799439011'
-const DAY_MS = 24 * 60 * 60 * 1000
 
 function buildApartment(overrides: Partial<Apartment> = {}): Apartment {
   return {
@@ -219,18 +218,15 @@ describe('ApartmentsService listing posting', () => {
   })
 
   describe('approve', () => {
-    it('sets available, verified and expiry 30 days out', async () => {
+    it('sets available and verified without an expiry', async () => {
       const { service } = createContext()
-      const before = Date.now()
       const result = await service.approve(APARTMENT_ID, 'staff-1')
 
       expect(result.status).toBe('available')
       expect(result.isVerified).toBe(true)
       expect(result.approvedBy).toBe('staff-1')
       expect(result.rejectedReason).toBeNull()
-      const expiresMs = (result.expiresAt as Date).getTime()
-      expect(expiresMs).toBeGreaterThanOrEqual(before + 30 * DAY_MS)
-      expect(expiresMs).toBeLessThanOrEqual(Date.now() + 30 * DAY_MS)
+      expect(result.expiresAt).toBeUndefined()
     })
 
     it('notifies the landlord', async () => {
@@ -379,53 +375,6 @@ describe('ApartmentsService listing posting', () => {
       await expect(
         pending.service.resubmit(APARTMENT_ID, buildCreateDto(), 'landlord-1')
       ).rejects.toBeInstanceOf(BadRequestException)
-    })
-  })
-
-  describe('renew', () => {
-    it('extends an available listing by 30 days for the owner', async () => {
-      const { service } = createContext(buildApartment({ status: 'available' }))
-      const before = Date.now()
-      const result = await service.renew(APARTMENT_ID, 'landlord-1')
-
-      expect(result.status).toBe('available')
-      expect((result.expiresAt as Date).getTime()).toBeGreaterThanOrEqual(
-        before + 30 * DAY_MS
-      )
-    })
-
-    it('reactivates an expired listing', async () => {
-      const { service } = createContext(buildApartment({ status: 'expired' }))
-      const result = await service.renew(APARTMENT_ID, 'landlord-1')
-
-      expect(result.status).toBe('available')
-    })
-
-    it('lets staff renew any listing without ownership', async () => {
-      const { service } = createContext(buildApartment({ status: 'expired' }))
-      const result = await service.renew(APARTMENT_ID, 'staff-9', true)
-
-      expect(result.status).toBe('available')
-    })
-
-    it('rejects a non-owner landlord and non-renewable statuses', async () => {
-      const owned = createContext(buildApartment({ status: 'available' }))
-      await expect(
-        owned.service.renew(APARTMENT_ID, 'intruder')
-      ).rejects.toBeInstanceOf(ForbiddenException)
-
-      const pending = createContext(buildApartment({ status: 'pending' }))
-      await expect(
-        pending.service.renew(APARTMENT_ID, 'landlord-1')
-      ).rejects.toBeInstanceOf(BadRequestException)
-    })
-
-    it('throws NotFound when the listing does not exist', async () => {
-      const { service } = createContext(null)
-
-      await expect(
-        service.renew(APARTMENT_ID, 'landlord-1')
-      ).rejects.toBeInstanceOf(NotFoundException)
     })
   })
 
@@ -674,60 +623,6 @@ describe('ApartmentsService listing posting', () => {
         where: { status: 'rejected' },
         order: { createdAt: 'DESC' },
       })
-    })
-  })
-
-  describe('checkExpiration', () => {
-    it('expires overdue listings and notifies each landlord', async () => {
-      const { service, repository, notifications } = createContext()
-      repository.find.mockResolvedValue([
-        buildApartment({ status: 'available', landlordId: 'l-1' }),
-        buildApartment({ status: 'available', landlordId: 'l-2' }),
-      ])
-      await service.checkExpiration()
-
-      expect(repository.save).toHaveBeenCalledTimes(2)
-      expect(notifications.createNotification).toHaveBeenCalledWith(
-        'l-1',
-        'Bài đăng đã hết hạn',
-        expect.any(String),
-        'listing-expired',
-        { apartmentId: APARTMENT_ID }
-      )
-      expect(notifications.createNotification).toHaveBeenCalledTimes(2)
-    })
-
-    it('does nothing when no listing is overdue', async () => {
-      const { service, repository, notifications } = createContext()
-      await service.checkExpiration()
-
-      expect(repository.save).not.toHaveBeenCalled()
-      expect(notifications.createNotification).not.toHaveBeenCalled()
-    })
-  })
-
-  describe('remindExpiringSoon', () => {
-    it('notifies landlords whose listing expires within 3 days', async () => {
-      const { service, repository, notifications } = createContext()
-      repository.find.mockResolvedValue([
-        buildApartment({ status: 'available', landlordId: 'l-1' }),
-      ])
-      await service.remindExpiringSoon()
-
-      expect(notifications.createNotification).toHaveBeenCalledWith(
-        'l-1',
-        'Bài đăng sắp hết hạn',
-        expect.stringContaining('3 ngày'),
-        'listing-expiring',
-        { apartmentId: APARTMENT_ID }
-      )
-    })
-
-    it('does nothing when nothing is expiring', async () => {
-      const { service, notifications } = createContext()
-      await service.remindExpiringSoon()
-
-      expect(notifications.createNotification).not.toHaveBeenCalled()
     })
   })
 })

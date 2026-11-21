@@ -7,10 +7,6 @@ import { PaymentsModule } from '../payments/payments.module'
 import { BaseJob } from './base-job'
 import { JobsController } from './controllers/jobs.controller'
 import {
-  ApartmentExpireOverdueListingsJob,
-  ApartmentRemindExpiringListingsJob,
-} from './jobs/apartment-expiration.job'
-import {
   MoveInHandoverDeadlineJob,
   MoveInSettlementOverdueJob,
 } from './jobs/move-in-settlement.job'
@@ -32,8 +28,6 @@ import { Payment } from '../payments/schemas/payment.schema'
 import { JOBS, JobManagerService } from './services/job-manager.service'
 
 const JOB_CLASSES = [
-  ApartmentExpireOverdueListingsJob,
-  ApartmentRemindExpiringListingsJob,
   MoveInSettlementOverdueJob,
   MoveInHandoverDeadlineJob,
   RentalOpsExpireAttemptsJob,
