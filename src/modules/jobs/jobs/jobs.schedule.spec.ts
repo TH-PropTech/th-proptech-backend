@@ -1,10 +1,6 @@
 import { CronExpression } from '@nestjs/schedule'
 import type { BaseJob } from '../base-job'
 import {
-  ApartmentExpireOverdueListingsJob,
-  ApartmentRemindExpiringListingsJob,
-} from './apartment-expiration.job'
-import {
   MoveInHandoverDeadlineJob,
   MoveInSettlementOverdueJob,
 } from './move-in-settlement.job'
@@ -21,8 +17,6 @@ import { ContractTerminationJob } from './contract-termination.job'
 
 describe('job schedules (unchanged from the former @Cron decorators)', () => {
   const svc = {
-    expireOverdueListings: jest.fn().mockResolvedValue(undefined),
-    remindExpiringListings: jest.fn().mockResolvedValue(undefined),
     processOverdue: jest.fn().mockResolvedValue(2),
     processHandoverResponseDeadlines: jest.fn().mockResolvedValue(1),
     expireAttempts: jest.fn().mockResolvedValue(1),
@@ -37,18 +31,6 @@ describe('job schedules (unchanged from the former @Cron decorators)', () => {
   }
   const cases: Array<[BaseJob, string, string | undefined, keyof typeof svc]> =
     [
-      [
-        new ApartmentExpireOverdueListingsJob(svc as never),
-        CronExpression.EVERY_HOUR,
-        undefined,
-        'expireOverdueListings',
-      ],
-      [
-        new ApartmentRemindExpiringListingsJob(svc as never),
-        CronExpression.EVERY_DAY_AT_MIDNIGHT,
-        undefined,
-        'remindExpiringListings',
-      ],
       [
         new MoveInSettlementOverdueJob(svc as never),
         CronExpression.EVERY_DAY_AT_9AM,

@@ -166,6 +166,11 @@ import {
   type RemoveDynamicRbacDatabase,
 } from './040-remove-dynamic-rbac'
 import {
+  migrateApartmentExpiredToAvailable,
+  rollbackApartmentExpiredToAvailable,
+  type ApartmentExpiredDatabase,
+} from './041-apartment-expired-to-available'
+import {
   MigrationRunner,
   type MigrationCheckpointStore,
   type MigrationStep,
@@ -224,6 +229,7 @@ export type CliMigrationId =
   | '038'
   | '039'
   | '040'
+  | '041'
 
 export type CliArgs = {
   apply: boolean
@@ -265,6 +271,7 @@ const ALL: CliMigrationId[] = [
   '038',
   '039',
   '040',
+  '041',
 ]
 
 /**
@@ -657,6 +664,17 @@ function steps(db: CliDb, only: readonly CliMigrationId[]): MigrationStep[] {
           ),
       },
     ],
+    [
+      '041',
+      {
+        id: '041-apartment-expired-to-available',
+        run: o =>
+          migrateApartmentExpiredToAvailable(
+            db as unknown as ApartmentExpiredDatabase,
+            o
+          ),
+      },
+    ],
   ]
   return all.filter(([id]) => only.includes(id)).map(([, step]) => step)
 }
@@ -812,6 +830,11 @@ export async function runMigrationCli(
         rollbackRemoveDynamicRbac(db as unknown as RemoveDynamicRbacDatabase, {
           dryRun,
         }),
+      '041': () =>
+        rollbackApartmentExpiredToAvailable(
+          db as unknown as ApartmentExpiredDatabase,
+          { dryRun }
+        ),
     }
     const reports: MigrationReport[] = []
     const checkpoints = createCheckpointStore(db)
