@@ -80,6 +80,15 @@ export class StorageService {
     return this.isConfigured && url.startsWith(`${this.publicBaseUrl}/`)
   }
 
+  /** Object key behind one of our public URLs; null for any other URL. */
+  keyFromPublicUrl(url: string): string | null {
+    if (!this.isOwnPublicUrl(url)) return null
+    const key = decodeURIComponent(
+      url.slice(this.publicBaseUrl.length + 1).split(/[?#]/)[0] ?? ''
+    )
+    return key || null
+  }
+
   private requireClient(): S3Client {
     if (!this.client) throw new Error('S3 storage is not configured')
     return this.client

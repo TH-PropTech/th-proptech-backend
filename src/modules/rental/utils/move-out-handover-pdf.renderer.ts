@@ -13,9 +13,10 @@ import {
   drawTable,
   type BlockTheme,
 } from '../../contracts/utils/contract-pdf.blocks'
+import { drawMeterPhotos, type LoadedMeterPhoto } from './meter-photos-pdf.util'
 
 export const MOVE_OUT_HANDOVER_PDF_RENDERER_VERSION =
-  'th-proptech-move-out-pdf-v1'
+  'th-proptech-move-out-pdf-v2'
 
 const MARGIN = 57
 const BODY_SIZE = 11
@@ -47,7 +48,8 @@ export function renderMoveOutHandoverPdf(
     'contractCode' | 'propertyAddress' | 'landlordName' | 'tenantName'
   > &
     Partial<Pick<Contract, 'utilityRates' | 'effectiveCommercial'>>,
-  handover: MoveOutHandover
+  handover: MoveOutHandover,
+  photos: readonly LoadedMeterPhoto[] = []
 ): Promise<Buffer> {
   return new Promise<Buffer>((resolve, reject) => {
     const fontDir = path.join(__dirname, '..', '..', 'contracts', 'fonts')
@@ -130,6 +132,7 @@ export function renderMoveOutHandoverPdf(
         { label: 'Số chìa khóa', value: String(handover.keyCount) },
       ])
       pdf.moveDown(0.5)
+      drawMeterPhotos(pdf, theme, photos)
 
       pdf
         .font(FONT_BOLD)

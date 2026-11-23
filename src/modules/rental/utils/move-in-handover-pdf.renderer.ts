@@ -13,9 +13,10 @@ import {
   drawTable,
   type BlockTheme,
 } from '../../contracts/utils/contract-pdf.blocks'
+import { drawMeterPhotos, type LoadedMeterPhoto } from './meter-photos-pdf.util'
 
 export const MOVE_IN_HANDOVER_PDF_RENDERER_VERSION =
-  'th-proptech-handover-pdf-v1'
+  'th-proptech-handover-pdf-v2'
 
 const MARGIN_TOP = 57
 const MARGIN_BOTTOM = 57
@@ -57,7 +58,8 @@ export function renderMoveInHandoverPdf(
     'contractCode' | 'propertyAddress' | 'landlordName' | 'tenantName'
   > &
     Partial<Pick<Contract, 'utilityRates' | 'effectiveCommercial'>>,
-  settlement: MoveInSettlement
+  settlement: MoveInSettlement,
+  photos: readonly LoadedMeterPhoto[] = []
 ): Promise<Buffer> {
   const handover = settlement.handover
   if (!handover) {
@@ -156,6 +158,7 @@ export function renderMoveInHandoverPdf(
         { label: 'Số chìa khóa', value: String(handover.keyCount) },
       ])
       pdf.moveDown(0.5)
+      drawMeterPhotos(pdf, theme, photos)
 
       const items = handover.inventoryItems ?? []
       pdf

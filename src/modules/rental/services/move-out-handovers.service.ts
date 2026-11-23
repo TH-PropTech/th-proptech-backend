@@ -26,6 +26,7 @@ import type {
 } from '../schemas/move-out-handover.schema'
 import { MoveOutHandover } from '../schemas/move-out-handover.schema'
 import { renderMoveOutHandoverPdf } from '../utils/move-out-handover-pdf.renderer'
+import { loadMeterPhotos } from '../utils/meter-photos-pdf.util'
 import {
   addDays,
   assertPartyOrStaff,
@@ -295,7 +296,8 @@ export class MoveOutHandoversService {
     if (handover.status !== 'completed')
       throw new ConflictException('MOVE_OUT_HANDOVER_NOT_COMPLETED')
     const contract = await loadContract(this.contractRepo, contractId)
-    const buffer = await renderMoveOutHandoverPdf(contract, handover)
+    const photos = await loadMeterPhotos(this.storage, handover.meterPhotos)
+    const buffer = await renderMoveOutHandoverPdf(contract, handover, photos)
     return { buffer, contractCode: contract.contractCode }
   }
 
