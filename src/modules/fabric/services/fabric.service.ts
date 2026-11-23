@@ -62,7 +62,7 @@ export type FabricIdentityCheck = {
   errorCode: string | null
 }
 
-export type ChaincodeAbiVersion = 1 | 2 | 3
+export type ChaincodeAbiVersion = 1 | 2 | 3 | 4
 
 export interface FabricStatus {
   mode: FabricMode
@@ -489,7 +489,9 @@ export class FabricService implements OnModuleInit, OnModuleDestroy {
     if (!decoded) return 2
     try {
       const info = JSON.parse(decoded) as { abiVersion?: unknown }
-      return info.abiVersion === 1 || info.abiVersion === 3
+      return info.abiVersion === 1 ||
+        info.abiVersion === 3 ||
+        info.abiVersion === 4
         ? info.abiVersion
         : 2
     } catch {

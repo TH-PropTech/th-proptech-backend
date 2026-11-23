@@ -290,11 +290,12 @@ describe('FabricService', () => {
       expect(evaluateTransaction).toHaveBeenCalledWith('getChaincodeInfo')
     })
 
-    it('reads chaincode ABI version 3 and falls back to 2 for unknown versions', async () => {
+    it('reads chaincode ABI versions 1, 3 and 4 and falls back to 2 for unknown versions', async () => {
       for (const [advertised, expected] of [
+        [4, 4],
         [3, 3],
         [1, 1],
-        [4, 2],
+        [5, 2],
       ] as const) {
         setupValidConfig()
         const evaluateTransaction = jest

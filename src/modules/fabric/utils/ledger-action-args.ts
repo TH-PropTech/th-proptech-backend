@@ -17,6 +17,7 @@ export const LEDGER_SUBMIT_ACTIONS: ReadonlySet<string> = new Set([
   'recordDepositStatement',
   'recordDepositRefund',
   'recordMoveOutHandover',
+  'recordContractEvent',
 ])
 
 const ISO_TIME =

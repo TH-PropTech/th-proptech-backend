@@ -53,7 +53,7 @@ function build(
 ): {
   service: OccupantChangeRequestService
   requests: { findOne: jest.Mock }
-  amendments: { create: jest.Mock }
+  amendments: { applyInAppAgreement: jest.Mock }
   notifications: { createNotification: jest.Mock }
   stored: OccupantChangeRequest[]
   moveOutHandovers: { findOne: jest.Mock }
@@ -100,7 +100,7 @@ function build(
       .mockResolvedValue({ maxOccupants: options.maxOccupants ?? 4 }),
   }
   const amendments = {
-    create: jest.fn().mockResolvedValue({ _id: new ObjectId() }),
+    applyInAppAgreement: jest.fn().mockResolvedValue({ _id: new ObjectId() }),
   }
   const notifications = { createNotification: jest.fn().mockResolvedValue({}) }
   const moveOutHandovers = { findOne: jest.fn().mockResolvedValue(null) }
@@ -206,7 +206,14 @@ describe('OccupantChangeRequestService', () => {
     )
     expect(approved.status).toBe('agreed')
     expect(approved.agreedSurcharge).toBe(300_000)
-    const call = amendments.create.mock.calls[0] as unknown as AmendmentCall
+    const call = amendments.applyInAppAgreement.mock
+      .calls[0] as unknown as AmendmentCall
+    expect(amendments.applyInAppAgreement.mock.calls[0]?.[2]).toEqual(
+      expect.objectContaining({
+        source: 'occupant-change-request',
+        sourceId: created._id.toHexString(),
+      })
+    )
     expect(call[1].changes).toEqual([
       {
         field: 'occupants',
@@ -232,7 +239,8 @@ describe('OccupantChangeRequestService', () => {
       { action: 'approve' },
       landlord
     )
-    const call = amendments.create.mock.calls[0] as unknown as AmendmentCall
+    const call = amendments.applyInAppAgreement.mock
+      .calls[0] as unknown as AmendmentCall
     expect(call[1].changes.map(change => change.field)).toEqual(['occupants'])
   })
 
@@ -273,7 +281,7 @@ describe('OccupantChangeRequestService', () => {
       tenant
     )
     expect(closed.status).toBe('rejected')
-    expect(declined.amendments.create).not.toHaveBeenCalled()
+    expect(declined.amendments.applyInAppAgreement).not.toHaveBeenCalled()
   })
 
   it('closes the request when the landlord rejects', async () => {
@@ -287,7 +295,7 @@ describe('OccupantChangeRequestService', () => {
     )
     expect(rejected.status).toBe('rejected')
     expect(rejected.decisionReason).toBe('Nội quy tòa nhà không cho phép')
-    expect(amendments.create).not.toHaveBeenCalled()
+    expect(amendments.applyInAppAgreement).not.toHaveBeenCalled()
   })
 
   it('re-checks the limit when the landlord approves after the limit dropped', async () => {

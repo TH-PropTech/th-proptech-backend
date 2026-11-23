@@ -694,8 +694,15 @@ describe('ContractTerminationService', () => {
         expect(result.agreementDocumentHash).toMatch(/^[0-9a-f]{64}$/)
         expect(mockLedgerOutbox.enqueue).toHaveBeenCalledWith(
           expect.objectContaining({
+            aggregateType: 'contract-termination',
+            aggregateId: requestId,
             eventType: 'contract.termination-agreed',
-            args: [contractId, result.agreementDocumentHash],
+            action: 'recordContractEvent',
+            args: [
+              contractId,
+              `${requestId}.contract.termination-agreed`,
+              result.agreementDocumentHash,
+            ],
           })
         )
       })
