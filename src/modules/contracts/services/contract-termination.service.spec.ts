@@ -38,7 +38,7 @@ describe('ContractTerminationService', () => {
       landlordName: 'Nguyễn Chủ',
       terminationNoticeDays: 30,
       startDate: new Date('2026-01-01'),
-      endDate: new Date('2027-01-01'),
+      endDate: new Date('2030-01-01'),
       terminationRequestId: null,
       terminationEffectiveAt: null,
     } as unknown as Contract
