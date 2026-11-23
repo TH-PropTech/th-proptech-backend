@@ -11,7 +11,7 @@ import { ConfigService } from '@nestjs/config'
 import { ModuleRef } from '@nestjs/core'
 import { InjectRepository } from '@nestjs/typeorm'
 import { ObjectId } from 'mongodb'
-import { Repository } from 'typeorm'
+import { FindOptionsWhere, Repository } from 'typeorm'
 import { BookingsService } from '../../bookings/services/bookings.service'
 import { PlatformFeesService } from '../../payments/services/platform-fees.service'
 import { UnprocessableEntityException } from '@nestjs/common'
@@ -25,6 +25,7 @@ import { LegalTermsService } from '../../legal/services/legal-terms.service'
 import { RentalFlowConfigResolver } from './rental-flow-config-resolver.service'
 import { RentalExecutionPoliciesService } from '../../rental/services/rental-execution-policies.service'
 import { RentalTransactionEventService } from './rental-transaction-event.service'
+import { User } from '../../users/schemas/user.schema'
 import {
   getDefaultRentalExecutionPolicyRef,
   type RentalExecutionPolicyRef,
@@ -47,8 +48,14 @@ import {
   RentalApplication,
 } from '../schemas/rental-application.schema'
 
-export interface RentalApplicationListResult {
-  items: RentalApplication[]
+/** Đơn thuê kèm thông tin người thuê để chủ nhà duyệt (đọc từ users). */
+export type ReceivedRentalApplication = RentalApplication & {
+  tenantName: string | null
+  tenantKycStatus: User['kycStatus'] | null
+}
+
+export interface RentalApplicationListResult<T = RentalApplication> {
+  items: T[]
   total: number
   page: number
   limit: number
@@ -97,7 +104,10 @@ export class RentalApplicationsService {
     // phần tính phí).
     @Optional() private readonly moduleRef?: ModuleRef,
     @Optional()
-    private readonly transactionEventService?: RentalTransactionEventService
+    private readonly transactionEventService?: RentalTransactionEventService,
+    @Optional()
+    @InjectRepository(User)
+    private readonly userRepository?: Repository<User>
   ) {}
 
   private resolvePlatformFeesService(): PlatformFeesService | undefined {
@@ -531,8 +541,40 @@ export class RentalApplicationsService {
   async getReceived(
     landlordId: string,
     query: RentalApplicationQueryDto
-  ): Promise<RentalApplicationListResult> {
-    return this.list({ landlordId }, query)
+  ): Promise<RentalApplicationListResult<ReceivedRentalApplication>> {
+    const result = await this.list({ landlordId }, query)
+    return { ...result, items: await this.withTenantProfile(result.items) }
+  }
+
+  /**
+   * Gắn tên và trạng thái eKYC thật của người thuê, để màn duyệt đơn không
+   * hiển thị nhãn "đã xác thực" khi người thuê chưa qua eKYC.
+   */
+  private async withTenantProfile(
+    items: RentalApplication[]
+  ): Promise<ReceivedRentalApplication[]> {
+    const tenantIds = [
+      ...new Set(
+        items.map(item => item.tenantId).filter(id => ObjectId.isValid(id))
+      ),
+    ]
+    const users =
+      this.userRepository && tenantIds.length > 0
+        ? await this.userRepository.find({
+            where: {
+              _id: { $in: tenantIds.map(id => new ObjectId(id)) },
+            } as unknown as FindOptionsWhere<User>,
+          })
+        : []
+    const byId = new Map(users.map(user => [user._id.toString(), user]))
+    return items.map(item => {
+      const tenant = byId.get(item.tenantId)
+      return {
+        ...item,
+        tenantName: tenant?.fullName ?? null,
+        tenantKycStatus: tenant?.kycStatus ?? null,
+      }
+    })
   }
 
   async getOne(

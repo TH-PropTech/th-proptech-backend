@@ -26,6 +26,7 @@ import { RespondRentalApplicationDto } from '../dto/respond-rental-application.d
 import { RentalApplication } from '../schemas/rental-application.schema'
 import {
   RentalApplicationListResult,
+  type ReceivedRentalApplication,
   RentalApplicationsService,
 } from '../services/rental-applications.service'
 
@@ -77,7 +78,7 @@ export class RentalApplicationsController {
   received(
     @CurrentUser('id') landlordId: string,
     @Query() query: RentalApplicationQueryDto
-  ): Promise<RentalApplicationListResult> {
+  ): Promise<RentalApplicationListResult<ReceivedRentalApplication>> {
     return this.service.getReceived(landlordId, query)
   }
 
