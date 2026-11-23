@@ -655,6 +655,50 @@ describe('RentalApplicationsService', () => {
     })
   })
 
+  it('attaches the real tenant name and eKYC status to received applications', async () => {
+    const tenantId = '507f1f77bcf86cd799439099'
+    const users = {
+      find: jest.fn().mockResolvedValue([
+        {
+          _id: new ObjectId(tenantId),
+          fullName: 'Nguyễn Văn A',
+          kycStatus: 'pending',
+        },
+      ]),
+    }
+    const withUsers = new RentalApplicationsService(
+      repository as unknown as Repository<RentalApplication>,
+      apartments as unknown as ApartmentsService,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      users as never
+    )
+    repository.find.mockResolvedValue([
+      application({ tenantId }),
+      application({ tenantId: 'unknown-tenant' }),
+    ])
+
+    const result = await withUsers.getReceived('landlord-1', {
+      page: 1,
+      limit: 20,
+    })
+
+    expect(
+      result.items.map(item => [item.tenantName, item.tenantKycStatus])
+    ).toEqual([
+      ['Nguyễn Văn A', 'pending'],
+      [null, null],
+    ])
+  })
+
   it('records an owning landlord rejection with actor audit fields', async () => {
     repository.findOne.mockResolvedValue(application())
     repository.save.mockImplementation(value => Promise.resolve(value))
