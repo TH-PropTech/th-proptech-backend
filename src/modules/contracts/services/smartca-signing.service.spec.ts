@@ -56,6 +56,7 @@ describe('SmartCaSigningService', () => {
     service: SmartCaSigningService
     contractRepository: { findOne: jest.Mock }
     sessionRepository: {
+      find: jest.Mock
       findOne: jest.Mock
       create: jest.Mock
       save: jest.Mock
@@ -78,6 +79,7 @@ describe('SmartCaSigningService', () => {
       findOne: jest.fn().mockResolvedValue(contractValue),
     }
     const sessionRepository = {
+      find: jest.fn().mockResolvedValue([]),
       findOne: jest.fn().mockResolvedValue(null),
       create: jest.fn((value: Record<string, unknown>) => ({
         _id: new ObjectId(),
@@ -542,6 +544,50 @@ describe('SmartCaSigningService', () => {
     )
     expect(ctx.contractsService.recordSmartCaSignature).toHaveBeenCalledTimes(1)
     expect(ctx.eventsPublisher.publish).toHaveBeenCalledTimes(1)
+  })
+
+  it('reconciles a pending session the signer left, and expires overdue ones', async () => {
+    const ctx = context()
+    const base = {
+      contractId,
+      signerId: 'tenant-1',
+      signerRole: 'tenant' as const,
+      artifactHash,
+      documentId,
+      certificateSerial: validCertificate.serialNumber,
+      certificateSubject: validCertificate.subject,
+      certificateIssuer: validCertificate.issuer,
+    }
+    const live = {
+      ...base,
+      _id: new ObjectId(),
+      providerTransactionId: 'provider-live',
+      status: 'pending' as 'pending' | 'signed',
+      expiresAt: new Date(Date.now() + 60_000),
+    }
+    const overdue = {
+      ...base,
+      _id: new ObjectId(),
+      providerTransactionId: 'provider-overdue',
+      status: 'pending' as 'pending' | 'expired',
+      expiresAt: new Date(Date.now() - 1_000),
+    }
+    ctx.sessionRepository.find.mockResolvedValue([live, overdue])
+    ctx.sessionRepository.findOne.mockResolvedValue(live)
+    ctx.provider.getSignatureStatus.mockResolvedValue({
+      transactionId: 'provider-live',
+      status: 'signed',
+      signature: {
+        documentId,
+        signatureValue: 'reconciled-signature',
+        signedAt: '2026-09-23T10:00:00.000Z',
+      },
+    })
+
+    await expect(ctx.service.reconcilePendingSessions()).resolves.toBe(2)
+    expect(ctx.contractsService.recordSmartCaSignature).toHaveBeenCalledTimes(1)
+    expect(ctx.provider.getSignatureStatus).toHaveBeenCalledTimes(1)
+    expect(overdue.status).toBe('expired')
   })
 
   it('cancels pending sessions and leaves terminal sessions unchanged when polling', async () => {

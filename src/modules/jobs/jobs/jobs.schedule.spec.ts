@@ -14,6 +14,7 @@ import {
   RentalOpsProcessPaymentRemindersJob,
 } from './rental-ops.job'
 import { ContractTerminationJob } from './contract-termination.job'
+import { SmartCaPendingSessionsJob } from './smartca-pending-sessions.job'
 
 describe('job schedules (unchanged from the former @Cron decorators)', () => {
   const svc = {
@@ -28,6 +29,7 @@ describe('job schedules (unchanged from the former @Cron decorators)', () => {
     processMoveOutHandoverDeadlines: jest.fn().mockResolvedValue(2),
     processDepositStatementDeadlines: jest.fn().mockResolvedValue(3),
     processTerminationJob: jest.fn().mockResolvedValue(1),
+    reconcilePendingSessions: jest.fn().mockResolvedValue(1),
   }
   const cases: Array<[BaseJob, string, string | undefined, keyof typeof svc]> =
     [
@@ -100,6 +102,12 @@ describe('job schedules (unchanged from the former @Cron decorators)', () => {
         CronExpression.EVERY_DAY_AT_1AM,
         undefined,
         'processTerminationJob',
+      ],
+      [
+        new SmartCaPendingSessionsJob(svc as never),
+        CronExpression.EVERY_MINUTE,
+        undefined,
+        'reconcilePendingSessions',
       ],
     ]
 
