@@ -121,31 +121,49 @@ export function drawTable(
   const rowHeight = size + padding * 2 + 2
   const totalWidth = columns.reduce((sum, column) => sum + column.width, 0)
   const scale = theme.width / totalWidth
+  type RowStyle = { header?: boolean; shade?: boolean; bold?: boolean }
+  const fontOf = (style: RowStyle): string =>
+    style.header || style.bold ? theme.bold : theme.regular
+
+  /** Wrapped cells grow the whole row so long notes stay inside their cell. */
+  const heightOf = (cells: string[], style: RowStyle): number => {
+    pdf.font(fontOf(style)).fontSize(size)
+    const tallest = columns.reduce(
+      (max, column, index) =>
+        Math.max(
+          max,
+          pdf.heightOfString(cells[index] ?? '', {
+            width: column.width * scale - padding * 2,
+          })
+        ),
+      0
+    )
+    return Math.max(rowHeight, Math.ceil(tallest) + padding * 2 + 2)
+  }
 
   const drawRow = (
     cells: string[],
     y: number,
-    style: { header?: boolean; shade?: boolean; bold?: boolean }
+    style: RowStyle,
+    height = rowHeight
   ): void => {
     let x = theme.left
     columns.forEach((column, index) => {
       const w = column.width * scale
       if (style.header) {
-        pdf.rect(x, y, w, rowHeight).fillAndStroke(theme.accent, theme.accent)
+        pdf.rect(x, y, w, height).fillAndStroke(theme.accent, theme.accent)
       } else {
         pdf
-          .rect(x, y, w, rowHeight)
+          .rect(x, y, w, height)
           .fillAndStroke(style.shade ? theme.soft : '#FFFFFF', theme.line)
       }
       pdf
-        .font(style.header || style.bold ? theme.bold : theme.regular)
+        .font(fontOf(style))
         .fontSize(size)
         .fillColor(style.header ? '#FFFFFF' : '#000000')
         .text(cells[index] ?? '', x + padding, y + padding + 1, {
           width: w - padding * 2,
           align: style.header ? 'center' : (column.align ?? 'left'),
-          lineBreak: false,
-          ellipsis: true,
         })
       x += w
     })
@@ -161,22 +179,26 @@ export function drawTable(
   drawRow(header, y, { header: true })
   y += rowHeight
   rows.forEach((cells, index) => {
-    if (y + rowHeight > pdf.page.height - theme.bottom) {
+    const style = { shade: index % 2 === 1 }
+    const height = heightOf(cells, style)
+    if (y + height > pdf.page.height - theme.bottom) {
       pdf.addPage()
       y = pdf.y
       drawRow(header, y, { header: true })
       y += rowHeight
     }
-    drawRow(cells, y, { shade: index % 2 === 1 })
-    y += rowHeight
+    drawRow(cells, y, style, height)
+    y += height
   })
   if (options.footer) {
-    if (y + rowHeight > pdf.page.height - theme.bottom) {
+    const style = { bold: true, shade: true }
+    const height = heightOf(options.footer, style)
+    if (y + height > pdf.page.height - theme.bottom) {
       pdf.addPage()
       y = pdf.y
     }
-    drawRow(options.footer, y, { bold: true, shade: true })
-    y += rowHeight
+    drawRow(options.footer, y, style, height)
+    y += height
   }
   pdf.y = y + 8
   pdf.x = theme.left
