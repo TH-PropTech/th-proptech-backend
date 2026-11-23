@@ -415,6 +415,13 @@ describe('ContractTerminationService', () => {
       const res = await service.cancel(contractId, requestId, tenantId)
       expect(res.status).toBe('cancelled')
       expect(activeContract.terminationRequestId).toBeNull()
+      expect(mockNotifications.createNotification).toHaveBeenCalledWith(
+        landlordId,
+        'Đề nghị thỏa thuận chấm dứt đã được rút lại',
+        expect.any(String),
+        'CONTRACT_TERMINATION',
+        expect.objectContaining({ contractId })
+      )
     })
 
     it('forbids stranger or counterparty from cancelling', async () => {
@@ -456,6 +463,41 @@ describe('ContractTerminationService', () => {
       )
       expect(res.response?.kind).toBe('objection')
       expect(res.response?.note).toBe('Phan doi ly do')
+      expect(mockLedgerOutbox.enqueue).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eventType: 'contract.termination-objection',
+        })
+      )
+      expect(mockNotifications.createNotification).toHaveBeenCalledWith(
+        tenantId,
+        'Bên kia phản đối thông báo chấm dứt',
+        expect.stringContaining('Phan doi ly do'),
+        'CONTRACT_TERMINATION',
+        expect.objectContaining({ contractId })
+      )
+    })
+
+    it('notifies initiator when counterparty acknowledges', async () => {
+      await service.acknowledge(contractId, requestId, landlordId)
+      expect(mockNotifications.createNotification).toHaveBeenCalledWith(
+        tenantId,
+        'Bên kia đã xác nhận nhận thông báo chấm dứt',
+        expect.any(String),
+        'CONTRACT_TERMINATION',
+        expect.objectContaining({ contractId })
+      )
+    })
+
+    it('rejects a second response so the first one is never overwritten', async () => {
+      await service.acknowledge(contractId, requestId, landlordId)
+
+      await expect(
+        service.object(contractId, requestId, { note: 'Phan doi' }, landlordId)
+      ).rejects.toThrow(ConflictException)
+      await expect(
+        service.acknowledge(contractId, requestId, landlordId)
+      ).rejects.toThrow(ConflictException)
+      expect(unilateralReq.response?.kind).toBe('acknowledged')
     })
 
     it('forbids initiator from acknowledging or objecting their own notice', async () => {

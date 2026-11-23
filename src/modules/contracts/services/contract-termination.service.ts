@@ -436,6 +436,13 @@ export class ContractTerminationService {
       await this.contractRepository.save(contract)
     }
 
+    await this.notifyCounterparty(
+      contract,
+      request.counterpartyId,
+      'Đề nghị thỏa thuận chấm dứt đã được rút lại',
+      'Bên kia đã rút lại đề nghị thỏa thuận chấm dứt hợp đồng. Hợp đồng tiếp tục có hiệu lực.'
+    )
+
     return saved
   }
 
@@ -447,23 +454,25 @@ export class ContractTerminationService {
     requestId: string,
     actorId: string
   ): Promise<ContractTerminationRequest> {
-    await this.findContractOrFail(contractId)
+    const contract = await this.findContractOrFail(contractId)
     const request = await this.findRequestOrFail(contractId, requestId)
-
-    this.assertCounterparty(request, actorId)
-    if (request.mode !== 'unilateral') {
-      throw new BadRequestException('REQUEST_MODE_NOT_UNILATERAL')
-    }
-    if (request.status !== 'delivered') {
-      throw new ConflictException('TERMINATION_REQUEST_NOT_DELIVERED')
-    }
+    this.assertCanRespondToNotice(request, actorId)
 
     request.response = {
       kind: 'acknowledged',
       at: new Date(),
     }
 
-    return this.requestRepository.save(request)
+    const saved = await this.requestRepository.save(request)
+
+    await this.notifyCounterparty(
+      contract,
+      request.initiatorId,
+      'Bên kia đã xác nhận nhận thông báo chấm dứt',
+      'Bên kia đã xác nhận đã nhận thông báo đơn phương chấm dứt hợp đồng.'
+    )
+
+    return saved
   }
 
   /**
@@ -475,9 +484,60 @@ export class ContractTerminationService {
     input: ObjectionTerminationInput,
     actorId: string
   ): Promise<ContractTerminationRequest> {
-    await this.findContractOrFail(contractId)
+    const contract = await this.findContractOrFail(contractId)
     const request = await this.findRequestOrFail(contractId, requestId)
+    this.assertCanRespondToNotice(request, actorId)
 
+    const note = input.note?.trim() ?? ''
+    if (!note) {
+      throw new BadRequestException('OBJECTION_NOTE_REQUIRED')
+    }
+
+    const at = new Date()
+    request.response = {
+      kind: 'objection',
+      note,
+      at,
+    }
+
+    const saved = await this.requestRepository.save(request)
+
+    // Phản đối là chứng cứ: neo mã băm nội dung phản đối lên ledger
+    const objectionHash = createHash('sha256')
+      .update(
+        JSON.stringify({
+          requestId: saved._id.toHexString(),
+          documentHash: saved.documentHash,
+          note,
+          at: at.toISOString(),
+        })
+      )
+      .digest('hex')
+    await this.enqueueLedgerEvent(
+      contract,
+      saved,
+      'contract.termination-objection',
+      objectionHash
+    )
+
+    await this.notifyCounterparty(
+      contract,
+      request.initiatorId,
+      'Bên kia phản đối thông báo chấm dứt',
+      `Bên kia đã phản đối thông báo đơn phương chấm dứt hợp đồng. Lý do: ${note}. Hệ thống chỉ lưu chứng cứ, không phân xử.`
+    )
+
+    return saved
+  }
+
+  /**
+   * Bên nhận chỉ phản hồi thông báo đơn phương MỘT lần (xác nhận hoặc phản đối),
+   * để phản hồi đã ghi là chứng cứ không bị ghi đè.
+   */
+  private assertCanRespondToNotice(
+    request: ContractTerminationRequest,
+    actorId: string
+  ): void {
     this.assertCounterparty(request, actorId)
     if (request.mode !== 'unilateral') {
       throw new BadRequestException('REQUEST_MODE_NOT_UNILATERAL')
@@ -485,19 +545,9 @@ export class ContractTerminationService {
     if (request.status !== 'delivered') {
       throw new ConflictException('TERMINATION_REQUEST_NOT_DELIVERED')
     }
-
-    const note = input.note?.trim() ?? ''
-    if (!note) {
-      throw new BadRequestException('OBJECTION_NOTE_REQUIRED')
+    if (request.response) {
+      throw new ConflictException('TERMINATION_NOTICE_ALREADY_RESPONDED')
     }
-
-    request.response = {
-      kind: 'objection',
-      note,
-      at: new Date(),
-    }
-
-    return this.requestRepository.save(request)
   }
 
   /**
