@@ -67,4 +67,47 @@ describe('renderMoveInHandoverPdf', () => {
     expect(buffer.subarray(0, 5).toString('latin1')).toBe('%PDF-')
     expect(buffer.length).toBeGreaterThan(500)
   })
+
+  it('embeds meter photos with their SHA-256 under the readings', async () => {
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64'
+    )
+    const record = {
+      revision: 1,
+      handedOverAt: new Date('2030-01-05T10:00:00Z'),
+      meterReadings: { electricity: 120, water: 30 },
+      keyCount: 2,
+      inventoryReference: null,
+      inventoryItems: [],
+      discrepancies: [],
+      responseDueAt: null,
+      completionReason: 'both-confirmed',
+      notes: null,
+      handoverHash: 'h'.repeat(64),
+      recordedBy: 'landlord-1',
+      tenantConfirmation: { at: new Date('2030-01-05T12:00:00Z'), hash: 'h' },
+      landlordConfirmation: { at: new Date('2030-01-05T10:00:00Z'), hash: 'h' },
+      discrepancyNote: null,
+      completedAt: new Date('2030-01-05T12:00:00Z'),
+    } as unknown as MoveInSettlement['handover']
+    const plain = await renderMoveInHandoverPdf(CONTRACT, settlement(record))
+    const withPhotos = await renderMoveInHandoverPdf(
+      CONTRACT,
+      settlement(record),
+      [
+        {
+          kind: 'electricity',
+          index: 0,
+          url: 'u1',
+          sha256: 'a'.repeat(64),
+          drawable: png,
+        },
+        { kind: 'water', index: 0, url: 'u2', sha256: null, drawable: null },
+      ]
+    )
+    expect(withPhotos.subarray(0, 5).toString('latin1')).toBe('%PDF-')
+    expect(withPhotos.toString('latin1')).toContain('/Subtype /Image')
+    expect(plain.toString('latin1')).not.toContain('/Subtype /Image')
+  })
 })

@@ -48,6 +48,7 @@ import {
 import type { DepositAgreementsService } from '../../contracts/services/deposit-agreements.service'
 import { resolveDepositConfirmation } from '../../contracts/services/deposit-confirmation.resolver'
 import { renderMoveInHandoverPdf } from '../utils/move-in-handover-pdf.renderer'
+import { loadMeterPhotos } from '../utils/meter-photos-pdf.util'
 import {
   MOVE_IN_SETTLEMENT_OVERDUE_BODY,
   MOVE_IN_SETTLEMENT_OVERDUE_TITLE,
@@ -903,7 +904,11 @@ export class MoveInSettlementsService {
       where: { _id: new ObjectId(settlement.contractId) },
     })
     if (!contract) throw new NotFoundException('CONTRACT_NOT_FOUND')
-    const buffer = await renderMoveInHandoverPdf(contract, settlement)
+    const photos = await loadMeterPhotos(
+      this.storage,
+      settlement.handover.meterPhotos
+    )
+    const buffer = await renderMoveInHandoverPdf(contract, settlement, photos)
     return { buffer, contractCode: contract.contractCode }
   }
 

@@ -135,6 +135,22 @@ describe('StorageService', () => {
     })
   })
 
+  describe('keyFromPublicUrl', () => {
+    it('returns the decoded key without query or fragment', () => {
+      expect(
+        createService().keyFromPublicUrl(
+          `${DEFAULT_BASE}/meters/a%20b.jpg?v=1#x`
+        )
+      ).toBe('meters/a b.jpg')
+    })
+
+    it('returns null for foreign urls', () => {
+      expect(
+        createService().keyFromPublicUrl('https://other.example.com/a.jpg')
+      ).toBeNull()
+    })
+  })
+
   describe('object operations', () => {
     it('puts an object with bucket, key, body and content type', async () => {
       send.mockResolvedValue({})
