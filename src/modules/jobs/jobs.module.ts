@@ -20,6 +20,7 @@ import {
   RentalOpsAssessLatePenaltiesJob,
 } from './jobs/rental-ops.job'
 import { ContractTerminationJob } from './jobs/contract-termination.job'
+import { SmartCaPendingSessionsJob } from './jobs/smartca-pending-sessions.job'
 import { SystemConfig } from '../properties/schemas/system-config.schema'
 import { ActivityLog } from '../activity-log/schemas/activity-log.schema'
 import { Contract } from '../contracts/schemas/contract.schema'
@@ -38,6 +39,7 @@ const JOB_CLASSES = [
   RentalOpsApplyDueAmendmentsJob,
   RentalOpsProcessMoveOutDeadlinesJob,
   ContractTerminationJob,
+  SmartCaPendingSessionsJob,
 ]
 
 /**

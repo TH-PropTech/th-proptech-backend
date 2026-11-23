@@ -447,6 +447,33 @@ export class SmartCaSigningService {
    * luôn cần nhận 200. In-flight dedupe theo transaction tránh webhook lặp
    * gọi status API nhiều lần.
    */
+  /**
+   * Job nền: đối soát mọi phiên còn `pending`, để chữ ký đã duyệt trên app VNPT vẫn
+   * được ghi nhận khi người ký đã đóng màn hình ký và webhook không tới. Phiên quá
+   * hạn chuyển `expired`; phiên còn hạn đi đúng đường webhook (xác minh lại bằng
+   * status API, nuốt lỗi). Trả về số phiên đã chuyển khỏi `pending`.
+   */
+  async reconcilePendingSessions(now = new Date()): Promise<number> {
+    // ponytail: quét theo trạng thái rồi lọc trong bộ nhớ; số phiên pending luôn nhỏ.
+    const pending = await this.sessionRepository.find({
+      where: { status: 'pending' },
+    })
+    let settled = 0
+    for (const session of pending) {
+      if (session.expiresAt <= now) {
+        await this.saveTerminalSession(session, 'expired')
+        settled += 1
+        continue
+      }
+      await this.handleWebhook(session.providerTransactionId)
+      const after = await this.sessionRepository.findOne({
+        where: { _id: session._id },
+      })
+      if (after && after.status !== 'pending') settled += 1
+    }
+    return settled
+  }
+
   async handleWebhook(transactionId: string): Promise<void> {
     const inFlight = this.webhookInFlight.get(transactionId)
     if (inFlight) return inFlight
