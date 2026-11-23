@@ -581,6 +581,16 @@ export class ContractAmendment {
 
   landlordSignature?: ContractSignature | null
 
+  /**
+   * Thay đổi hai bên đã đồng ý trong ứng dụng (vd. thêm người ở) theo điều khoản xác
+   * nhận điện tử của hợp đồng: có hiệu lực không cần ký số lại.
+   */
+  inAppConfirmation?: {
+    source: 'occupant-change-request'
+    sourceId: string
+    confirmedAt: Date
+  } | null
+
   ledgerStatus?: 'not-requested' | 'pending' | 'confirmed' | 'failed'
 
   ledgerTxHash?: string | null

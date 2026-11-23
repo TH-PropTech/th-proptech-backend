@@ -233,7 +233,7 @@ export class OccupantChangeRequestService {
     )
   }
 
-  /** Tạo phụ lục: người ở mới và (nếu có phụ phí) tiền thuê mới cho các kỳ chưa thanh toán. */
+  /** Áp dụng ngay (xác nhận điện tử): người ở mới và (nếu có phụ phí) tiền thuê mới cho các kỳ chưa thanh toán. */
   private async agree(
     contract: Contract,
     request: OccupantChangeRequest,
@@ -265,12 +265,17 @@ export class OccupantChangeRequestService {
       request.moveInDate.getTime() > tomorrow.getTime()
         ? request.moveInDate
         : tomorrow
-    const amendment = await this.amendmentService.create(
+    const amendment = await this.amendmentService.applyInAppAgreement(
       request.contractId,
       {
         changes,
         effectiveFrom: effectiveFrom.toISOString(),
         idempotencyKey: `occupant-request:${request._id.toHexString()}`,
+      },
+      {
+        source: 'occupant-change-request',
+        sourceId: request._id.toHexString(),
+        confirmedAt: now,
       },
       { actorId: contract.landlordId, isStaff: false, role: 'landlord' }
     )
@@ -293,7 +298,7 @@ export class OccupantChangeRequestService {
     await this.notify(
       otherParty,
       'Đã thống nhất thêm người ở',
-      'Hai bên đã thống nhất. Phụ lục hợp đồng đã được tạo và cần hai bên xác nhận để có hiệu lực.',
+      'Hai bên đã thống nhất. Danh sách người ở được cập nhật vào hợp đồng từ ngày dọn vào, không cần ký lại.',
       saved
     )
     return saved

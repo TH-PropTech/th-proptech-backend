@@ -641,13 +641,22 @@ export class ContractTerminationService {
     documentHash: string
   ): Promise<void> {
     if (!this.ledgerOutboxService) return
+    const requestId = request._id.toHexString()
     try {
+      // Mỗi bước chấm dứt là một bản ghi riêng trên ledger (khóa theo yêu cầu + loại
+      // bước). Aggregate là yêu cầu chấm dứt chứ không phải hợp đồng, để bước lỗi
+      // không ghi đè trạng thái ledger của hợp đồng và hai yêu cầu cùng loại trên
+      // một hợp đồng không bị gộp làm một.
       await this.ledgerOutboxService.enqueue({
-        aggregateType: 'contract',
-        aggregateId: contract._id.toHexString(),
+        aggregateType: 'contract-termination',
+        aggregateId: requestId,
         eventType,
-        action: 'recordContractAmendment',
-        args: [contract._id.toHexString(), documentHash],
+        action: 'recordContractEvent',
+        args: [
+          contract._id.toHexString(),
+          `${requestId}.${eventType}`,
+          documentHash,
+        ],
         metadata: {
           contractId: contract._id.toHexString(),
           requestId: request._id.toHexString(),
@@ -655,6 +664,8 @@ export class ContractTerminationService {
           groundCode: request.groundCode,
           effectiveDate: request.effectiveDate.toISOString(),
           details: { documentHash },
+          minimumAbiVersion: 4,
+          waitingCode: 'CHAINCODE_UPGRADE_REQUIRED',
         },
       })
     } catch (err) {

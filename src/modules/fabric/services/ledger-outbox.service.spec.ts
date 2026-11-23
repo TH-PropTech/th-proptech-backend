@@ -49,6 +49,86 @@ describe('LedgerOutboxService', () => {
     )
   })
 
+  describe('legacy termination ledger migration', () => {
+    it('requeues failed steps as recordContractEvent per request and restores the contract anchor', async () => {
+      const contractId = new ObjectId().toHexString()
+      const requestId = new ObjectId().toHexString()
+      const confirmedProposal = {
+        _id: new ObjectId(),
+        aggregateType: 'contract',
+        aggregateId: contractId,
+        eventType: 'contract.termination-proposal',
+        status: 'confirmed',
+        payload: {
+          action: 'recordContractAmendment',
+          args: [contractId, 'a'.repeat(64)],
+          metadata: { contractId, requestId },
+        },
+      }
+      const failedAgreed = {
+        _id: new ObjectId(),
+        aggregateType: 'contract',
+        aggregateId: contractId,
+        eventType: 'contract.termination-agreed',
+        status: 'failed',
+        errorCode: 'TERMINAL_CONFLICT',
+        payload: {
+          action: 'recordContractAmendment',
+          args: [contractId, 'b'.repeat(64)],
+          metadata: { contractId, requestId },
+        },
+      }
+      const activation = {
+        _id: new ObjectId(),
+        aggregateType: 'contract',
+        aggregateId: contractId,
+        eventType: 'contract.activated',
+        status: 'confirmed',
+        txHash: 'tx-activation',
+        blockNumber: 12,
+        networkMode: 'fabric',
+      }
+      repository.find.mockImplementation(
+        ({ where }: { where: { eventType: string } }) =>
+          Promise.resolve(
+            [confirmedProposal, failedAgreed].filter(
+              e => e.eventType === where.eventType
+            )
+          )
+      )
+      repository.findOne.mockImplementation(
+        ({ where }: { where: { eventType: string } }) =>
+          Promise.resolve(
+            where.eventType === 'contract.activated' ? activation : null
+          )
+      )
+
+      await expect(service.migrateLegacyTerminationEvents()).resolves.toBe(1)
+
+      const created = repository.create.mock.calls[0]?.[0] as LedgerOutbox
+      expect(created.aggregateType).toBe('contract-termination')
+      expect(created.aggregateId).toBe(requestId)
+      expect(created.eventType).toBe('contract.termination-agreed')
+      expect(created.payload.action).toBe('recordContractEvent')
+      expect(created.payload.args).toEqual([
+        contractId,
+        `${requestId}.contract.termination-agreed`,
+        'b'.repeat(64),
+      ])
+      expect(failedAgreed.errorCode).toBe('SUPERSEDED')
+      expect(projectionService.projectResult).toHaveBeenCalledWith(
+        activation,
+        expect.objectContaining({ txHash: 'tx-activation', blockNumber: 12 })
+      )
+
+      repository.create.mockClear()
+      projectionService.projectResult.mockClear()
+      await expect(service.migrateLegacyTerminationEvents()).resolves.toBe(0)
+      expect(repository.create).not.toHaveBeenCalled()
+      expect(projectionService.projectResult).not.toHaveBeenCalled()
+    })
+  })
+
   describe('1. enqueue', () => {
     it('creates a new pending event with payloadHash and optional dependencyKey', async () => {
       repository.findOne.mockResolvedValue(null)

@@ -289,6 +289,31 @@ export class ContractAmendmentService {
     )
   }
 
+  /**
+   * Thay đổi hai bên đã đồng ý trong ứng dụng (vd. yêu cầu thêm người ở được chấp
+   * nhận): theo điều khoản xác nhận điện tử của hợp đồng đã ký số, thay đổi có hiệu
+   * lực ngay, không qua khóa và ký số phụ lục. Gọi lại cùng idempotencyKey trả bản cũ.
+   */
+  async applyInAppAgreement(
+    contractId: string,
+    input: {
+      changes: Array<{ field: string; after: unknown }>
+      effectiveFrom: string
+      idempotencyKey: string
+    },
+    confirmation: NonNullable<ContractAmendment['inAppConfirmation']>,
+    actor: AmendmentActor
+  ): Promise<ContractAmendment> {
+    const amendment = await this.create(contractId, input, actor)
+    if (amendment.status !== 'draft') return amendment
+    const contract = await this.findContract(contractId)
+    amendment.inAppConfirmation = confirmation
+    amendment.status = 'effective'
+    amendment.revision += 1
+    await this.activateAmendment(contract, amendment)
+    return this.amendmentRepository.save(amendment)
+  }
+
   async sign(
     contractId: string,
     amendmentId: string,
@@ -491,15 +516,20 @@ export class ContractAmendmentService {
         aggregateType: 'contract-amendment',
         aggregateId: amendment._id.toHexString(),
         eventType: 'contract.amendment-effective',
-        action: 'recordContractAmendment',
-        args: [contract._id.toHexString(), amendment.contentHash],
+        // Mỗi phụ lục một bản ghi riêng: recordContractAmendment chỉ nhận một bản/hợp đồng.
+        action: 'recordContractEvent',
+        args: [
+          contract._id.toHexString(),
+          `${amendment._id.toHexString()}.contract.amendment-effective`,
+          amendment.contentHash,
+        ],
         metadata: {
           contractId: contract._id.toHexString(),
           amendmentId: amendment._id.toHexString(),
           sequence: amendment.sequence,
           effectiveFrom: amendment.effectiveFrom.toISOString(),
           predecessorId: amendment.predecessorId,
-          minimumAbiVersion: 2,
+          minimumAbiVersion: 4,
           waitingCode: 'CHAINCODE_UPGRADE_REQUIRED',
           details: { contentHash: amendment.contentHash },
         },

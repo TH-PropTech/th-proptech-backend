@@ -260,8 +260,12 @@ describe('ContractAmendmentService', () => {
     expect(ledgerOutboxService.enqueue).toHaveBeenCalledWith(
       expect.objectContaining({
         aggregateType: 'contract-amendment',
-        action: 'recordContractAmendment',
-        args: [contractId.toHexString(), amendment.contentHash],
+        action: 'recordContractEvent',
+        args: [
+          contractId.toHexString(),
+          `${amendment._id.toHexString()}.contract.amendment-effective`,
+          amendment.contentHash,
+        ],
       })
     )
     const enqueueMock = ledgerOutboxService.enqueue
@@ -276,7 +280,7 @@ describe('ContractAmendmentService', () => {
           metadata?: { minimumAbiVersion?: number; waitingCode?: string }
         }
       | undefined
-    expect(amendmentEvent?.metadata?.minimumAbiVersion).toBe(2)
+    expect(amendmentEvent?.metadata?.minimumAbiVersion).toBe(4)
     expect(amendmentEvent?.metadata?.waitingCode).toBe(
       'CHAINCODE_UPGRADE_REQUIRED'
     )
@@ -563,6 +567,30 @@ describe('ContractAmendmentService participant creation', () => {
         }),
       ],
     })
+  })
+
+  it('makes an in-app agreement effective at once, without locking or SmartCA signatures', async () => {
+    const applied = await build().applyInAppAgreement(
+      contractId.toHexString(),
+      {
+        changes: [
+          { field: 'customClauses', after: 'Giờ yên tĩnh 22:00 đến 06:00.' },
+        ],
+        effectiveFrom: future(),
+        idempotencyKey: 'occupant-request:r1',
+      },
+      {
+        source: 'occupant-change-request',
+        sourceId: 'r1',
+        confirmedAt: new Date(),
+      },
+      landlord
+    )
+    expect(applied.status).toBe('effective')
+    expect(applied.inAppConfirmation?.source).toBe('occupant-change-request')
+    expect(applied.inAppConfirmation?.sourceId).toBe('r1')
+    expect(applied.tenantSignature ?? null).toBeNull()
+    expect(applied.landlordSignature ?? null).toBeNull()
   })
 
   it('amends occupants with a before/after diff and rejects malformed lists', async () => {

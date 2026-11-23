@@ -29,6 +29,7 @@ describe('ledger-action-args (PROP-399 D12)', () => {
         'recordMoveOutHandover',
         'recordPayment',
         'recordPenalty',
+        'recordContractEvent',
         'terminateContract',
       ].sort()
     )

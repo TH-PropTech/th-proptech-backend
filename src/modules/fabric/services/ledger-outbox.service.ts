@@ -56,6 +56,14 @@ const CHAINCODE_ERROR_CLASSES: Record<string, ChaincodeErrorClass> = {
 const COMMIT_RETRYABLE_MARKER = 'FABRIC_COMMIT_RETRYABLE:'
 const COMMIT_REJECTED_MARKER = 'FABRIC_COMMIT_REJECTED:'
 
+/** Các bước chấm dứt từng được neo nhầm bằng `recordContractAmendment` trên aggregate hợp đồng. */
+const LEGACY_TERMINATION_EVENT_TYPES = [
+  'contract.termination-proposal',
+  'contract.termination-notice',
+  'contract.termination-agreed',
+  'contract.termination-objection',
+] as const
+
 function keySegmentValid(value: unknown): boolean {
   return typeof value === 'string' && value.length > 0 && !value.includes(':')
 }
@@ -595,6 +603,87 @@ export class LedgerOutboxService {
     event.leaseExpiresAt = null
 
     return this.repository.save(event)
+  }
+
+  /**
+   * Sửa dữ liệu một lần, chạy lại được: các bước chấm dứt cũ được neo bằng
+   * `recordContractAmendment` trên aggregate hợp đồng. Chaincode chỉ nhận một bản ghi
+   * amendment mỗi hợp đồng, nên từ bước thứ hai đều fail terminal và kéo trạng thái
+   * ledger của cả hợp đồng sang failed. Bước chưa xác nhận được xếp lại thành
+   * `recordContractEvent` trên aggregate yêu cầu chấm dứt; hợp đồng bị ảnh hưởng
+   * được trả về bằng chứng kích hoạt (`contract.activated`). Trả về số bước xếp lại.
+   */
+  async migrateLegacyTerminationEvents(): Promise<number> {
+    const legacy: LedgerOutbox[] = []
+    for (const eventType of LEGACY_TERMINATION_EVENT_TYPES) {
+      legacy.push(
+        ...(await this.repository.find({
+          where: { aggregateType: 'contract', eventType },
+        }))
+      )
+    }
+    const touchedContracts = new Set<string>()
+    let requeued = 0
+    for (const event of legacy) {
+      if (event.payload?.action !== 'recordContractAmendment') continue
+      if (event.status === 'confirmed' || event.errorCode === 'SUPERSEDED') {
+        continue
+      }
+      const metadata = event.payload.metadata ?? {}
+      const requestId = metadata.requestId
+      const documentHash = event.payload.args?.[1]
+      if (typeof requestId !== 'string' || typeof documentHash !== 'string') {
+        continue
+      }
+      await this.enqueue({
+        aggregateType: 'contract-termination',
+        aggregateId: requestId,
+        eventType: event.eventType,
+        action: 'recordContractEvent',
+        args: [
+          event.aggregateId,
+          `${requestId}.${event.eventType}`,
+          documentHash,
+        ],
+        metadata: {
+          ...metadata,
+          minimumAbiVersion: 4,
+          waitingCode: 'CHAINCODE_UPGRADE_REQUIRED',
+        },
+      })
+      event.status = 'failed'
+      event.errorCode = 'SUPERSEDED'
+      event.lastError = 'Superseded by contract-termination recordContractEvent'
+      event.nextRetryAt = null
+      await this.repository.save(event)
+      touchedContracts.add(event.aggregateId)
+      requeued += 1
+    }
+    for (const contractId of touchedContracts) {
+      const activation = await this.repository.findOne({
+        where: {
+          aggregateType: 'contract',
+          aggregateId: contractId,
+          eventType: 'contract.activated',
+          status: 'confirmed',
+        },
+      })
+      if (!activation?.txHash) continue
+      await this.projectionService.projectResult(activation, {
+        txHash: activation.txHash,
+        blockNumber: activation.blockNumber ?? null,
+        networkMode: activation.networkMode ?? 'fabric',
+        ...(activation.confirmedAt
+          ? { confirmedAt: activation.confirmedAt }
+          : {}),
+      })
+    }
+    if (requeued > 0 || touchedContracts.size > 0) {
+      this.logger.log(
+        `Migrated legacy termination ledger events: requeued=${requeued}, contracts restored=${touchedContracts.size}`
+      )
+    }
+    return requeued
   }
 
   /**

@@ -28,7 +28,7 @@ export class FakeFabricLedger {
   readonly submitted: Array<{ action: string; args: string[] }> = []
   replays = 0
   mode: 'fabric' | 'simulation' = 'fabric'
-  abiVersion: 1 | 2 | 3 = 2
+  abiVersion: 1 | 2 | 3 | 4 = 2
   evidenceSchemaVersions: number[] = [2, 3]
   unavailable = false
   private readonly failures = new Map<string, Error[]>()
@@ -38,7 +38,7 @@ export class FakeFabricLedger {
     this.failures.set(action, [...(this.failures.get(action) ?? []), error])
   }
 
-  getChaincodeAbiVersion(): 1 | 2 | 3 {
+  getChaincodeAbiVersion(): 1 | 2 | 3 | 4 {
     return this.abiVersion
   }
 

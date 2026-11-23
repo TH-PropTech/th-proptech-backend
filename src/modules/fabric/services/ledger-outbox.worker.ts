@@ -32,6 +32,12 @@ export class LedgerOutboxWorker
     this.logger.log(
       `Starting LedgerOutboxWorker with polling interval ${this.pollIntervalMs}ms`
     )
+    try {
+      await this.outboxService.migrateLegacyTerminationEvents()
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error)
+      this.logger.error(`Legacy termination ledger migration failed: ${errMsg}`)
+    }
     await this.runLoop()
     this.timer = setInterval(() => {
       void this.runLoop()
