@@ -68,6 +68,8 @@ export interface TerminationDateValidationResult {
     | 'TERMINATION_NOTICE_TOO_SHORT'
     | 'TERMINATION_EFFECTIVE_DATE_INVALID'
     | 'TERMINATION_EFFECTIVE_DATE_IN_PAST'
+    | 'TERMINATION_EFFECTIVE_DATE_AFTER_END'
+    | 'TERMINATION_CONTRACT_ENDS_BEFORE_NOTICE'
   message?: string
 }
 
@@ -114,6 +116,27 @@ export function validateTerminationEffectiveDate(input: {
     today,
     input.contractNoticeDays
   )
+
+  if (input.contractEndDate) {
+    // Đơn phương chấm dứt TRƯỚC hạn: hiệu lực sau ngày hết hạn thì vô nghĩa, hợp đồng
+    // đã tự kết thúc theo thời hạn.
+    const endDay = startOfDayVietnam(input.contractEndDate)
+    if (earliestDate.getTime() > endDay.getTime()) {
+      return {
+        valid: false,
+        errorCode: 'TERMINATION_CONTRACT_ENDS_BEFORE_NOTICE',
+        message: `Hợp đồng hết hạn ngày ${formatVietnamDate(endDay)}, trước khi đủ thời hạn báo trước. Không cần đơn phương chấm dứt: hợp đồng sẽ tự kết thúc khi hết hạn.`,
+      }
+    }
+    if (effectiveDay.getTime() > endDay.getTime()) {
+      return {
+        valid: false,
+        errorCode: 'TERMINATION_EFFECTIVE_DATE_AFTER_END',
+        earliestEffectiveDate: earliestDate,
+        message: `Ngày hiệu lực không được sau ngày hết hạn hợp đồng (${formatVietnamDate(endDay)}).`,
+      }
+    }
+  }
 
   if (effectiveDay.getTime() < earliestDate.getTime()) {
     return {

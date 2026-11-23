@@ -120,6 +120,44 @@ describe('termination-dates', () => {
           '2026-12-16'
         )
       })
+
+      it('rejects an effective date after the contract end date', () => {
+        const result = validateTerminationEffectiveDate({
+          mode: 'unilateral',
+          deliveredAt: today,
+          contractNoticeDays: 30,
+          contractEndDate: new Date('2027-01-31T00:00:00Z'),
+          effectiveDate: new Date('2027-11-23T00:00:00Z'),
+        })
+
+        expect(result.valid).toBe(false)
+        expect(result.errorCode).toBe('TERMINATION_EFFECTIVE_DATE_AFTER_END')
+      })
+
+      it('accepts an effective date on the contract end date', () => {
+        const result = validateTerminationEffectiveDate({
+          mode: 'unilateral',
+          deliveredAt: today,
+          contractNoticeDays: 30,
+          contractEndDate: new Date('2027-01-31T00:00:00Z'),
+          effectiveDate: new Date('2027-01-31T00:00:00Z'),
+        })
+
+        expect(result.valid).toBe(true)
+      })
+
+      it('rejects a notice when the contract ends before the notice period', () => {
+        const result = validateTerminationEffectiveDate({
+          mode: 'unilateral',
+          deliveredAt: today,
+          contractNoticeDays: 30,
+          contractEndDate: new Date('2026-11-15T00:00:00Z'),
+          effectiveDate: new Date('2026-12-01T00:00:00Z'),
+        })
+
+        expect(result.valid).toBe(false)
+        expect(result.errorCode).toBe('TERMINATION_CONTRACT_ENDS_BEFORE_NOTICE')
+      })
     })
 
     describe('agreement mode', () => {
