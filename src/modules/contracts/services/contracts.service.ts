@@ -67,7 +67,10 @@ import {
 import { resolveEffectiveCommercial } from '../commercial/resolve-effective-commercial'
 import { computeLeaseEndDate } from '../commercial/lease-end-date'
 import { syncBaseCommercialColumns } from '../commercial/sync-base-commercial'
-import { resolveLatePenaltyRate } from '../commercial/resolve-late-penalty-rate'
+import {
+  LEGAL_DEFAULT_LATE_PENALTY_RATE,
+  resolveLatePenaltyRate,
+} from '../commercial/resolve-late-penalty-rate'
 import { MoveInSettlementsService } from '../../rental/services/move-in-settlements.service'
 import { isTerminatedBeforeMoveIn } from '../../rental/utils/move-out.util'
 import { ContractLayoutService } from '../layout/contract-layout.service'
@@ -480,7 +483,9 @@ export class ContractsService {
     contract.monthlyRent = input.packageSnapshot.monthlyRent
     contract.deposit = input.packageSnapshot.resolvedDepositAmount
     contract.paymentDay = input.packageSnapshot.paymentDay ?? 1
-    contract.latePenaltyRate = input.packageSnapshot.latePenaltyRate ?? 0
+    // Để trống = không thỏa thuận: áp mức luật định; nhập 0 = thỏa thuận không tính lãi.
+    contract.latePenaltyRate =
+      input.packageSnapshot.latePenaltyRate ?? LEGAL_DEFAULT_LATE_PENALTY_RATE
     contract.terminationNoticeDays =
       input.packageSnapshot.terminationNoticeDays ?? 30
     contract.customClauses = input.packageSnapshot.customClauses ?? null
