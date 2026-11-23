@@ -265,7 +265,7 @@ export class ContractDocumentProjector {
         title: 'Danh sách người ở cùng Bên B',
         description:
           `Ngoài Bên B, những người sau cùng sinh sống tại nhà ở thuê:\n${lines.join('\n')}\n` +
-          'Việc thay đổi danh sách này sau khi ký được lập thành phụ lục hợp đồng có xác nhận của hai Bên.',
+          'Việc thay đổi danh sách này sau khi ký được thực hiện bằng yêu cầu thêm người ở trên nền tảng, có xác nhận điện tử của hai Bên.',
         required: false,
       },
     ]
@@ -500,7 +500,9 @@ export class ContractDocumentProjector {
         content: `1. Hiệu lực pháp lý: Hợp đồng này có hiệu lực kể từ thời điểm cả hai bên (Bên Cho Thuê và Bên Thuê) hoàn tất việc ký kết thông qua chữ ký số từ xa VNPT SmartCA hoặc chữ ký điện tử e-Consent hợp lệ được ghi nhận trên hệ thống TH-PropTech.
 2. Giá trị chứng cứ dữ liệu điện tử: Hợp đồng này được lập và lưu trữ dưới dạng thông điệp dữ liệu điện tử, có giá trị pháp lý chứng cứ hoàn toàn tương đương với văn bản giấy truyền thống theo quy định của Luật Giao dịch điện tử số 20/2023/QH15 và Bộ luật Dân sự 2015.
 3. Bảo vệ toàn vẹn bằng Blockchain: Toàn bộ nội dung của Hợp đồng này được khóa mã băm toàn vẹn SHA-256 chống chỉnh sửa và được neo lưu trữ vĩnh viễn trên sổ cái Blockchain Hyperledger Fabric phục vụ công tác đối soát và xác thực pháp lý.
-4. Cam kết tự nguyện: Hai bên cam kết đã đọc kỹ, hiểu rõ toàn bộ nội dung, quyền và nghĩa vụ quy định trong Hợp đồng này; tự nguyện ký kết và cùng nhau thực hiện nghiêm chỉnh mọi thỏa thuận đã cam kết.`,
+4. Cam kết tự nguyện: Hai bên cam kết đã đọc kỹ, hiểu rõ toàn bộ nội dung, quyền và nghĩa vụ quy định trong Hợp đồng này; tự nguyện ký kết và cùng nhau thực hiện nghiêm chỉnh mọi thỏa thuận đã cam kết.
+**5. XÁC NHẬN ĐIỆN TỬ CÁC VĂN BẢN PHÁT SINH SAU KHI KÝ: Bằng việc ký số Hợp đồng này, hai bên thỏa thuận rằng các văn bản phát sinh trong quá trình thực hiện hợp đồng (biên bản nhận nhà, biên bản trả nhà, báo sai lệch, bảng khấu trừ tiền đặt cọc, yêu cầu thêm người ở, đề nghị và thông báo chấm dứt hợp đồng, xác nhận thanh toán) được xác lập bằng thao tác xác nhận điện tử của bên có tài khoản đã định danh trên nền tảng TH-PropTech, KHÔNG cần ký số lại. Mỗi xác nhận được lưu kèm thời điểm, mã băm nội dung và được ghi nhận trên sổ cái blockchain; xác nhận đó có giá trị ràng buộc như văn bản có chữ ký của bên đó theo Luật Giao dịch điện tử 2023 (số 20/2023/QH15) và thỏa thuận tại khoản này.**
+6. Thay đổi sau khi khóa: Sau khi khóa nội dung, hợp đồng không sửa đổi được; nếu hai bên muốn thay đổi điều khoản thì thỏa thuận hủy hợp đồng này và lập hợp đồng mới.`,
         protected: true,
       },
     ]

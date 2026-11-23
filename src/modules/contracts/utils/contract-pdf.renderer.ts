@@ -10,6 +10,7 @@ import {
   drawTable,
   type BlockTheme,
 } from './contract-pdf.blocks'
+import { parseClauseLine } from './clause-line'
 import { buildRentSchedule } from './contract-payment-schedule'
 import { vndInWords } from '../legal/vnd-in-words'
 import {
@@ -193,12 +194,19 @@ export function renderContractPdf(
           })
         if (style.after) pdf.moveDown(style.after)
       }
-      /** Nội dung điều khoản: mỗi dòng là một đoạn; dòng bắt đầu bằng khoảng trắng là mục con (a, b, c...). */
+      /**
+       * Nội dung điều khoản: mỗi dòng là một đoạn; dòng bắt đầu bằng khoảng trắng là mục con
+       * (a, b, c...); dòng bọc trong `**...**` in đậm để nhấn mạnh điều khoản quan trọng.
+       */
       const clauseBody = (content: string): void => {
         for (const rawLine of content.split('\n')) {
           if (!rawLine.trim()) continue
           const isSubItem = /^\s{2,}/.test(rawLine)
-          paragraph(rawLine.trim(), { indent: isSubItem ? 22 : 0 })
+          const { text, emphasis } = parseClauseLine(rawLine)
+          paragraph(text, {
+            indent: isSubItem ? 22 : 0,
+            ...(emphasis ? { font: FONT_BOLD } : {}),
+          })
         }
       }
 

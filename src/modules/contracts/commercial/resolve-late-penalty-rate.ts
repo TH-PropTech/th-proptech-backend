@@ -1,8 +1,15 @@
 import type { Contract } from '../schemas/contract.schema'
 import { resolveEffectiveCommercial } from './resolve-effective-commercial'
 
+/**
+ * Lãi chậm trả khi hai bên không thỏa thuận: 10%/năm (khoản 2 Điều 357, khoản 2 Điều 468
+ * BLDS 2015). Dùng khi chủ nhà để trống tỷ lệ; nhập 0 nghĩa là thỏa thuận không tính lãi.
+ */
+export const LEGAL_DEFAULT_LATE_PENALTY_RATE = 10
+
 /** Mức in trên bố cục dựng sẵn khi hợp đồng không nhập tỷ lệ. */
-export const STRUCTURED_LAYOUT_DEFAULT_LATE_PENALTY_RATE = 10
+export const STRUCTURED_LAYOUT_DEFAULT_LATE_PENALTY_RATE =
+  LEGAL_DEFAULT_LATE_PENALTY_RATE
 
 /**
  * Nhánh render văn bản hợp đồng:

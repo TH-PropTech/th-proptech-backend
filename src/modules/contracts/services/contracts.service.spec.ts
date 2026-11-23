@@ -2196,10 +2196,18 @@ describe('ContractsService draft lease terms from the package snapshot', () => {
     expect(draft.customClauses).toBe('Không nuôi thú cưng.')
   })
 
-  it('falls back to 1 / 0 / 30 and no clauses for a legacy snapshot', async () => {
+  it('keeps an explicit 0%/năm as "no late interest"', async () => {
+    const draft = await createService().createDraftFromApplication({
+      ...baseInput,
+      packageSnapshot: { ...baseInput.packageSnapshot, latePenaltyRate: 0 },
+    })
+    expect(draft.latePenaltyRate).toBe(0)
+  })
+
+  it('falls back to 1 / legal 10%/năm / 30 and no clauses for a legacy snapshot', async () => {
     const draft = await createService().createDraftFromApplication(baseInput)
     expect(draft.paymentDay).toBe(1)
-    expect(draft.latePenaltyRate).toBe(0)
+    expect(draft.latePenaltyRate).toBe(10)
     expect(draft.terminationNoticeDays).toBe(30)
     expect(draft.customClauses).toBeNull()
   })

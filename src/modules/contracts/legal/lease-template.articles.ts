@@ -147,7 +147,7 @@ export const LEASE_ARTICLE_DEFINITIONS: readonly LeaseArticleDefinition[] = [
     'Vi phạm hợp đồng, lãi chậm trả và bồi thường thiệt hại',
     [
       '1. Bên nào vi phạm nghĩa vụ theo hợp đồng thì phải chịu trách nhiệm theo Điều 351 Bộ luật Dân sự 2015, bao gồm việc khắc phục vi phạm và bồi thường thiệt hại thực tế.',
-      '2. Trường hợp Bên B chậm thanh toán tiền thuê hoặc các khoản đến hạn, Bên B phải trả lãi đối với số tiền chậm trả tương ứng với thời gian chậm trả theo mức {{latePenaltyRate}}%/năm, nhưng không vượt mức lãi suất tối đa mà pháp luật cho phép, theo ' +
+      '2. Trường hợp Bên B chậm thanh toán tiền thuê hoặc các khoản đến hạn, Bên B phải trả lãi đối với số tiền chậm trả tương ứng với thời gian chậm trả theo mức {{latePenaltyRate}}%/năm, nhưng không vượt mức lãi suất tối đa mà pháp luật cho phép (20%/năm). Tiền lãi = số tiền chậm trả × {{latePenaltyRate}}% × số ngày chậm trả / 365; mức 0%/năm nghĩa là hai Bên thỏa thuận không tính lãi chậm trả. Căn cứ ' +
         LATE_PAYMENT_AGREED_INTEREST_BASIS +
         '.',
       '3. Bên bị vi phạm có nghĩa vụ thông báo bằng văn bản về hành vi vi phạm và cho Bên vi phạm một thời hạn hợp lý (tối thiểu 07 ngày) để khắc phục, trừ trường hợp vi phạm không thể khắc phục.',
@@ -188,11 +188,12 @@ export const LEASE_ARTICLE_DEFINITIONS: readonly LeaseArticleDefinition[] = [
       '1. Mọi tranh chấp phát sinh từ hợp đồng này, trước hết được hai Bên giải quyết bằng thương lượng, hòa giải trên tinh thần thiện chí và hợp tác. Thời hạn thương lượng là 30 (ba mươi) ngày kể từ ngày một Bên có thông báo bằng văn bản về tranh chấp.',
       '2. Nếu thương lượng không thành, mỗi Bên có quyền khởi kiện tại Tòa án nhân dân có thẩm quyền theo quy định của pháp luật tố tụng dân sự.',
       '3. Hợp đồng có hiệu lực kể từ thời điểm cả hai Bên hoàn tất việc ký bằng chữ ký số hoặc chữ ký điện tử hợp lệ được ghi nhận trên nền tảng TH-PropTech. Hợp đồng được lập dưới dạng thông điệp dữ liệu và có giá trị pháp lý như văn bản giấy theo Luật Giao dịch điện tử 2023 (số 20/2023/QH15) và Bộ luật Dân sự 2015.',
-      '4. Nội dung hợp đồng được khóa bằng mã xác thực nội dung và dấu vết ký, giao dịch được lưu để đối soát; mọi sửa đổi, bổ sung chỉ có hiệu lực khi được hai Bên đồng ý bằng phụ lục có chữ ký của cả hai Bên.',
-      '5. Các Phụ lục (Phụ lục 1: Biên bản bàn giao; Phụ lục 2: Danh mục thiết bị, nội thất; Phụ lục 3: Nội quy tòa nhà; Phụ lục 4: Thỏa thuận đặt cọc) là bộ phận không tách rời của hợp đồng. Trường hợp có mâu thuẫn, nội dung hợp đồng này được ưu tiên áp dụng, trừ khi phụ lục được lập sau và nêu rõ việc sửa đổi.',
-      '6. Việc một Điều khoản bị vô hiệu không làm ảnh hưởng đến hiệu lực của các điều khoản còn lại.',
-      '7. Mỗi Bên cam kết đã đọc kỹ, hiểu rõ quyền và nghĩa vụ của mình, ký kết hoàn toàn tự nguyện, có đầy đủ năng lực hành vi dân sự và cùng thực hiện nghiêm chỉnh các nội dung đã thỏa thuận.',
-      '8. Trình tự ký: Bên A khóa nội dung hợp đồng; hai Bên ký điện tử trên nền tảng; sau khi khóa, mọi thay đổi chỉ thực hiện qua yêu cầu sửa đổi có sự đồng ý của hai Bên theo khoản 4. Hợp đồng được kích hoạt, và căn hộ chuyển sang đã cho thuê, khi cả hai Bên đã ký và tiền đặt cọc đã được ghi nhận. Nền tảng chỉ ghi nhận chữ ký, thanh toán và các bước nêu trong hợp đồng này, không phân xử tranh chấp giữa hai Bên.',
+      '4. Nội dung hợp đồng được khóa bằng mã xác thực nội dung và dấu vết ký, giao dịch được lưu để đối soát. Sau khi khóa, nội dung hợp đồng không sửa đổi được; nếu hai Bên muốn thay đổi điều khoản thì thỏa thuận hủy hợp đồng này và lập hợp đồng mới.',
+      '**5. XÁC NHẬN ĐIỆN TỬ CÁC VĂN BẢN PHÁT SINH SAU KHI KÝ: Bằng việc ký số Hợp đồng này, hai Bên thỏa thuận rằng các văn bản phát sinh trong quá trình thực hiện hợp đồng (biên bản nhận nhà, biên bản trả nhà, báo sai lệch, bảng khấu trừ tiền đặt cọc, yêu cầu thêm người ở, đề nghị và thông báo chấm dứt hợp đồng, xác nhận thanh toán) được xác lập bằng thao tác xác nhận điện tử của Bên có tài khoản đã định danh trên nền tảng TH-PropTech, KHÔNG cần ký số lại. Mỗi xác nhận được lưu kèm thời điểm, mã băm nội dung và được ghi nhận trên sổ cái blockchain; xác nhận đó có giá trị ràng buộc như văn bản có chữ ký của Bên đó theo Luật Giao dịch điện tử 2023 (số 20/2023/QH15) và thỏa thuận tại khoản này.**',
+      '6. Các Phụ lục (Phụ lục 1: Biên bản bàn giao; Phụ lục 2: Danh mục thiết bị, nội thất; Phụ lục 3: Nội quy tòa nhà; Phụ lục 4: Thỏa thuận đặt cọc) là bộ phận không tách rời của hợp đồng. Trường hợp có mâu thuẫn, nội dung hợp đồng này được ưu tiên áp dụng.',
+      '7. Việc một Điều khoản bị vô hiệu không làm ảnh hưởng đến hiệu lực của các điều khoản còn lại.',
+      '8. Mỗi Bên cam kết đã đọc kỹ, hiểu rõ quyền và nghĩa vụ của mình, ký kết hoàn toàn tự nguyện, có đầy đủ năng lực hành vi dân sự và cùng thực hiện nghiêm chỉnh các nội dung đã thỏa thuận.',
+      '9. Trình tự ký: Bên A khóa nội dung hợp đồng; hai Bên ký điện tử trên nền tảng; trước khi khóa, mọi thay đổi chỉ thực hiện qua yêu cầu chỉnh sửa có sự đồng ý của hai Bên; sau khi khóa, áp dụng khoản 4. Hợp đồng được kích hoạt, và căn hộ chuyển sang đã cho thuê, khi cả hai Bên đã ký và tiền đặt cọc đã được ghi nhận. Nền tảng chỉ ghi nhận chữ ký, thanh toán và các bước nêu trong hợp đồng này, không phân xử tranh chấp giữa hai Bên.',
     ].join('\n'),
     [],
   ],
