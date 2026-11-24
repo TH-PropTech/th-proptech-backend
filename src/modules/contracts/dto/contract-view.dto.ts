@@ -389,6 +389,13 @@ export class ContractActionsViewDto {
     description: 'Nội dung đã khóa nhưng chưa có bản PDF chuẩn để ký số.',
   })
   canLockArtifact!: boolean
+
+  @ApiProperty({
+    default: false,
+    description:
+      'Bên tham gia được hủy hợp đồng: hợp đồng chưa có hiệu lực và cọc chưa được ghi nhận.',
+  })
+  canCancel!: boolean
 }
 
 export class ContractAccessViewDto {

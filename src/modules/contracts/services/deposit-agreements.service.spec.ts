@@ -371,6 +371,54 @@ describe('DepositAgreementsService', () => {
     })
   })
 
+  it('records who cancelled and notifies only the other party with the reason', async () => {
+    const agreement = baseAgreement()
+    const repository = {
+      findOne: jest.fn().mockResolvedValue(agreement),
+      save: jest.fn((value: unknown) => Promise.resolve(value)),
+    }
+    const audit = createInMemoryTransactionEventService()
+    const notifications = {
+      createNotification: jest.fn().mockResolvedValue({}),
+    }
+    const service = new DepositAgreementsService(
+      repository as never,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      audit.service,
+      undefined,
+      notifications as never
+    )
+
+    await service.cancel(
+      String(agreement._id),
+      'landlord-1',
+      false,
+      '  UAT đổi ý  '
+    )
+
+    expect(agreement.status).toBe('cancelled')
+    expect(audit.events).toEqual([
+      expect.objectContaining({
+        eventType: 'deposit.cancelled',
+        actorRole: 'landlord',
+        actorId: 'landlord-1',
+        reasonCode: 'UAT đổi ý',
+      }),
+    ])
+    expect(notifications.createNotification).toHaveBeenCalledTimes(1)
+    expect(notifications.createNotification).toHaveBeenCalledWith(
+      'tenant-1',
+      'Hợp đồng đã bị hủy',
+      expect.stringContaining('Lý do: UAT đổi ý'),
+      'CONTRACT_TERMINATION',
+      expect.objectContaining({ depositAgreementId: String(agreement._id) })
+    )
+  })
+
   it('records tenant consent for the current revision and transitions draft to accepted', async () => {
     const { service, repository } = createService()
 

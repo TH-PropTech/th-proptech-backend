@@ -54,6 +54,18 @@ import {
  */
 const ARTIFACT_VERIFIED_TTL_MS = 5 * 60 * 1000
 const ARTIFACT_VERIFIED_MAX_ENTRIES = 500
+/** Hủy hợp đồng chỉ khi chưa có hiệu lực (khớp DepositAgreementsService.cancel). */
+const CANCELLABLE_CONTRACT_STATUSES: readonly string[] = [
+  'draft',
+  'deposit-pending',
+  'awaiting-signature',
+  'fully-signed-pending-deposit',
+]
+const CANCELLABLE_DEPOSIT_STATUSES: readonly string[] = [
+  'draft',
+  'accepted',
+  'payment-pending',
+]
 
 @Injectable()
 export class ContractViewService {
@@ -625,6 +637,12 @@ export class ContractViewService {
           (isStaff || isLandlord) &&
           Boolean(contract.contentLockedHash) &&
           !contract.artifactRef,
+        canCancel:
+          (isTenant || isLandlord) &&
+          !isDepositPaid &&
+          CANCELLABLE_CONTRACT_STATUSES.includes(contract.status ?? '') &&
+          Boolean(depositAgreement) &&
+          CANCELLABLE_DEPOSIT_STATUSES.includes(depositAgreement?.status ?? ''),
       },
       access,
       ledger,
