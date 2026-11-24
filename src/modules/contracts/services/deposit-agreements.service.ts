@@ -18,6 +18,7 @@ import { Apartment } from '../../properties/schemas/apartment.schema'
 import { validateDepositConsent } from '../utils/deposit-consent.util'
 import { evaluatePayDeposit } from '../flow/flow-guards'
 import { FlowNotificationService } from '../flow/flow-notification.service'
+import { NotificationsService } from '../../notifications/services/notifications.service'
 import { Contract } from '../schemas/contract.schema'
 import { DepositAgreement } from '../schemas/deposit-agreement.schema'
 import { LedgerOutboxService } from '../../fabric/services/ledger-outbox.service'
@@ -54,7 +55,9 @@ export class DepositAgreementsService {
     @Optional()
     private readonly transactionEventService?: RentalTransactionEventService,
     @Optional()
-    private readonly apartmentChangeNotifier?: ApartmentChangeNotifier
+    private readonly apartmentChangeNotifier?: ApartmentChangeNotifier,
+    @Optional()
+    private readonly notificationsService?: NotificationsService
   ) {}
 
   /** Thỏa thuận cọc gắn với một hợp đồng thuê, nếu có. */
@@ -309,10 +312,15 @@ export class DepositAgreementsService {
     return this.repository.save(agreement)
   }
 
+  /**
+   * Hủy hợp đồng trước khi có hiệu lực: chỉ khi cọc chưa được ghi nhận. Hợp đồng liên kết
+   * chuyển `cancelled`, căn hộ mở lại; không phát sinh chế tài cọc vì chưa có khoản cọc.
+   */
   async cancel(
     id: string,
     actorId: string,
-    isStaff = false
+    isStaff = false,
+    reason?: string
   ): Promise<DepositAgreement> {
     const agreement = await this.findById(id)
     if (
@@ -333,8 +341,56 @@ export class DepositAgreementsService {
     agreement.status = 'cancelled'
     const saved = await this.repository.save(agreement)
     await this.releaseReservation(saved)
-    await this.cancelLinkedContract(saved)
+    const contractId = await this.cancelLinkedContract(saved)
+    const note = reason?.trim() || null
+    const actorRole: RentalTransactionActorRole = isStaff
+      ? 'staff'
+      : actorId === saved.tenantId
+        ? 'tenant'
+        : 'landlord'
+    await this.recordTransactionEvent({
+      agreement: saved,
+      contractId,
+      eventType: 'deposit.cancelled',
+      actorRole,
+      actorId,
+      reasonCode: note ? note.slice(0, 120) : null,
+      transitionKey: `deposit:${saved._id.toHexString()}:cancelled`,
+    })
+    await this.notifyCancelled(saved, contractId, actorId, note)
+    await this.apartmentChangeNotifier?.changed()
     return saved
+  }
+
+  /** Báo hai bên (trừ người hủy) rằng hợp đồng chưa có hiệu lực đã bị hủy. */
+  private async notifyCancelled(
+    agreement: DepositAgreement,
+    contractId: string | null,
+    actorId: string,
+    reason: string | null
+  ): Promise<void> {
+    if (!this.notificationsService) return
+    const recipients = [agreement.tenantId, agreement.landlordId].filter(
+      id => id && id !== actorId
+    )
+    const body = `Hợp đồng chưa có hiệu lực đã bị hủy trước khi đặt cọc. Căn hộ được mở lại cho thuê, không bên nào chịu chế tài cọc.${reason ? ` Lý do: ${reason}` : ''}`
+    for (const recipientId of recipients) {
+      try {
+        await this.notificationsService.createNotification(
+          recipientId,
+          'Hợp đồng đã bị hủy',
+          body,
+          'CONTRACT_TERMINATION',
+          {
+            depositAgreementId: agreement._id.toHexString(),
+            ...(contractId ? { contractId } : {}),
+          }
+        )
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        this.logger.warn(`Cancel notification failed: ${message}`)
+      }
+    }
   }
 
   async expire(id: string): Promise<DepositAgreement> {
@@ -598,8 +654,8 @@ export class DepositAgreementsService {
   /** Thỏa thuận cọc đã hủy/hết hạn thì hợp đồng liên kết chưa hiệu lực không được sống tiếp (tránh hợp đồng mồ côi). */
   private async cancelLinkedContract(
     agreement: DepositAgreement
-  ): Promise<void> {
-    if (!this.contractRepository) return
+  ): Promise<string | null> {
+    if (!this.contractRepository) return null
     // Khi cấp phát hồ sơ thuê, liên kết nằm ở HỢP ĐỒNG (contract.depositAgreementId);
     // agreement.linkedLeaseContractId có thể còn null, nên tra theo cả hai phía.
     const contractId = agreement.linkedLeaseContractId
@@ -613,9 +669,10 @@ export class DepositAgreementsService {
       !contract ||
       !PRE_ACTIVE_CONTRACT_STATUSES.includes(contract.status ?? 'draft')
     ) {
-      return
+      return null
     }
     await this.contractRepository.update(contract._id, { status: 'cancelled' })
+    return contract._id.toHexString()
   }
 
   private async releaseReservation(agreement: DepositAgreement): Promise<void> {

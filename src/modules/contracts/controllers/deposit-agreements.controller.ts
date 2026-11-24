@@ -6,6 +6,7 @@ import { RolesGuard } from '../../../common/guards/roles.guard'
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard'
 import type { UserPayload } from '../../auth/interfaces/auth.interface'
 import {
+  CancelDepositAgreementDto,
   ConfirmDepositPaymentDto,
   ConsentDepositAgreementDto,
 } from '../dto/deposit-agreement.dto'
@@ -59,11 +60,12 @@ export class DepositAgreementsController {
   @Roles('tenant', 'landlord', 'staff', 'admin')
   cancel(
     @Param('id') id: string,
-    @CurrentUser() user: UserPayload
+    @CurrentUser() user: UserPayload,
+    @Body() dto: CancelDepositAgreementDto = {}
   ): Promise<DepositAgreement> {
     const isStaff =
       user.roles?.some(role => ['staff', 'admin'].includes(role)) ?? false
-    return this.service.cancel(id, user._id ?? '', isStaff)
+    return this.service.cancel(id, user._id ?? '', isStaff, dto.reason)
   }
 
   @Post(':id/expire')
