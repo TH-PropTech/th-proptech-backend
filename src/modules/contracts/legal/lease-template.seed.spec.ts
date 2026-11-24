@@ -48,6 +48,23 @@ describe('reviewed lease template seed', () => {
     expect(article9.content).toContain('{{moveOutResponseDays}}')
   })
 
+  it('requires refunding the undisputed deposit part and states the platform is only a technical intermediary', () => {
+    const seed = buildReviewedLeaseTemplateSeed('PRIVATE_CIVIL_APARTMENT_LEASE')
+    const article9 = seed.clauses[8]!
+    const article12 = seed.clauses[11]!
+
+    expect(article9.content).toContain(
+      'Bên A vẫn phải hoàn trả cho Bên B phần tiền đặt cọc không có tranh chấp'
+    )
+    expect(article9.content).toContain(
+      'Phần tiền đang tranh chấp do hai Bên tự thỏa thuận'
+    )
+    expect(article12.content).toContain('dịch vụ trung gian kỹ thuật')
+    expect(article12.content).toContain(
+      'không hòa giải, không phân xử, không xét xử'
+    )
+  })
+
   it('uses the shared 07 calendar-day refund wording and drops working days for the deposit', () => {
     const article5 = buildReviewedLeaseTemplateSeed(
       'PRIVATE_CIVIL_APARTMENT_LEASE'

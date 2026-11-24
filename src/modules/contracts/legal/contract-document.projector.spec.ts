@@ -333,7 +333,7 @@ describe('ContractDocumentProjector', () => {
       expect(article5).toContain('07 (bảy) ngày')
       expect(article5).not.toContain('ngày làm việc')
       expect(article5).toContain('qua Ví Mộc')
-      expect(article5).toContain('không nhận và không giữ tiền đặt cọc')
+      expect(article5).toContain('nền tảng không giữ lại tiền đặt cọc')
       expect(article9).toContain('biên bản trả nhà')
       expect(article9).toContain('bảng khấu trừ')
       expect(article9).toContain('cổng thanh toán xác nhận')
@@ -344,7 +344,7 @@ describe('ContractDocumentProjector', () => {
       const article11 = project(snapshotWith()).sections[10]!.content
       expect(article11).toContain('Thỏa thuận chấm dứt')
       expect(article11).toContain('Đơn phương chấm dứt')
-      expect(article11).toContain('phản đối chỉ được ghi nhận')
+      expect(article11).toContain('phản đối được lưu làm chứng cứ')
       const article12 = project(snapshotWith()).sections[11]!.content
       expect(article12).toContain('Trình tự ký')
       expect(article9).toContain('không gửi thêm yêu cầu thêm người ở')
