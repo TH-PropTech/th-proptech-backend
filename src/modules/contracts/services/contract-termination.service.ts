@@ -12,6 +12,7 @@ import { Repository } from 'typeorm'
 import { ObjectId } from 'mongodb'
 import { createHash } from 'node:crypto'
 import { Contract } from '../schemas/contract.schema'
+import { Payment } from '../../payments/schemas/payment.schema'
 import {
   ContractTerminationRequest,
   CONTRACT_TERMINATION_OPEN_STATUSES,
@@ -30,6 +31,10 @@ import {
   validateTerminationEffectiveDate,
 } from '../utils/termination-dates'
 import { renderTerminationNoticePdf } from '../utils/termination-notice-pdf.renderer'
+import {
+  notifyTerminationEffective,
+  waiveRentAfter,
+} from '../utils/termination-effective'
 import { LedgerOutboxService } from '../../fabric/services/ledger-outbox.service'
 import { NotificationsService } from '../../notifications/services/notifications.service'
 import { ContractsService } from './contracts.service'
@@ -68,7 +73,10 @@ export class ContractTerminationService {
     private readonly requestRepository: Repository<ContractTerminationRequest>,
     private readonly contractsService: ContractsService,
     @Optional() private readonly ledgerOutboxService?: LedgerOutboxService,
-    @Optional() private readonly notificationsService?: NotificationsService
+    @Optional() private readonly notificationsService?: NotificationsService,
+    @Optional()
+    @InjectRepository(Payment)
+    private readonly paymentRepository?: Repository<Payment>
   ) {}
 
   /**
@@ -256,8 +264,11 @@ export class ContractTerminationService {
     const savedRequest = await this.requestRepository.save(request)
 
     // Cập nhật hợp đồng để workspace hiển thị nhanh không cần join (D1)
+    // Đề nghị thỏa thuận chưa được đồng ý thì ngày chấm dứt chưa chốt: chỉ ghi khi bên kia
+    // đồng ý (xem accept). Thông báo đơn phương có hiệu lực vào ngày đã chọn nên ghi ngay.
     contract.terminationRequestId = savedRequest._id.toHexString()
-    contract.terminationEffectiveAt = effectiveDate
+    contract.terminationEffectiveAt =
+      input.mode === 'unilateral' ? effectiveDate : null
     await this.contractRepository.save(contract)
 
     // D4: Enqueue ledger outbox
@@ -334,6 +345,10 @@ export class ContractTerminationService {
 
     const saved = await this.requestRepository.save(request)
 
+    // Ngày hiệu lực đã chốt: từ đây hợp đồng mới thể hiện ngày chấm dứt
+    contract.terminationEffectiveAt = saved.effectiveDate
+    await this.contractRepository.save(contract)
+
     await this.enqueueLedgerEvent(
       contract,
       saved,
@@ -356,7 +371,57 @@ export class ContractTerminationService {
       `Bạn đã ký xác nhận đồng ý thỏa thuận chấm dứt hợp đồng, có hiệu lực ngày ${effectiveText}.`
     )
 
+    // Hai bên đã đồng ý và ngày hiệu lực là hôm nay: chấm dứt ngay, không chờ job 1h sáng.
+    // Ngày ở tương lai vẫn do job hằng ngày xử lý.
+    if (
+      startOfDayVietnam(saved.effectiveDate).getTime() <=
+      startOfDayVietnam(new Date()).getTime()
+    ) {
+      return this.applyEffectiveNow(contract, saved)
+    }
+
     return saved
+  }
+
+  /**
+   * Áp dụng hiệu lực ngay (cùng các bước như job hằng ngày). Lỗi ở đây không làm mất việc
+   * đồng ý đã ghi: yêu cầu vẫn `accepted` và job hằng ngày sẽ áp dụng lại.
+   */
+  private async applyEffectiveNow(
+    contract: Contract,
+    request: ContractTerminationRequest
+  ): Promise<ContractTerminationRequest> {
+    const requestId = request._id.toHexString()
+    try {
+      await this.contractsService.applyTermination(contract, {
+        actorId: request.initiatorId,
+        reasonCode: request.groundCode,
+        reason: request.reason,
+        idempotencyKey: `termination-job:${requestId}`,
+        terminationRequestId: requestId,
+        effectiveAt: request.effectiveDate,
+      })
+      if (this.paymentRepository) {
+        await waiveRentAfter(
+          this.paymentRepository,
+          request.contractId,
+          request.effectiveDate
+        )
+      }
+      request.status = 'effective'
+      const effective = await this.requestRepository.save(request)
+      await notifyTerminationEffective(
+        this.notificationsService,
+        effective,
+        contract
+      )
+      return effective
+    } catch (err) {
+      this.logger.warn(
+        `Could not apply termination right after agreement [${requestId}], daily job will retry: ${String(err)}`
+      )
+      return request
+    }
   }
 
   /**
@@ -420,10 +485,13 @@ export class ContractTerminationService {
     if (actorId !== request.initiatorId) {
       throw new ForbiddenException('CONTRACT_TERMINATION_ACCESS_DENIED')
     }
-    if (request.mode !== 'agreement') {
-      throw new BadRequestException('REQUEST_MODE_NOT_AGREEMENT')
-    }
-    if (request.status !== 'pending-counterparty') {
+    // Thu hồi được khi bên kia chưa phản hồi: đề nghị thỏa thuận đang chờ, hoặc thông báo
+    // đơn phương chưa "đã nhận"/"phản đối". Đã có phản hồi hoặc đã chốt thì không rút.
+    const isAgreement = request.mode === 'agreement'
+    const canWithdraw = isAgreement
+      ? request.status === 'pending-counterparty'
+      : request.status === 'delivered' && !request.response
+    if (!canWithdraw) {
       throw new ConflictException('TERMINATION_REQUEST_NOT_PENDING')
     }
 
@@ -439,8 +507,12 @@ export class ContractTerminationService {
     await this.notifyCounterparty(
       contract,
       request.counterpartyId,
-      'Đề nghị thỏa thuận chấm dứt đã được rút lại',
-      'Bên kia đã rút lại đề nghị thỏa thuận chấm dứt hợp đồng. Hợp đồng tiếp tục có hiệu lực.'
+      isAgreement
+        ? 'Đề nghị thỏa thuận chấm dứt đã được rút lại'
+        : 'Thông báo đơn phương chấm dứt đã được thu hồi',
+      isAgreement
+        ? 'Bên kia đã rút lại đề nghị thỏa thuận chấm dứt hợp đồng. Hợp đồng tiếp tục có hiệu lực.'
+        : 'Bên kia đã thu hồi thông báo đơn phương chấm dứt hợp đồng. Hợp đồng tiếp tục có hiệu lực.'
     )
 
     return saved

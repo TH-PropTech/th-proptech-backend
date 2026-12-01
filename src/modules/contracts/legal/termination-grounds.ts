@@ -106,13 +106,15 @@ export const TERMINATION_GROUNDS: readonly TerminationGround[] = [
     roles: ['tenant'],
     modes: ['unilateral'],
   },
-  // Cả hai bên - Không nêu căn cứ
+  // Chỉ khách thuê - Không nêu căn cứ. Chủ nhà không có lựa chọn này: Điều 172 khoản 1
+  // cấm bên cho thuê đơn phương chấm dứt trong thời hạn thuê ngoài các căn cứ khoản 2;
+  // chủ nhà chưa có căn cứ thì đề nghị thỏa thuận chấm dứt (Điều 171 khoản 2 điểm b).
   {
     code: 'NO_STATED_GROUND',
     citation: CIVIL_CODE_2015_NO_STATED_GROUND_BASIS,
     description:
       'Không nêu căn cứ theo luật (áp dụng chế tài phạt cọc và bồi thường thiệt hại)',
-    roles: ['tenant', 'landlord'],
+    roles: ['tenant'],
     modes: ['unilateral'],
   },
 ]

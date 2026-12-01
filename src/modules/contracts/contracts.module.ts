@@ -49,6 +49,7 @@ import { OccupantChangeRequestController } from './controllers/occupant-change-r
 import { OccupantChangeRequestService } from './services/occupant-change-request.service'
 import { DepositConfirmationResolver } from './services/deposit-confirmation.resolver'
 import { ContractTerminationRequest } from './schemas/contract-termination-request.schema'
+import { PaymentAttempt } from '../payments/schemas/payment-attempt.schema'
 import { ContractTerminationService } from './services/contract-termination.service'
 import { ContractTerminationController } from './controllers/contract-termination.controller'
 import { FlowNotificationService } from './flow/flow-notification.service'
@@ -85,6 +86,7 @@ import { WalletsModule } from '../wallets/wallets.module'
       Dispute,
       RentalApplication,
       ContractTerminationRequest,
+      PaymentAttempt,
     ]),
     LegalModule,
     FabricModule,
