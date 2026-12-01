@@ -16,6 +16,7 @@ describe('ContractTerminationService', () => {
   let mockContractsService: any
   let mockLedgerOutbox: any
   let mockNotifications: any
+  let mockPaymentRepo: any
 
   const contractId = new ObjectId().toHexString()
   const tenantId = 'tenant-123'
@@ -76,12 +77,18 @@ describe('ContractTerminationService', () => {
       createNotification: vi.fn().mockResolvedValue(undefined),
     }
 
+    mockPaymentRepo = {
+      find: vi.fn().mockResolvedValue([]),
+      save: vi.fn().mockImplementation(async p => p),
+    }
+
     service = new ContractTerminationService(
       mockContractRepo,
       mockRequestRepo,
       mockContractsService,
       mockLedgerOutbox,
-      mockNotifications
+      mockNotifications,
+      mockPaymentRepo
     )
   })
 
@@ -230,6 +237,49 @@ describe('ContractTerminationService', () => {
       ).rejects.toThrow(BadRequestException)
     })
 
+    it('rejects a landlord unilateral notice without a legal ground', async () => {
+      const futureDate = new Date()
+      futureDate.setDate(futureDate.getDate() + 40)
+
+      await expect(
+        service.create(
+          contractId,
+          {
+            mode: 'unilateral',
+            groundCode: 'NO_STATED_GROUND',
+            reason: 'Muon lay lai nha',
+            effectiveDate: futureDate,
+            idempotencyKey: 'idemp-landlord-no-ground',
+            confirmSignature: true,
+          },
+          landlordId,
+          false
+        )
+      ).rejects.toThrow('TERMINATION_GROUND_NOT_ALLOWED_FOR_ROLE')
+      expect(mockRequestRepo.save).not.toHaveBeenCalled()
+    })
+
+    it('still lets a tenant send a notice without a stated ground', async () => {
+      const futureDate = new Date()
+      futureDate.setDate(futureDate.getDate() + 40)
+
+      const result = await service.create(
+        contractId,
+        {
+          mode: 'unilateral',
+          groundCode: 'NO_STATED_GROUND',
+          reason: 'Chuyen cong tac',
+          effectiveDate: futureDate,
+          idempotencyKey: 'idemp-tenant-no-ground',
+          confirmSignature: true,
+        },
+        tenantId,
+        false
+      )
+
+      expect(result.status).toBe('delivered')
+    })
+
     it('throws 400 when notice period is too short', async () => {
       const tomorrow = new Date()
       tomorrow.setDate(tomorrow.getDate() + 2)
@@ -306,6 +356,32 @@ describe('ContractTerminationService', () => {
       expect(result.deliveredAt).toBeDefined()
       expect(result.noticeDaysApplied).toBe(30)
       expect(activeContract.terminationRequestId).toBe(result._id.toHexString())
+      // Thông báo đơn phương có hiệu lực vào ngày đã chọn: ghi ngày ngay lúc gửi
+      expect(activeContract.terminationEffectiveAt).toEqual(
+        result.effectiveDate
+      )
+    })
+
+    it('keeps terminationEffectiveAt null while an agreement is still pending', async () => {
+      const futureDate = new Date()
+      futureDate.setDate(futureDate.getDate() + 10)
+
+      const result = await service.create(
+        contractId,
+        {
+          mode: 'agreement',
+          groundCode: 'MUTUAL',
+          reason: 'Hai ben dong y cham dut',
+          effectiveDate: futureDate,
+          idempotencyKey: 'idemp-pending-date',
+          confirmSignature: true,
+        },
+        tenantId,
+        false
+      )
+
+      expect(activeContract.terminationRequestId).toBe(result._id.toHexString())
+      expect(activeContract.terminationEffectiveAt).toBeNull()
     })
   })
 
@@ -373,6 +449,103 @@ describe('ContractTerminationService', () => {
         })
       )
     })
+
+    describe('effective immediately when the agreed date is today', () => {
+      const dueTodayRequest = (): void => {
+        agreementReq.effectiveDate = new Date()
+        activeContract.terminationRequestId = requestId
+      }
+
+      it('terminates the contract at once, waives later rent and marks the request effective', async () => {
+        dueTodayRequest()
+        const later = new Date(Date.now() + 40 * 24 * 60 * 60 * 1000)
+        const dueLater = { status: 'unpaid', dueDate: later }
+        const dueBefore = {
+          status: 'unpaid',
+          dueDate: new Date(Date.now() - 1),
+        }
+        mockPaymentRepo.find.mockResolvedValue([dueLater, dueBefore])
+
+        const res = await service.accept(
+          contractId,
+          requestId,
+          { signatureHash: 'a'.repeat(64) },
+          landlordId
+        )
+
+        expect(mockContractsService.applyTermination).toHaveBeenCalledWith(
+          activeContract,
+          expect.objectContaining({
+            actorId: tenantId,
+            reasonCode: 'MUTUAL',
+            terminationRequestId: requestId,
+            effectiveAt: agreementReq.effectiveDate,
+          })
+        )
+        expect(dueLater.status).toBe('waived')
+        expect(dueBefore.status).toBe('unpaid')
+        expect(res.status).toBe('effective')
+        expect(mockNotifications.createNotification).toHaveBeenCalledWith(
+          tenantId,
+          'Hợp đồng đã chấm dứt hiệu lực',
+          expect.any(String),
+          'CONTRACT_TERMINATION_EFFECTIVE',
+          expect.objectContaining({ contractId, requestId })
+        )
+        expect(mockNotifications.createNotification).toHaveBeenCalledWith(
+          landlordId,
+          'Hợp đồng đã chấm dứt hiệu lực',
+          expect.any(String),
+          'CONTRACT_TERMINATION_EFFECTIVE',
+          expect.objectContaining({ contractId, requestId })
+        )
+      })
+
+      it('keeps the request accepted for the daily job when terminating fails', async () => {
+        dueTodayRequest()
+        mockContractsService.applyTermination.mockRejectedValue(
+          new Error('db down')
+        )
+
+        const res = await service.accept(
+          contractId,
+          requestId,
+          { signatureHash: 'a'.repeat(64) },
+          landlordId
+        )
+
+        expect(res.status).toBe('accepted')
+        expect(mockPaymentRepo.find).not.toHaveBeenCalled()
+      })
+
+      it('leaves a future-dated agreement to the daily job', async () => {
+        const res = await service.accept(
+          contractId,
+          requestId,
+          { signatureHash: 'a'.repeat(64) },
+          landlordId
+        )
+
+        expect(res.status).toBe('accepted')
+        expect(mockContractsService.applyTermination).not.toHaveBeenCalled()
+      })
+    })
+
+    it('records the agreed effective date on the contract once accepted', async () => {
+      activeContract.terminationRequestId = requestId
+
+      await service.accept(
+        contractId,
+        requestId,
+        { signatureHash: 'a'.repeat(64) },
+        landlordId
+      )
+
+      expect(activeContract.terminationEffectiveAt).toEqual(
+        agreementReq.effectiveDate
+      )
+      expect(mockContractRepo.save).toHaveBeenCalledWith(activeContract)
+    })
   })
 
   describe('reject and cancel', () => {
@@ -428,6 +601,85 @@ describe('ContractTerminationService', () => {
       await expect(
         service.cancel(contractId, requestId, landlordId)
       ).rejects.toThrow(ForbiddenException)
+    })
+
+    describe('withdrawing a unilateral notice', () => {
+      let notice: ContractTerminationRequest
+
+      beforeEach(() => {
+        notice = {
+          ...agreementReq,
+          mode: 'unilateral',
+          groundCode: 'LNO_172_3_A',
+          status: 'delivered',
+          response: null,
+        } as unknown as ContractTerminationRequest
+        mockRequestRepo.findOne.mockResolvedValue(notice)
+        activeContract.terminationRequestId = requestId
+        activeContract.terminationEffectiveAt = notice.effectiveDate
+      })
+
+      it('lets the sender withdraw a notice nobody has responded to', async () => {
+        const res = await service.cancel(contractId, requestId, tenantId)
+
+        expect(res.status).toBe('cancelled')
+        expect(activeContract.terminationRequestId).toBeNull()
+        expect(activeContract.terminationEffectiveAt).toBeNull()
+        expect(mockNotifications.createNotification).toHaveBeenCalledWith(
+          landlordId,
+          'Thông báo đơn phương chấm dứt đã được thu hồi',
+          expect.any(String),
+          'CONTRACT_TERMINATION',
+          expect.objectContaining({ contractId })
+        )
+      })
+
+      it('forbids the receiving party and strangers from withdrawing', async () => {
+        await expect(
+          service.cancel(contractId, requestId, landlordId)
+        ).rejects.toThrow(ForbiddenException)
+        await expect(
+          service.cancel(contractId, requestId, strangerId)
+        ).rejects.toThrow(ForbiddenException)
+        expect(notice.status).toBe('delivered')
+      })
+
+      it.each([['acknowledged'], ['objection']])(
+        'refuses to withdraw once the receiver has responded (%s)',
+        async kind => {
+          notice.response = {
+            kind,
+            at: new Date(),
+          } as unknown as NonNullable<ContractTerminationRequest['response']>
+
+          await expect(
+            service.cancel(contractId, requestId, tenantId)
+          ).rejects.toThrow(
+            new ConflictException('TERMINATION_REQUEST_NOT_PENDING')
+          )
+          expect(notice.status).toBe('delivered')
+          expect(activeContract.terminationRequestId).toBe(requestId)
+        }
+      )
+
+      it('refuses to withdraw an agreement that is already accepted', async () => {
+        agreementReq.status = 'accepted'
+        mockRequestRepo.findOne.mockResolvedValue(agreementReq)
+
+        await expect(
+          service.cancel(contractId, requestId, tenantId)
+        ).rejects.toThrow(
+          new ConflictException('TERMINATION_REQUEST_NOT_PENDING')
+        )
+      })
+
+      it('refuses to withdraw a notice that is no longer delivered', async () => {
+        notice.status = 'effective'
+
+        await expect(
+          service.cancel(contractId, requestId, tenantId)
+        ).rejects.toThrow(ConflictException)
+      })
     })
   })
 

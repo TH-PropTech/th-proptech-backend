@@ -736,6 +736,109 @@ describe('DepositAgreementsService', () => {
     expect(apartmentRepository.findOne).not.toHaveBeenCalled()
   })
 
+  describe('cancel while the tenant is paying', () => {
+    const HOUR = 60 * 60 * 1000
+    const setup = (
+      attempt: { expiresAt: Date } | null | 'no-repository'
+    ): {
+      cancel: (actor?: string, isStaff?: boolean) => Promise<unknown>
+      attemptFindOne: jest.Mock
+      apartmentRepository: { findOne: jest.Mock; save: jest.Mock }
+      repository: { save: jest.Mock }
+    } => {
+      const apartmentRepository = {
+        findOne: jest.fn().mockResolvedValue(null),
+        save: jest.fn(),
+      }
+      const context = createService(
+        { ...baseAgreement(), status: 'payment-pending' },
+        undefined,
+        apartmentRepository
+      )
+      const attemptFindOne = jest
+        .fn()
+        .mockResolvedValue(attempt === 'no-repository' ? null : attempt)
+      if (attempt !== 'no-repository') {
+        Reflect.set(context.service, 'paymentAttemptRepository', {
+          findOne: attemptFindOne,
+        })
+      }
+      return {
+        cancel: (actor = 'tenant-1', isStaff = false) =>
+          context.service.cancel(agreementId, actor, isStaff),
+        attemptFindOne,
+        apartmentRepository,
+        repository: context.repository,
+      }
+    }
+
+    it('blocks the tenant when a live payment attempt is pending', async () => {
+      const ctx = setup({ expiresAt: new Date(Date.now() + HOUR) })
+
+      await expect(ctx.cancel()).rejects.toThrow(
+        new ConflictException('DEPOSIT_PAYMENT_IN_PROGRESS')
+      )
+      expect(ctx.repository.save).not.toHaveBeenCalled()
+      expect(ctx.apartmentRepository.findOne).not.toHaveBeenCalled()
+    })
+
+    it('blocks the landlord and staff too', async () => {
+      const ctx = setup({ expiresAt: new Date(Date.now() + HOUR) })
+
+      await expect(ctx.cancel('landlord-1')).rejects.toThrow(
+        'DEPOSIT_PAYMENT_IN_PROGRESS'
+      )
+      await expect(ctx.cancel('staff-1', true)).rejects.toThrow(
+        'DEPOSIT_PAYMENT_IN_PROGRESS'
+      )
+    })
+
+    it('looks up only pending deposit attempts of this agreement', async () => {
+      const ctx = setup({ expiresAt: new Date(Date.now() + HOUR) })
+
+      await ctx.cancel().catch(() => undefined)
+
+      expect(ctx.attemptFindOne).toHaveBeenCalledWith({
+        where: {
+          paymentId: agreementId,
+          paymentType: 'deposit',
+          status: 'pending',
+        },
+      })
+    })
+
+    it('allows cancel when the pending attempt already expired (abandoned payment)', async () => {
+      const ctx = setup({ expiresAt: new Date(Date.now() - HOUR) })
+
+      const result = (await ctx.cancel()) as { status: string }
+
+      expect(result.status).toBe('cancelled')
+    })
+
+    it('allows cancel when there is no pending attempt', async () => {
+      const ctx = setup(null)
+
+      const result = (await ctx.cancel()) as { status: string }
+
+      expect(result.status).toBe('cancelled')
+    })
+
+    it('allows cancel when the attempt repository is not wired (Optional)', async () => {
+      const ctx = setup('no-repository')
+
+      const result = (await ctx.cancel()) as { status: string }
+
+      expect(result.status).toBe('cancelled')
+    })
+
+    it('still rejects strangers with 403 before looking at payments', async () => {
+      const ctx = setup({ expiresAt: new Date(Date.now() + HOUR) })
+
+      await expect(ctx.cancel('stranger')).rejects.toThrow(ForbiddenException)
+      expect(ctx.attemptFindOne).not.toHaveBeenCalled()
+    })
+  })
+
   it.each([
     [
       'an active lease',

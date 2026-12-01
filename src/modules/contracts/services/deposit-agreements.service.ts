@@ -22,6 +22,7 @@ import { NotificationsService } from '../../notifications/services/notifications
 import { Contract } from '../schemas/contract.schema'
 import { DepositAgreement } from '../schemas/deposit-agreement.schema'
 import { LedgerOutboxService } from '../../fabric/services/ledger-outbox.service'
+import { PaymentAttempt } from '../../payments/schemas/payment-attempt.schema'
 import { ContractsService } from './contracts.service'
 import { RentalTransactionEventService } from '../../rental/services/rental-transaction-event.service'
 import type { RentalTransactionActorRole } from '../../rental/schemas/rental-transaction-event.schema'
@@ -57,7 +58,10 @@ export class DepositAgreementsService {
     @Optional()
     private readonly apartmentChangeNotifier?: ApartmentChangeNotifier,
     @Optional()
-    private readonly notificationsService?: NotificationsService
+    private readonly notificationsService?: NotificationsService,
+    @Optional()
+    @InjectRepository(PaymentAttempt)
+    private readonly paymentAttemptRepository?: Repository<PaymentAttempt>
   ) {}
 
   /** Thỏa thuận cọc gắn với một hợp đồng thuê, nếu có. */
@@ -338,6 +342,7 @@ export class DepositAgreementsService {
       throw new ConflictException('DEPOSIT_CANCELLATION_NOT_ALLOWED')
     }
     if (agreement.status === 'expired') return agreement
+    await this.assertNoLivePaymentAttempt(agreement)
     agreement.status = 'cancelled'
     const saved = await this.repository.save(agreement)
     await this.releaseReservation(saved)
@@ -360,6 +365,27 @@ export class DepositAgreementsService {
     await this.notifyCancelled(saved, contractId, actorId, note)
     await this.apartmentChangeNotifier?.changed()
     return saved
+  }
+
+  /**
+   * Khách đang trả cọc (lượt thanh toán còn hạn) thì không hủy: cổng báo thành công sau đó sẽ
+   * gặp thỏa thuận đã hủy, tiền đã trừ mà căn hộ đã nhả. Lượt hết hạn/bỏ dở thì vẫn hủy được,
+   * nên không cần job quét.
+   */
+  private async assertNoLivePaymentAttempt(
+    agreement: DepositAgreement
+  ): Promise<void> {
+    if (!this.paymentAttemptRepository) return
+    const live = await this.paymentAttemptRepository.findOne({
+      where: {
+        paymentId: agreement._id.toHexString(),
+        paymentType: 'deposit',
+        status: 'pending',
+      },
+    })
+    if (live && live.expiresAt.getTime() > Date.now()) {
+      throw new ConflictException('DEPOSIT_PAYMENT_IN_PROGRESS')
+    }
   }
 
   /** Báo hai bên (trừ người hủy) rằng hợp đồng chưa có hiệu lực đã bị hủy. */

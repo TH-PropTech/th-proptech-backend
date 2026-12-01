@@ -11,6 +11,10 @@ import { ContractsService } from '../../contracts/services/contracts.service'
 import { Payment } from '../../payments/schemas/payment.schema'
 import { NotificationsService } from '../../notifications/services/notifications.service'
 import { startOfDayVietnam } from '../../contracts/utils/termination-dates'
+import {
+  notifyTerminationEffective,
+  waiveRentAfter,
+} from '../../contracts/utils/termination-effective'
 
 @Injectable()
 export class ContractTerminationJob extends BaseJob {
@@ -95,51 +99,22 @@ export class ContractTerminationJob extends BaseJob {
     }
 
     // 2. Chuyển các kỳ tiền thuê unpaid có dueDate > effectiveDate sang waived
-    const unpaidPayments = await this.paymentRepo.find({
-      where: {
-        contractId: request.contractId,
-        status: 'unpaid',
-      },
-    })
-
-    for (const payment of unpaidPayments) {
-      if (
-        payment.dueDate &&
-        new Date(payment.dueDate).getTime() >
-          new Date(request.effectiveDate).getTime()
-      ) {
-        payment.status = 'waived'
-        await this.paymentRepo.save(payment)
-      }
-    }
+    await waiveRentAfter(
+      this.paymentRepo,
+      request.contractId,
+      request.effectiveDate
+    )
 
     // 3. Chuyển request sang effective
     request.status = 'effective'
     await this.requestRepo.save(request)
 
     // 4. Gửi thông báo cho hai bên
-    await this.notifyBoth(request, contract, requestIdStr)
+    await notifyTerminationEffective(
+      this.notificationsService,
+      request,
+      contract
+    )
     return true
-  }
-
-  private async notifyBoth(
-    request: ContractTerminationRequest,
-    contract: Contract,
-    requestIdStr: string
-  ): Promise<void> {
-    if (!this.notificationsService) return
-    for (const recipientId of [request.initiatorId, request.counterpartyId]) {
-      try {
-        await this.notificationsService.createNotification(
-          recipientId,
-          'Hợp đồng đã chấm dứt hiệu lực',
-          `Hợp đồng ${contract.contractCode || ''} đã chính thức chấm dứt hiệu lực vào ngày ${request.effectiveDate.toLocaleDateString('vi-VN')}. Vui lòng phối hợp thực hiện biên bản trả nhà và quyết toán cọc.`,
-          'CONTRACT_TERMINATION_EFFECTIVE',
-          { contractId: request.contractId, requestId: requestIdStr }
-        )
-      } catch (err) {
-        this.logger.warn(`Could not send notification: ${String(err)}`)
-      }
-    }
   }
 }

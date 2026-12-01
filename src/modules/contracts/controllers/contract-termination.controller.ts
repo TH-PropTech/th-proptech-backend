@@ -147,7 +147,8 @@ export class ContractTerminationController {
   @Post('termination-requests/:rid/cancel')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Người khởi tạo tự hủy đề nghị thỏa thuận đang chờ',
+    summary:
+      'Người gửi thu hồi đề nghị thỏa thuận đang chờ hoặc thông báo đơn phương chưa được phản hồi',
   })
   @ApiOkResponse({ type: ContractTerminationRequest })
   @ApiConflictResponse({ description: 'TERMINATION_REQUEST_NOT_PENDING' })

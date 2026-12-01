@@ -27,7 +27,8 @@ describe('termination-grounds', () => {
     expect(codes).toContain('LNO_172_2_D')
     expect(codes).toContain('LNO_172_2_DD')
     expect(codes).toContain('LNO_172_2_E')
-    expect(codes).toContain('NO_STATED_GROUND')
+    // Điều 172.1: chủ nhà không được đơn phương chấm dứt ngoài các căn cứ 172.2
+    expect(codes).not.toContain('NO_STATED_GROUND')
     expect(codes).not.toContain('LNO_172_3_A')
     expect(codes).not.toContain('LNO_172_3_B')
     expect(codes).not.toContain('LNO_172_3_C')
@@ -86,7 +87,7 @@ describe('termination-grounds', () => {
     ).toBe(true)
     expect(
       isGroundAllowedForRole('NO_STATED_GROUND', 'landlord', 'unilateral')
-    ).toBe(true)
+    ).toBe(false)
     expect(
       isGroundAllowedForRole('NO_STATED_GROUND', 'tenant', 'agreement')
     ).toBe(false)
