@@ -38,6 +38,7 @@ import {
 import { LedgerOutboxService } from '../../fabric/services/ledger-outbox.service'
 import { NotificationsService } from '../../notifications/services/notifications.service'
 import { ContractsService } from './contracts.service'
+import { isTerminableContract } from '../utils/terminable-contract'
 
 export interface CreateTerminationRequestInput {
   mode: TerminationMode
@@ -134,7 +135,7 @@ export class ContractTerminationService {
     if (!initiatorRole) {
       throw new ForbiddenException('CONTRACT_TERMINATION_ACCESS_DENIED')
     }
-    if (contract.status !== 'active') {
+    if (!isTerminableContract(contract)) {
       throw new ConflictException('CONTRACT_TERMINATION_REQUIRES_ACTIVE')
     }
 
@@ -316,7 +317,7 @@ export class ContractTerminationService {
     if (request.status !== 'pending-counterparty') {
       throw new ConflictException('TERMINATION_REQUEST_NOT_PENDING')
     }
-    if (contract.status !== 'active') {
+    if (!isTerminableContract(contract)) {
       throw new ConflictException('CONTRACT_TERMINATION_REQUIRES_ACTIVE')
     }
     if (

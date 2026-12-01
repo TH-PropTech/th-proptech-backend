@@ -378,6 +378,71 @@ describe('ContractViewService', () => {
     expect(landlordView.actions.canPayDeposit).toBe(false)
   })
 
+  describe('canTerminate follows the signing and deposit state', () => {
+    const terminateView = async (
+      overrides: Partial<Contract>
+    ): Promise<boolean[]> => {
+      const agreementId = new ObjectId()
+      contractRepo.findOne.mockResolvedValue({
+        ...mockContract,
+        depositAgreementId: agreementId.toHexString(),
+        depositPaidAt: null,
+        ...overrides,
+      } as Contract)
+      kycService.findByUserId.mockResolvedValue(null)
+      depositAgreementRepo.findOne.mockResolvedValue({
+        _id: agreementId,
+        agreementCode: 'DPA-2026-TERM',
+        amount: 30000000,
+        contentRevision: 1,
+        contentHash: 'deposit-content-hash',
+        status: 'accepted',
+        tenantConsent: null,
+      } as DepositAgreement)
+      const tenant = await service.getForActor(
+        validContractId,
+        'user-tenant-1',
+        false
+      )
+      const landlord = await service.getForActor(
+        validContractId,
+        'user-landlord-1',
+        false
+      )
+      return [tenant.actions.canTerminate, landlord.actions.canTerminate]
+    }
+
+    it('offers terminate to both parties once both signed, before the deposit', async () => {
+      expect(
+        await terminateView({
+          status: 'fully-signed-pending-deposit',
+          signedByTenant: true,
+          signedByLandlord: true,
+        })
+      ).toEqual([true, true])
+    })
+
+    it('keeps it hidden while only one party signed (that is cancel territory)', async () => {
+      expect(
+        await terminateView({
+          status: 'awaiting-signature',
+          signedByTenant: true,
+          signedByLandlord: false,
+        })
+      ).toEqual([false, false])
+    })
+
+    it('offers terminate on an active contract', async () => {
+      expect(
+        await terminateView({
+          status: 'active',
+          signedByTenant: true,
+          signedByLandlord: true,
+        })
+      ).toEqual([true, true])
+    })
+  })
+
   describe('canCancel follows the signing state', () => {
     const agreementId = new ObjectId()
     const cancelView = async (

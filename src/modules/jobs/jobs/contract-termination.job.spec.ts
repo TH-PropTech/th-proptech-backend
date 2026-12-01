@@ -124,6 +124,40 @@ describe('ContractTerminationJob', () => {
     expect(mockNotificationsService.createNotification).toHaveBeenCalledTimes(2)
   })
 
+  it('also terminates a contract that was signed by both parties but never paid the deposit', async () => {
+    const request = {
+      _id: new ObjectId(requestId),
+      contractId,
+      mode: 'agreement',
+      initiatorId: tenantId,
+      counterpartyId: landlordId,
+      groundCode: 'MUTUAL',
+      reason: 'Hai bên thỏa thuận',
+      effectiveDate: new Date('2026-11-10T00:00:00Z'),
+      status: 'accepted',
+    } as unknown as ContractTerminationRequest
+    mockRequestRepo.find.mockResolvedValue([request])
+    const contract = {
+      _id: new ObjectId(contractId),
+      status: 'fully-signed-pending-deposit',
+      signedByTenant: true,
+      signedByLandlord: true,
+      tenantId,
+      landlordId,
+    } as unknown as Contract
+    mockContractRepo.findOne.mockResolvedValue(contract)
+    mockPaymentRepo.find.mockResolvedValue([])
+
+    const processed = await job.run(new Date('2026-11-10T08:00:00Z'))
+
+    expect(processed).toBe(1)
+    expect(mockContractsService.applyTermination).toHaveBeenCalledWith(
+      contract,
+      expect.objectContaining({ terminationRequestId: requestId })
+    )
+    expect(request.status).toBe('effective')
+  })
+
   it('skips requests whose effectiveDate is in the future', async () => {
     const futureDate = new Date('2026-11-20T00:00:00Z')
     const today = new Date('2026-11-10T08:00:00Z')

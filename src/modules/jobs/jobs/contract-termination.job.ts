@@ -11,6 +11,7 @@ import { ContractsService } from '../../contracts/services/contracts.service'
 import { Payment } from '../../payments/schemas/payment.schema'
 import { NotificationsService } from '../../notifications/services/notifications.service'
 import { startOfDayVietnam } from '../../contracts/utils/termination-dates'
+import { isTerminableContract } from '../../contracts/utils/terminable-contract'
 import {
   notifyTerminationEffective,
   waiveRentAfter,
@@ -79,7 +80,7 @@ export class ContractTerminationJob extends BaseJob {
     const requestIdStr = request._id.toHexString()
 
     // 1. Chấm dứt hợp đồng (idempotent, không nhả căn)
-    if (contract.status === 'active') {
+    if (isTerminableContract(contract)) {
       await this.contractsService.applyTermination(contract, {
         actorId: request.initiatorId,
         reasonCode: request.groundCode,

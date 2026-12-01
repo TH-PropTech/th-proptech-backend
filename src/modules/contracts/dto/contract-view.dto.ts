@@ -396,6 +396,13 @@ export class ContractActionsViewDto {
       'Bên tham gia được hủy hợp đồng: hợp đồng chưa có hiệu lực và cọc chưa được ghi nhận.',
   })
   canCancel!: boolean
+
+  @ApiProperty({
+    default: false,
+    description:
+      'Bên tham gia được chấm dứt hợp đồng: đang hiệu lực, hoặc đã ký đủ nhưng cọc chưa được ghi nhận.',
+  })
+  canTerminate!: boolean
 }
 
 export class ContractAccessViewDto {

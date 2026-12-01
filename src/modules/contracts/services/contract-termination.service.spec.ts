@@ -152,6 +152,44 @@ describe('ContractTerminationService', () => {
       ).rejects.toThrow(ConflictException)
     })
 
+    const proposal = {
+      mode: 'agreement' as const,
+      groundCode: 'MUTUAL' as const,
+      reason: 'Hai bên thỏa thuận',
+      effectiveDate: new Date(),
+      idempotencyKey: 'idemp-signed',
+      confirmSignature: true,
+    }
+
+    it('lets either party open a termination once both signed but the deposit is unpaid', async () => {
+      Object.assign(activeContract, {
+        status: 'fully-signed-pending-deposit',
+        signedByTenant: true,
+        signedByLandlord: true,
+      })
+
+      const request = await service.create(
+        contractId,
+        proposal,
+        tenantId,
+        false
+      )
+
+      expect(request.status).toBe('pending-counterparty')
+    })
+
+    it('keeps a contract signed by only one party cancel-only (409)', async () => {
+      Object.assign(activeContract, {
+        status: 'awaiting-signature',
+        signedByTenant: true,
+        signedByLandlord: false,
+      })
+
+      await expect(
+        service.create(contractId, proposal, tenantId, false)
+      ).rejects.toThrow('CONTRACT_TERMINATION_REQUIRES_ACTIVE')
+    })
+
     it('throws 403 if stranger tries to create', async () => {
       await expect(
         service.create(

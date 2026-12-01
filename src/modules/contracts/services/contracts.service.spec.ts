@@ -1042,6 +1042,135 @@ describe('ContractsService.terminateContract open termination requests (B2)', ()
   })
 })
 
+describe('ContractsService.applyTermination of a signed-but-unpaid contract', () => {
+  function setup(options?: {
+    attempt?: { expiresAt: Date } | null
+    status?: string
+    signedByLandlord?: boolean
+  }): {
+    service: ContractsService
+    contract: Contract
+    agreement: { status: string }
+    apartment: { status: string; rentalReservation: unknown }
+    contractRepository: { save: jest.Mock }
+    depositAgreementRepository: { findOne: jest.Mock; save: jest.Mock }
+  } {
+    const apartment = {
+      status: 'unavailable',
+      isVerified: false,
+      rentalReservation: { applicationId: 'app-1' } as unknown,
+    }
+    const agreement = { _id: new ObjectId(), status: 'accepted' }
+    const contract = {
+      _id: new ObjectId('507f1f77bcf86cd799439011'),
+      propertyId: '507f1f77bcf86cd799439012',
+      rentalApplicationId: 'app-1',
+      depositAgreementId: agreement._id.toHexString(),
+      status: options?.status ?? 'fully-signed-pending-deposit',
+      signedByTenant: true,
+      signedByLandlord: options?.signedByLandlord ?? true,
+      tenantId: 'tenant-1',
+      landlordId: 'landlord-1',
+    } as unknown as Contract
+    const contractRepository = {
+      save: jest.fn((v: unknown): Promise<unknown> => Promise.resolve(v)),
+    }
+    const depositAgreementRepository = {
+      findOne: jest.fn().mockResolvedValue(agreement),
+      save: jest.fn((v: unknown): Promise<unknown> => Promise.resolve(v)),
+    }
+    const service = Object.create(
+      ContractsService.prototype
+    ) as ContractsService
+    Reflect.set(service, 'contractRepository', contractRepository)
+    Reflect.set(
+      service,
+      'depositAgreementRepository',
+      depositAgreementRepository
+    )
+    Reflect.set(service, 'apartmentRepository', {
+      findOne: jest.fn().mockResolvedValue(apartment),
+      save: jest.fn((v: unknown): Promise<unknown> => Promise.resolve(v)),
+    })
+    Reflect.set(service, 'ledgerOutboxService', {
+      enqueue: jest.fn().mockResolvedValue({}),
+    })
+    Reflect.set(service, 'paymentAttemptRepository', {
+      findOne: jest.fn().mockResolvedValue(options?.attempt ?? null),
+    })
+    return {
+      service,
+      contract,
+      agreement,
+      apartment,
+      contractRepository,
+      depositAgreementRepository,
+    }
+  }
+  const terminate = (s: ContractsService, c: Contract): Promise<Contract> =>
+    s.applyTermination(c, {
+      actorId: 'landlord-1',
+      reasonCode: 'MUTUAL',
+      reason: 'Hai bên thỏa thuận',
+      idempotencyKey: 'k1',
+    })
+
+  it('terminates it, cancels the unpaid deposit and reopens the apartment at once', async () => {
+    const { service, contract, agreement, apartment } = setup()
+
+    const result = await terminate(service, contract)
+
+    expect(result.status).toBe('terminated')
+    expect(agreement.status).toBe('cancelled')
+    expect(apartment.status).toBe('available')
+    expect(apartment.rentalReservation).toBeNull()
+  })
+
+  it('refuses while the tenant has a live deposit payment attempt', async () => {
+    const { service, contract, agreement, contractRepository } = setup({
+      attempt: { expiresAt: new Date(Date.now() + 60_000) },
+    })
+
+    await expect(terminate(service, contract)).rejects.toThrow(
+      'DEPOSIT_PAYMENT_IN_PROGRESS'
+    )
+    expect(contract.status).toBe('fully-signed-pending-deposit')
+    expect(agreement.status).toBe('accepted')
+    expect(contractRepository.save).not.toHaveBeenCalled()
+  })
+
+  it('ignores an expired (abandoned) payment attempt', async () => {
+    const { service, contract } = setup({
+      attempt: { expiresAt: new Date(Date.now() - 60_000) },
+    })
+
+    const result = await terminate(service, contract)
+
+    expect(result.status).toBe('terminated')
+  })
+
+  it('still requires both signatures', async () => {
+    const { service, contract } = setup({
+      status: 'awaiting-signature',
+      signedByLandlord: false,
+    })
+
+    await expect(terminate(service, contract)).rejects.toThrow(
+      'CONTRACT_TERMINATION_REQUIRES_ACTIVE'
+    )
+  })
+
+  it('leaves the deposit agreement alone for an active contract', async () => {
+    const { service, contract, depositAgreementRepository } = setup({
+      status: 'active',
+    })
+
+    await terminate(service, contract)
+
+    expect(depositAgreementRepository.save).not.toHaveBeenCalled()
+  })
+})
+
 describe('ContractsService activation', () => {
   it('queues activation and generates an idempotent rent schedule after the second signature', async () => {
     const contract = {
