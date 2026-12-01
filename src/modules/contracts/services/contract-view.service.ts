@@ -56,6 +56,7 @@ const ARTIFACT_VERIFIED_TTL_MS = 5 * 60 * 1000
 const ARTIFACT_VERIFIED_MAX_ENTRIES = 500
 /** Hủy hợp đồng chỉ khi chưa có hiệu lực (khớp DepositAgreementsService.cancel). */
 // Hủy chỉ khi chưa ký đủ: ký đủ là hợp đồng đã giao kết (BLDS 2015 Điều 400, 401), chỉ còn chấm dứt.
+import { isTerminableContract } from '../utils/terminable-contract'
 const CANCELLABLE_CONTRACT_STATUSES: readonly string[] = [
   'draft',
   'deposit-pending',
@@ -637,6 +638,8 @@ export class ContractViewService {
           (isStaff || isLandlord) &&
           Boolean(contract.contentLockedHash) &&
           !contract.artifactRef,
+        canTerminate:
+          (isTenant || isLandlord) && isTerminableContract(contract),
         canCancel:
           (isTenant || isLandlord) &&
           !isDepositPaid &&

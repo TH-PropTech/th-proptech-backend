@@ -73,6 +73,11 @@ import {
 } from '../commercial/resolve-late-penalty-rate'
 import { MoveInSettlementsService } from '../../rental/services/move-in-settlements.service'
 import { isTerminatedBeforeMoveIn } from '../../rental/utils/move-out.util'
+import {
+  isSignedUnpaid,
+  isTerminableContract,
+} from '../utils/terminable-contract'
+import { PaymentAttempt } from '../../payments/schemas/payment-attempt.schema'
 import { ContractLayoutService } from '../layout/contract-layout.service'
 import { RentalTransactionEventService } from '../../rental/services/rental-transaction-event.service'
 import type { RentalTransactionActorRole } from '../../rental/schemas/rental-transaction-event.schema'
@@ -227,7 +232,10 @@ export class ContractsService {
     private readonly moveOutHandoverRepository?: Repository<MoveOutHandover>,
     @Optional()
     @InjectRepository(DepositSettlementStatement)
-    private readonly depositStatementRepository?: Repository<DepositSettlementStatement>
+    private readonly depositStatementRepository?: Repository<DepositSettlementStatement>,
+    @Optional()
+    @InjectRepository(PaymentAttempt)
+    private readonly paymentAttemptRepository?: Repository<PaymentAttempt>
   ) {}
 
   private async recordTransactionEvent(input: {
@@ -1173,7 +1181,7 @@ export class ContractsService {
       await this.enqueueTerminationLedgerEvent(contract, actorId)
       return contract
     }
-    if (contract.status !== 'active') {
+    if (!isTerminableContract(contract)) {
       throw new ConflictException('CONTRACT_TERMINATION_REQUIRES_ACTIVE')
     }
 
@@ -1216,9 +1224,14 @@ export class ContractsService {
       throw new ConflictException('CONTRACT_ALREADY_TERMINATED')
     }
 
-    if (contract.status !== 'active') {
+    if (!isTerminableContract(contract)) {
       throw new ConflictException('CONTRACT_TERMINATION_REQUIRES_ACTIVE')
     }
+    // Đã ký đủ nhưng chưa cọc: thỏa thuận cọc chưa trả cũng phải đóng và căn hộ phải nhả.
+    const wasSignedUnpaid = isSignedUnpaid(contract)
+    const unpaidAgreement = wasSignedUnpaid
+      ? await this.findUnpaidDepositAgreement(contract)
+      : null
 
     const terminatedAt = input.effectiveAt ?? new Date()
     const reasonHash = crypto
@@ -1257,8 +1270,16 @@ export class ContractsService {
     const moveOutDone = await this.moveOutHandoverRepository?.findOne({
       where: { contractId: contract._id.toHexString(), status: 'completed' },
     })
-    if (isTerminatedBeforeMoveIn(contract.status, moveIn) || moveOutDone) {
+    if (
+      wasSignedUnpaid ||
+      isTerminatedBeforeMoveIn(contract.status, moveIn) ||
+      moveOutDone
+    ) {
       await this.releaseApartmentForContract(contract)
+    }
+    if (unpaidAgreement) {
+      unpaidAgreement.status = 'cancelled'
+      await this.depositAgreementRepository.save(unpaidAgreement)
     }
     await this.enqueueTerminationLedgerEvent(contract, input.actorId, {
       reasonCode: normalizedReasonCode,
@@ -1266,6 +1287,37 @@ export class ContractsService {
       terminatedAt,
     })
     return contract
+  }
+
+  /**
+   * Thỏa thuận cọc chưa trả của hợp đồng ký đủ: đang có lượt thanh toán còn hạn thì không chấm dứt
+   * (cổng báo thành công sau đó sẽ gặp thỏa thuận đã hủy). Lượt hết hạn/bỏ dở không chặn.
+   */
+  private async findUnpaidDepositAgreement(
+    contract: Contract
+  ): Promise<DepositAgreement | null> {
+    const agreementId = contract.depositAgreementId
+    if (!agreementId || !ObjectId.isValid(agreementId)) return null
+    const agreement = await this.depositAgreementRepository.findOne({
+      where: { _id: new ObjectId(agreementId) },
+    })
+    if (
+      !agreement ||
+      !['draft', 'accepted', 'payment-pending'].includes(agreement.status)
+    ) {
+      return null
+    }
+    const live = await this.paymentAttemptRepository?.findOne({
+      where: {
+        paymentId: agreement._id.toHexString(),
+        paymentType: 'deposit',
+        status: 'pending',
+      },
+    })
+    if (live && live.expiresAt.getTime() > Date.now()) {
+      throw new ConflictException('DEPOSIT_PAYMENT_IN_PROGRESS')
+    }
+    return agreement
   }
 
   /**
