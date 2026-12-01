@@ -369,6 +369,71 @@ describe('DepositAgreementsService', () => {
 
       expect(update).not.toHaveBeenCalled()
     })
+
+    describe('once both parties have signed', () => {
+      const setupSigned = (
+        signed: { signedByTenant: boolean; signedByLandlord: boolean },
+        actor = 'tenant-1',
+        isStaff = false
+      ): { cancel: () => Promise<unknown>; update: jest.Mock } => {
+        const agreement = baseAgreement()
+        const update = jest.fn().mockResolvedValue({ affected: 1 })
+        const contract = {
+          _id: contractId,
+          status: 'awaiting-signature',
+          ...signed,
+        }
+        const contractRepository = {
+          findOne: jest.fn().mockResolvedValue(contract),
+          update,
+        }
+        const { service } = createService(
+          agreement,
+          undefined,
+          undefined,
+          contractRepository
+        )
+        return {
+          cancel: () => service.cancel(String(agreement._id), actor, isStaff),
+          update,
+        }
+      }
+
+      it.each([
+        ['tenant-1', 'tenant'],
+        ['landlord-1', 'landlord'],
+      ])('refuses the %s with CONTRACT_ALREADY_FULLY_SIGNED', async actor => {
+        const { cancel, update } = setupSigned(
+          { signedByTenant: true, signedByLandlord: true },
+          actor
+        )
+
+        await expect(cancel()).rejects.toThrow('CONTRACT_ALREADY_FULLY_SIGNED')
+        expect(update).not.toHaveBeenCalled()
+      })
+
+      it.each([
+        [{ signedByTenant: false, signedByLandlord: false }],
+        [{ signedByTenant: true, signedByLandlord: false }],
+        [{ signedByTenant: false, signedByLandlord: true }],
+      ])('still lets a party cancel when only %j has signed', async signed => {
+        const { cancel, update } = setupSigned(signed)
+
+        await cancel()
+
+        expect(update).toHaveBeenCalledWith(contractId, { status: 'cancelled' })
+      })
+
+      it('keeps the staff override for operations', async () => {
+        const { cancel } = setupSigned(
+          { signedByTenant: true, signedByLandlord: true },
+          'staff-1',
+          true
+        )
+
+        await expect(cancel()).resolves.toBeDefined()
+      })
+    })
   })
 
   it('records who cancelled and notifies only the other party with the reason', async () => {

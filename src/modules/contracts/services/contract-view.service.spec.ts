@@ -378,6 +378,69 @@ describe('ContractViewService', () => {
     expect(landlordView.actions.canPayDeposit).toBe(false)
   })
 
+  describe('canCancel follows the signing state', () => {
+    const agreementId = new ObjectId()
+    const cancelView = async (
+      overrides: Partial<Contract>
+    ): Promise<boolean[]> => {
+      contractRepo.findOne.mockResolvedValue({
+        ...mockContract,
+        status: 'awaiting-signature',
+        depositAgreementId: agreementId.toHexString(),
+        depositPaidAt: null,
+        ...overrides,
+      } as Contract)
+      kycService.findByUserId.mockResolvedValue(null)
+      depositAgreementRepo.findOne.mockResolvedValue({
+        _id: agreementId,
+        agreementCode: 'DPA-2026-CANCEL',
+        amount: 30000000,
+        contentRevision: 1,
+        contentHash: 'deposit-content-hash',
+        status: 'draft',
+        tenantConsent: null,
+      } as DepositAgreement)
+      const tenant = await service.getForActor(
+        validContractId,
+        'user-tenant-1',
+        false
+      )
+      const landlord = await service.getForActor(
+        validContractId,
+        'user-landlord-1',
+        false
+      )
+      return [tenant.actions.canCancel, landlord.actions.canCancel]
+    }
+
+    it.each([
+      ['nobody has signed', { signedByTenant: false, signedByLandlord: false }],
+      [
+        'only the tenant signed',
+        { signedByTenant: true, signedByLandlord: false },
+      ],
+      [
+        'only the landlord signed',
+        { signedByTenant: false, signedByLandlord: true },
+      ],
+    ])('lets both parties cancel when %s', async (_name, signed) => {
+      expect(await cancelView(signed as Partial<Contract>)).toEqual([
+        true,
+        true,
+      ])
+    })
+
+    it('stops offering cancel once both parties have signed', async () => {
+      expect(
+        await cancelView({
+          status: 'fully-signed-pending-deposit',
+          signedByTenant: true,
+          signedByLandlord: true,
+        })
+      ).toEqual([false, false])
+    })
+  })
+
   it('projects the same flow stages but role-specific nextActions for tenant, landlord and staff', async () => {
     const agreementId = new ObjectId()
     contractRepo.findOne.mockResolvedValue({

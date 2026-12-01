@@ -55,11 +55,11 @@ import {
 const ARTIFACT_VERIFIED_TTL_MS = 5 * 60 * 1000
 const ARTIFACT_VERIFIED_MAX_ENTRIES = 500
 /** Hủy hợp đồng chỉ khi chưa có hiệu lực (khớp DepositAgreementsService.cancel). */
+// Hủy chỉ khi chưa ký đủ: ký đủ là hợp đồng đã giao kết (BLDS 2015 Điều 400, 401), chỉ còn chấm dứt.
 const CANCELLABLE_CONTRACT_STATUSES: readonly string[] = [
   'draft',
   'deposit-pending',
   'awaiting-signature',
-  'fully-signed-pending-deposit',
 ]
 const CANCELLABLE_DEPOSIT_STATUSES: readonly string[] = [
   'draft',
@@ -640,6 +640,7 @@ export class ContractViewService {
         canCancel:
           (isTenant || isLandlord) &&
           !isDepositPaid &&
+          !(contract.signedByTenant && contract.signedByLandlord) &&
           CANCELLABLE_CONTRACT_STATUSES.includes(contract.status ?? '') &&
           Boolean(depositAgreement) &&
           CANCELLABLE_DEPOSIT_STATUSES.includes(depositAgreement?.status ?? ''),

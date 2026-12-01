@@ -342,6 +342,7 @@ export class DepositAgreementsService {
       throw new ConflictException('DEPOSIT_CANCELLATION_NOT_ALLOWED')
     }
     if (agreement.status === 'expired') return agreement
+    await this.assertNotFullySigned(agreement, isStaff)
     await this.assertNoLivePaymentAttempt(agreement)
     agreement.status = 'cancelled'
     const saved = await this.repository.save(agreement)
@@ -365,6 +366,22 @@ export class DepositAgreementsService {
     await this.notifyCancelled(saved, contractId, actorId, note)
     await this.apartmentChangeNotifier?.changed()
     return saved
+  }
+
+  /**
+   * Hai bên đã ký đủ thì hợp đồng đã giao kết và ràng buộc (BLDS 2015 Điều 400, 401): không còn
+   * "hủy", chỉ chấm dứt theo Điều 11 hợp đồng. Chưa ai ký hoặc mới một bên ký thì vẫn rút lui
+   * được. Nhân viên vận hành giữ quyền hủy để xử lý sự cố.
+   */
+  private async assertNotFullySigned(
+    agreement: DepositAgreement,
+    isStaff: boolean
+  ): Promise<void> {
+    if (isStaff) return
+    const contract = await this.findLinkedContract(agreement)
+    if (contract?.signedByTenant && contract.signedByLandlord) {
+      throw new ConflictException('CONTRACT_ALREADY_FULLY_SIGNED')
+    }
   }
 
   /**
@@ -678,19 +695,28 @@ export class DepositAgreementsService {
   }
 
   /** Thỏa thuận cọc đã hủy/hết hạn thì hợp đồng liên kết chưa hiệu lực không được sống tiếp (tránh hợp đồng mồ côi). */
-  private async cancelLinkedContract(
+  /**
+   * Khi cấp phát hồ sơ thuê, liên kết nằm ở HỢP ĐỒNG (contract.depositAgreementId);
+   * agreement.linkedLeaseContractId có thể còn null, nên tra theo cả hai phía.
+   */
+  private async findLinkedContract(
     agreement: DepositAgreement
-  ): Promise<string | null> {
+  ): Promise<Contract | null> {
     if (!this.contractRepository) return null
-    // Khi cấp phát hồ sơ thuê, liên kết nằm ở HỢP ĐỒNG (contract.depositAgreementId);
-    // agreement.linkedLeaseContractId có thể còn null, nên tra theo cả hai phía.
     const contractId = agreement.linkedLeaseContractId
-    const contract = await this.contractRepository.findOne({
+    return this.contractRepository.findOne({
       where:
         contractId && ObjectId.isValid(contractId)
           ? { _id: new ObjectId(contractId) }
           : { depositAgreementId: agreement._id.toHexString() },
     })
+  }
+
+  private async cancelLinkedContract(
+    agreement: DepositAgreement
+  ): Promise<string | null> {
+    if (!this.contractRepository) return null
+    const contract = await this.findLinkedContract(agreement)
     if (
       !contract ||
       !PRE_ACTIVE_CONTRACT_STATUSES.includes(contract.status ?? 'draft')
