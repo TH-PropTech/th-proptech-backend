@@ -502,7 +502,7 @@ export class ContractDocumentProjector {
 3. Bảo vệ toàn vẹn bằng Blockchain: Toàn bộ nội dung của Hợp đồng này được khóa mã băm toàn vẹn SHA-256 chống chỉnh sửa và được neo lưu trữ vĩnh viễn trên sổ cái Blockchain Hyperledger Fabric phục vụ công tác đối soát và xác thực pháp lý.
 4. Cam kết tự nguyện: Hai bên cam kết đã đọc kỹ, hiểu rõ toàn bộ nội dung, quyền và nghĩa vụ quy định trong Hợp đồng này; tự nguyện ký kết và cùng nhau thực hiện nghiêm chỉnh mọi thỏa thuận đã cam kết.
 **5. XÁC NHẬN ĐIỆN TỬ CÁC VĂN BẢN PHÁT SINH SAU KHI KÝ: Bằng việc ký số Hợp đồng này, hai bên thỏa thuận rằng các văn bản phát sinh trong quá trình thực hiện hợp đồng (biên bản nhận nhà, biên bản trả nhà, báo sai lệch, bảng khấu trừ tiền đặt cọc, yêu cầu thêm người ở, đề nghị và thông báo chấm dứt hợp đồng, xác nhận thanh toán) được xác lập bằng thao tác xác nhận điện tử của bên có tài khoản đã định danh trên nền tảng TH-PropTech, KHÔNG cần ký số lại. Mỗi xác nhận được lưu kèm thời điểm, mã băm nội dung và được ghi nhận trên sổ cái blockchain; xác nhận đó có giá trị ràng buộc như văn bản có chữ ký của bên đó theo Luật Giao dịch điện tử 2023 (số 20/2023/QH15) và thỏa thuận tại khoản này.**
-6. Thay đổi sau khi khóa: Sau khi khóa nội dung, hợp đồng không sửa đổi được; nếu hai bên muốn thay đổi điều khoản thì thỏa thuận hủy hợp đồng này và lập hợp đồng mới.`,
+6. Thay đổi sau khi khóa: Sau khi khóa nội dung, hợp đồng không sửa đổi được; nếu hai bên muốn thay đổi điều khoản thì trước khi cả hai bên ký, hủy hợp đồng này và lập hợp đồng mới; sau khi cả hai bên đã ký, thỏa thuận chấm dứt hợp đồng và lập hợp đồng mới.`,
         protected: true,
       },
     ]
