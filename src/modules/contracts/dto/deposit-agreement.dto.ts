@@ -1,4 +1,11 @@
-import { IsInt, IsNotEmpty, IsString, Min } from 'class-validator'
+import {
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+} from 'class-validator'
 
 export class ConsentDepositAgreementDto {
   @IsInt()
@@ -14,4 +21,11 @@ export class ConfirmDepositPaymentDto {
   @IsString()
   @IsNotEmpty()
   note!: string
+}
+
+export class CancelDepositAgreementDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string
 }
