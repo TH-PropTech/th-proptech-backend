@@ -399,7 +399,7 @@ export class DepositAgreementsService {
     const recipients = [agreement.tenantId, agreement.landlordId].filter(
       id => id && id !== actorId
     )
-    const body = `Hợp đồng chưa có hiệu lực đã bị hủy trước khi đặt cọc. Căn hộ được mở lại cho thuê, không bên nào chịu chế tài cọc.${reason ? ` Lý do: ${reason}` : ''}`
+    const body = `Hợp đồng chưa có hiệu lực đã bị hủy trước khi đặt cọc. Không ai bị mất cọc, và căn hộ được mở lại cho người khác thuê.${reason ? ` Lý do: ${reason}` : ''}`
     for (const recipientId of recipients) {
       try {
         await this.notificationsService.createNotification(
