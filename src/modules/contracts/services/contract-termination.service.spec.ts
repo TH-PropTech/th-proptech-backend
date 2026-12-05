@@ -30,6 +30,7 @@ describe('ContractTerminationService', () => {
       _id: new ObjectId(contractId),
       contractCode: 'HD-TEST-001',
       status: 'active',
+      ledgerStatus: 'pending',
       tenantId,
       landlordId,
       propertyId: new ObjectId().toHexString(),
@@ -487,6 +488,49 @@ describe('ContractTerminationService', () => {
         })
       )
     })
+
+    it.each([null, undefined, 'not-requested'])(
+      'skips the ledger event for a contract never sent to the ledger (ledgerStatus=%s)',
+      async ledgerStatus => {
+        ;(activeContract as any).ledgerStatus = ledgerStatus
+
+        await service.accept(
+          contractId,
+          requestId,
+          { signatureHash: 'a'.repeat(64) },
+          landlordId
+        )
+
+        expect(mockLedgerOutbox.enqueue).not.toHaveBeenCalledWith(
+          expect.objectContaining({ eventType: 'contract.termination-agreed' })
+        )
+      }
+    )
+
+    it.each([
+      ['pending', [`contract:${contractId}:contract.activated`]],
+      ['failed', [`contract:${contractId}:contract.activated`]],
+      ['confirmed', []],
+    ])(
+      'enqueues the termination step with the activation dependency unless the contract is confirmed (ledgerStatus=%s)',
+      async (ledgerStatus, expectedKeys) => {
+        ;(activeContract as any).ledgerStatus = ledgerStatus
+
+        await service.accept(
+          contractId,
+          requestId,
+          { signatureHash: 'a'.repeat(64) },
+          landlordId
+        )
+
+        expect(mockLedgerOutbox.enqueue).toHaveBeenCalledWith(
+          expect.objectContaining({
+            eventType: 'contract.termination-agreed',
+            dependencyKeys: expectedKeys,
+          })
+        )
+      }
+    )
 
     describe('effective immediately when the agreed date is today', () => {
       const dueTodayRequest = (): void => {

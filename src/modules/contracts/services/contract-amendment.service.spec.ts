@@ -47,6 +47,7 @@ describe('ContractAmendmentService', () => {
       tenantId: 'tenant-1',
       landlordId: 'landlord-1',
       status: 'active',
+      ledgerStatus: 'pending',
       monthlyRent: baseCommercial.monthlyRent,
       deposit: baseCommercial.deposit,
       paymentDay: baseCommercial.paymentDay,
@@ -413,13 +414,66 @@ describe('ContractAmendmentService', () => {
     expect(ledgerOutboxService.enqueue).toHaveBeenCalledTimes(1)
   })
 
+  it.each([
+    ['pending', [`contract:${contractId.toHexString()}:contract.activated`]],
+    ['failed', [`contract:${contractId.toHexString()}:contract.activated`]],
+    ['confirmed', []],
+  ])(
+    'enqueues the effective amendment with the activation dependency unless the contract is confirmed (ledgerStatus=%s)',
+    async (ledgerStatus, expectedKeys) => {
+      const { service, contract, amendment, ledgerOutboxService } = setup()
+      contract.ledgerStatus = ledgerStatus ?? null
+      amendment.status = 'pending-signature'
+      amendment.revision = 2
+      amendment.effectiveFrom = new Date(Date.now() - 86_400_000)
+      amendment.artifactHash = 'c'.repeat(64)
+      amendment.artifactRef = {
+        artifactId: 'artifact-1',
+        revision: 1,
+        artifactHash: amendment.artifactHash,
+        canonicalContentHash: amendment.contentHash ?? '',
+        rendererVersion: 'renderer-v1',
+        sourceSchemaVersion: 2,
+        byteLength: 100,
+        contentType: 'application/pdf',
+        lockedAt: new Date(),
+      }
+      amendment.tenantSignature = {
+        signerId: 'tenant-1',
+        role: 'tenant',
+        signedAt: new Date(),
+        contentHash: amendment.contentHash ?? '',
+        artifactHash: amendment.artifactHash,
+        providerStatus: 'signed',
+      }
+
+      await service.sign(
+        contractId.toHexString(),
+        amendment._id.toHexString(),
+        2,
+        amendment.artifactHash,
+        { actorId: 'landlord-1', isStaff: false, role: 'landlord' }
+      )
+
+      expect(ledgerOutboxService.enqueue).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eventType: 'contract.amendment-effective',
+          dependencyKeys: expectedKeys,
+        })
+      )
+    }
+  )
+
   it('keeps an effective amendment and retryable outbox event when Fabric is unavailable', async () => {
     const {
+      contract,
       amendment,
       paymentRepository,
       contractRepository,
       amendmentRepository,
     } = setup()
+    // Hợp đồng đã lên sổ cái → phụ lục không chờ contract.activated, đi thẳng tới Fabric.
+    contract.ledgerStatus = 'confirmed'
     amendment.status = 'pending-signature'
     amendment.revision = 2
     amendment.effectiveFrom = new Date(Date.now() - 86_400_000)
@@ -513,6 +567,7 @@ describe('ContractAmendmentService participant creation', () => {
       tenantId: 'tenant-1',
       landlordId: 'landlord-1',
       status: 'active',
+      ledgerStatus: 'pending',
       monthlyRent: 15_000_000,
       deposit: 30_000_000,
       paymentDay: 1,
