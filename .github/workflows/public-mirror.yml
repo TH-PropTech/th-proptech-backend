@@ -1,0 +1,35 @@
+name: Public mirror
+# Đẩy main sang repo public TH-PropTech/th-proptech-backend, bỏ dòng Co-Authored-By của Claude.
+# filter-repo cho cùng SHA mỗi lần chạy nên push chỉ nối thêm commit; không --force:
+# nếu SHA lệch thì fail thay vì ghi đè lịch sử repo public.
+# Cần secret PUBLIC_MIRROR_TOKEN: fine-grained PAT, Contents read/write trên repo public.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: public-mirror
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    if: github.repository == 'TH-PropTech/backend'
+    runs-on: ubuntu-latest
+    env:
+      TOKEN: ${{ secrets.PUBLIC_MIRROR_TOKEN }}
+      TARGET: TH-PropTech/th-proptech-backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: pip install git-filter-repo
+      - name: Strip Claude trailers
+        run: |
+          git filter-repo --force --refs main --prune-empty never --prune-degenerate never --message-callback '
+          import re
+          return re.sub(rb"(?im)^co-authored-by:[^\n]*(claude|anthropic)[^\n]*\n?", b"", message).rstrip(b"\n") + b"\n"'
+          if git log main --format=%B | grep -qiE 'co-authored-by:.*(claude|anthropic)'; then echo "::error::Còn trailer Claude"; exit 1; fi
+      - name: Push to public repo
+        run: git push "https://x-access-token:${TOKEN}@github.com/${TARGET}.git" main:main
