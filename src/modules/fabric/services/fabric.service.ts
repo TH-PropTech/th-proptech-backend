@@ -33,6 +33,7 @@ import {
   decodeBlockchainInfo,
   toSafeBlockNumber,
 } from '../utils/fabric-gateway-utils'
+import { stableStringify } from '../utils/canonical-json'
 
 const utf8Decoder = new TextDecoder()
 
@@ -93,6 +94,27 @@ export interface FabricStatus {
   errorCodes?: string[]
 }
 
+/** Kết quả đọc của một peer: có `result` hoặc `error`, không bao giờ cả hai. */
+export type PeerEvaluation = {
+  peer: string
+  result?: unknown
+  error?: string
+}
+
+/** Multi-peer D2: `agreed` chỉ true khi mọi peer đã hỏi đều trả lời và kết quả giống hệt nhau. */
+export type ConsensusEvaluation = {
+  primary: PeerEvaluation
+  secondary?: PeerEvaluation
+  agreed: boolean
+  peersQueried: 1 | 2
+}
+
+type PeerTarget = {
+  endpoint: string
+  hostAlias: string
+  tlsCertPath: string
+}
+
 type FabricConnection = {
   key: string
   roles: FabricRole[]
@@ -107,6 +129,8 @@ type FabricConnection = {
   keyPermissionError: boolean
   lastReconnectAttempt: number
   reconnecting: Promise<boolean> | null
+  /** Vắng → peer chính (`FABRIC_PEER_*`); có → peer thứ hai (multi-peer D2). */
+  peer?: PeerTarget
 }
 
 type CommonConfig = {
@@ -127,6 +151,8 @@ export class FabricService implements OnModuleInit, OnModuleDestroy {
   private abiDetected = false
   /** Evidence schema versions mà chaincode quảng bá qua getChaincodeInfo (PROP-399 D2). */
   private chaincodeEvidenceSchemaVersions: number[] = [2]
+  /** Hàm chaincode quảng bá qua getChaincodeInfo `actions` (dò năng lực, vd. verifyContractSemantic). */
+  private chaincodeActions: string[] = []
   private lastCheckedAt: string = new Date().toISOString()
   private readonly simulationState = new Map<string, Record<string, unknown>>()
 
@@ -140,6 +166,8 @@ export class FabricService implements OnModuleInit, OnModuleDestroy {
   /** Mỗi cặp (cert, key) là một kết nối riêng — các vai trò dùng chung cặp (chế độ tương thích) dùng chung kết nối. */
   private connections = new Map<string, FabricConnection>()
   private roleConnection = new Map<FabricRole, FabricConnection>()
+  /** Gateway đọc tới peer thứ hai (cùng identity reader); null khi không cấu hình. */
+  private secondaryConnection: FabricConnection | null = null
   private readonly RECONNECT_COOLDOWN_MS = 5000
   /** Thời điểm thử dựng lại gần nhất của bất kỳ kết nối nào (chẩn đoán); cooldown thực sự nằm theo từng kết nối. */
   private lastReconnectAttempt = 0
@@ -196,6 +224,7 @@ export class FabricService implements OnModuleInit, OnModuleDestroy {
     for (const connection of this.connections.values()) {
       this.closeConnection(connection)
     }
+    if (this.secondaryConnection) this.closeConnection(this.secondaryConnection)
     this.logger.log('Fabric Gateway disconnected')
   }
 
@@ -289,6 +318,7 @@ export class FabricService implements OnModuleInit, OnModuleDestroy {
       }
       this.connections = next
       this.roleConnection = byRole
+      this.buildSecondaryConnection(byRole.get('reader'))
     } catch {
       this.configErrorCode = 'FABRIC_CONFIG_MISSING'
       this.logger.error('Fabric configuration is incomplete')
@@ -302,6 +332,44 @@ export class FabricService implements OnModuleInit, OnModuleDestroy {
     this.peerHostAlias = common.peerHostAlias
     this.configErrorCode = null
     return true
+  }
+
+  /**
+   * Peer thứ hai chỉ để đọc, dùng identity reader; không nằm trong `connections` nên không
+   * ảnh hưởng readiness/ABI. Kết nối lười ở lần đọc đầu tiên. TLS mặc định dùng CA của peer chính.
+   */
+  private buildSecondaryConnection(reader: FabricConnection | undefined): void {
+    if (this.secondaryConnection) this.closeConnection(this.secondaryConnection)
+    this.secondaryConnection = null
+    const endpoint = this.configService.get<string>(
+      'fabric.secondaryPeer.endpoint'
+    )
+    const hostAlias = this.configService.get<string>(
+      'fabric.secondaryPeer.hostAlias'
+    )
+    if (!endpoint || !hostAlias || !reader) return
+    this.secondaryConnection = {
+      key: `secondary|${endpoint}`,
+      roles: [],
+      certPath: reader.certPath,
+      keyPath: reader.keyPath,
+      usesLegacyIdentity: reader.usesLegacyIdentity,
+      gateway: null,
+      grpcClient: null,
+      state: 'unavailable',
+      errorCode: null,
+      identity: null,
+      keyPermissionError: false,
+      lastReconnectAttempt: 0,
+      reconnecting: null,
+      peer: {
+        endpoint,
+        hostAlias,
+        tlsCertPath:
+          this.configService.get<string>('fabric.secondaryPeer.tlsCertPath') ||
+          this.configService.getOrThrow<string>('FABRIC_TLS_CERT_PATH'),
+      },
+    }
   }
 
   private async initFabric(): Promise<void> {
@@ -354,7 +422,9 @@ export class FabricService implements OnModuleInit, OnModuleDestroy {
     try {
       let tlsRootCert: Buffer
       try {
-        tlsRootCert = fs.readFileSync(path.resolve(this.tlsCertPath))
+        tlsRootCert = fs.readFileSync(
+          path.resolve(connection.peer?.tlsCertPath ?? this.tlsCertPath)
+        )
       } catch {
         fail('FABRIC_TLS_INVALID')
         return
@@ -414,9 +484,12 @@ export class FabricService implements OnModuleInit, OnModuleDestroy {
 
       const tlsCredentials = grpc.credentials.createSsl(tlsRootCert)
       connection.grpcClient = new grpc.Client(
-        this.peerEndpoint,
+        connection.peer?.endpoint ?? this.peerEndpoint,
         tlsCredentials,
-        { 'grpc.ssl_target_name_override': this.peerHostAlias }
+        {
+          'grpc.ssl_target_name_override':
+            connection.peer?.hostAlias ?? this.peerHostAlias,
+        }
       )
       const identity: Identity = {
         mspId: this.mspId,
@@ -453,6 +526,7 @@ export class FabricService implements OnModuleInit, OnModuleDestroy {
         this.chaincodeAbiVersion = this.parseChaincodeAbiVersion(infoBuffer)
         this.chaincodeEvidenceSchemaVersions =
           this.parseEvidenceSchemaVersions(infoBuffer)
+        this.chaincodeActions = this.parseChaincodeActions(infoBuffer)
         this.abiDetected = true
       }
 
@@ -514,6 +588,21 @@ export class FabricService implements OnModuleInit, OnModuleDestroy {
       )
     } catch {
       return [2]
+    }
+  }
+
+  private parseChaincodeActions(result: Uint8Array): string[] {
+    try {
+      const info = JSON.parse(utf8Decoder.decode(result)) as {
+        actions?: unknown
+      }
+      return Array.isArray(info.actions)
+        ? info.actions.filter(
+            (action): action is string => typeof action === 'string'
+          )
+        : []
+    } catch {
+      return []
     }
   }
 
@@ -857,12 +946,7 @@ export class FabricService implements OnModuleInit, OnModuleDestroy {
     const gateway = await this.requireGateway('reader')
 
     try {
-      const network = gateway.getNetwork(this.channelName)
-      const contract = network.getContract(this.chaincodeName)
-
-      const resultBuffer = await contract.evaluateTransaction(action, ...args)
-      const resultString = utf8Decoder.decode(resultBuffer).trim()
-      return resultString ? (JSON.parse(resultString) as unknown) : []
+      return await this.evaluateOnGateway(gateway, action, args)
     } catch (error) {
       if (classifyFabricError(error) === 'connection') {
         this.markConnectionUnavailable('reader', error, 'evaluate')
@@ -873,6 +957,76 @@ export class FabricService implements OnModuleInit, OnModuleDestroy {
       }
       const errMsg = error instanceof Error ? error.message : String(error)
       this.logger.error(`Error querying Fabric: ${errMsg}`)
+      throw new Error(`Fabric query failed: ${errMsg}`)
+    }
+  }
+
+  private async evaluateOnGateway(
+    gateway: Gateway,
+    action: string,
+    args: string[]
+  ): Promise<unknown> {
+    const contract = gateway
+      .getNetwork(this.channelName)
+      .getContract(this.chaincodeName)
+    const resultBuffer = await contract.evaluateTransaction(action, ...args)
+    const resultString = utf8Decoder.decode(resultBuffer).trim()
+    return resultString ? (JSON.parse(resultString) as unknown) : []
+  }
+
+  /**
+   * Multi-peer D2: hỏi song song peer chính và peer thứ hai (nếu cấu hình). Không ném lỗi —
+   * lỗi của từng peer nằm trong `error`. Chế độ mô phỏng hoặc không cấu hình → chỉ peer chính.
+   */
+  async evaluateTransactionConsensus(
+    action: string,
+    args: string[]
+  ): Promise<ConsensusEvaluation> {
+    const secondary = this.mode === 'fabric' ? this.secondaryConnection : null
+    const [primaryOutcome, secondaryOutcome] = await Promise.allSettled([
+      this.evaluateTransaction(action, args),
+      ...(secondary ? [this.evaluateOnSecondary(secondary, action, args)] : []),
+    ])
+    const primary = toPeerEvaluation(
+      this.peerHostAlias || this.mode,
+      primaryOutcome
+    )
+    if (!secondary || !secondaryOutcome) {
+      return { primary, agreed: primary.error === undefined, peersQueried: 1 }
+    }
+    const second = toPeerEvaluation(
+      secondary.peer?.hostAlias ?? 'secondary',
+      secondaryOutcome
+    )
+    const agreed =
+      primary.error === undefined &&
+      second.error === undefined &&
+      stableStringify(primary.result) === stableStringify(second.result)
+    return { primary, secondary: second, agreed, peersQueried: 2 }
+  }
+
+  private async evaluateOnSecondary(
+    connection: FabricConnection,
+    action: string,
+    args: string[]
+  ): Promise<unknown> {
+    if (connection.state !== 'connected' || !connection.gateway) {
+      await this.connectConnection(connection)
+    }
+    if (!connection.gateway) {
+      throw new Error(
+        `FABRIC_GATEWAY_UNAVAILABLE: secondary peer (${connection.errorCode ?? 'unavailable'})`
+      )
+    }
+    try {
+      return await this.evaluateOnGateway(connection.gateway, action, args)
+    } catch (error) {
+      if (classifyFabricError(error) === 'connection') {
+        // Lần đọc sau dựng lại gateway.
+        this.closeConnection(connection)
+        connection.state = 'unavailable'
+      }
+      const errMsg = error instanceof Error ? error.message : String(error)
       throw new Error(`Fabric query failed: ${errMsg}`)
     }
   }
@@ -1215,6 +1369,14 @@ export class FabricService implements OnModuleInit, OnModuleDestroy {
    * PROP-399 D2: chaincode đang chạy có chấp nhận evidence schema `version` không.
    * Simulation không có chaincode để nâng cấp nên luôn đáp ứng.
    */
+  /**
+   * Chaincode có quảng bá hàm `action` không. fabric-contract-api bắt đúng số tham số, nên hàm
+   * mới (vd. `verifyContractSemantic`) chỉ được gọi khi đã quảng bá. Mô phỏng → false.
+   */
+  supportsChaincodeAction(action: string): boolean {
+    return this.mode === 'fabric' && this.chaincodeActions.includes(action)
+  }
+
   supportsEvidenceSchemaVersion(version: number): boolean {
     if (this.mode === 'simulation') return true
     return this.chaincodeEvidenceSchemaVersions.includes(version)
@@ -1242,4 +1404,19 @@ function describeGatewayDetails(error: unknown): string {
     return `${peer || 'peer'}: ${message}`
   })
   return ` | details: ${lines.join(' | ')}`
+}
+
+function toPeerEvaluation(
+  peer: string,
+  outcome: PromiseSettledResult<unknown>
+): PeerEvaluation {
+  return outcome.status === 'fulfilled'
+    ? { peer, result: outcome.value }
+    : {
+        peer,
+        error:
+          outcome.reason instanceof Error
+            ? outcome.reason.message
+            : String(outcome.reason),
+      }
 }

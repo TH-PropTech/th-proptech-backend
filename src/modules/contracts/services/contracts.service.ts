@@ -61,6 +61,12 @@ import {
   type LedgerEvidenceSignatureInput,
   type SignedContractGovernanceReference,
 } from '../../fabric/utils/ledger-evidence-envelope'
+import { isSha256 } from '../../fabric/utils/canonical-json'
+import {
+  resolveOnChainLayer,
+  type ChainVerifyResult,
+  type OnChainPeerResult,
+} from '../utils/on-chain-consensus'
 import { FabricGovernanceService } from '../../fabric/services/fabric-governance.service'
 import { ContractTemplateGovernanceService } from '../legal/contract-template-governance.service'
 import {
@@ -146,15 +152,6 @@ export interface CreateContractFromApplicationInput {
     version: number
     hash: string
   } | null
-}
-
-/** Kết quả từ chaincode verifyContract */
-interface ChainVerifyResult {
-  valid: boolean
-  reason: 'MATCH' | 'HASH_MISMATCH' | 'NOT_FOUND'
-  onChainHash?: string
-  txId?: string
-  recordedAt?: string
 }
 
 type IntegrityLayerStatus =
@@ -489,6 +486,10 @@ export class ContractsService {
       depositId: contract.depositId ?? null,
       depositHash: contract.depositHash ?? null,
       terms: { latePenaltyRatePerYear: resolveLatePenaltyRate(contract) },
+      // multi-peer D1: neo hash ngữ nghĩa để Lớp 3 kiểm được cả nội dung đã khóa.
+      semanticHash: isSha256(contract.contentLockedHash)
+        ? contract.contentLockedHash
+        : null,
     }
     // Có governance → evidence v3 (chaincode kiểm GOVERNANCE_<snapshotId>); không có → v2 như cũ.
     const evidence = governance
@@ -1926,6 +1927,8 @@ export class ContractsService {
     storedHash: string | null
     blockchainAddress: string | null
     onChain: ChainVerifyResult | null
+    onChainPeers: OnChainPeerResult[]
+    peersQueried: number
     semanticHash: string | null
     artifactHash: string | null
     layers: {
@@ -1989,6 +1992,8 @@ export class ContractsService {
     )
 
     let onChain: ChainVerifyResult | null = null
+    let onChainPeers: OnChainPeerResult[] = []
+    let peersQueried = 0
     let verificationStatus:
       | 'valid'
       | 'invalid'
@@ -2015,39 +2020,33 @@ export class ContractsService {
       verificationStatus = 'not-recorded'
       isValid = null
     } else {
-      try {
-        const raw = await this.fabricService.evaluateTransaction(
-          'verifyContract',
-          [contractId, currentHash]
-        )
-        onChain = (
-          typeof raw === 'string' ? JSON.parse(raw) : raw
-        ) as ChainVerifyResult
-
-        if (onChain && onChain.valid === true) {
-          verificationStatus = 'valid'
-          isValid = true
-          onChainLayer = {
-            status: 'valid',
-            hash: onChain.onChainHash ?? currentHash,
-          }
-        } else {
-          verificationStatus = 'invalid'
-          isValid = false
-          onChainLayer = {
-            status: 'mismatch',
-            hash: onChain?.onChainHash ?? null,
-            reason: onChain?.reason ?? 'HASH_MISMATCH',
-          }
-        }
-      } catch (error) {
-        const errMsg = error instanceof Error ? error.message : String(error)
+      // fabric-contract-api bắt đúng số tham số: chỉ gọi verifyContractSemantic khi chaincode
+      // quảng bá nó; ngược lại verifyContract đúng 2 tham số như cũ (multi-peer D1).
+      const consensus =
+        isSha256(contract.contentLockedHash) &&
+        this.fabricService.supportsChaincodeAction('verifyContractSemantic')
+          ? await this.fabricService.evaluateTransactionConsensus(
+              'verifyContractSemantic',
+              [contractId, currentHash, contract.contentLockedHash]
+            )
+          : await this.fabricService.evaluateTransactionConsensus(
+              'verifyContract',
+              [contractId, currentHash]
+            )
+      const resolved = resolveOnChainLayer(consensus, currentHash)
+      onChain = resolved.onChain
+      onChainPeers = resolved.onChainPeers
+      peersQueried = consensus.peersQueried
+      onChainLayer = resolved.layer
+      verificationStatus = resolved.verificationStatus
+      isValid =
+        resolved.verificationStatus === 'unavailable'
+          ? null
+          : resolved.verificationStatus === 'valid'
+      if (resolved.verificationStatus === 'unavailable') {
         this.logger.warn(
-          `Không thể truy vấn Fabric để xác minh hợp đồng ${contractId}: ${errMsg}`
+          `Không xác minh được Lớp 3 của hợp đồng ${contractId}: ${resolved.layer.reason ?? ''}`
         )
-        verificationStatus = 'unavailable'
-        isValid = null
-        onChainLayer = { status: 'unavailable', hash: null, reason: errMsg }
       }
     }
 
@@ -2103,6 +2102,8 @@ export class ContractsService {
       storedHash: contract.contractHash,
       blockchainAddress: contract.blockchainAddress,
       onChain,
+      onChainPeers,
+      peersQueried,
       semanticHash: contract.contentLockedHash ?? null,
       artifactHash: contract.artifactRef?.artifactHash ?? null,
       layers: {

@@ -22,7 +22,7 @@ export class IntegrityLayerDto {
     type: String,
     nullable: true,
     description:
-      'Lớp offChain: SEMANTIC_HASH_MISMATCH (payload canonical dựng lại ≠ contentLockedHash), CONTRACT_HASH_MISMATCH, LEGACY_NO_SEMANTIC_HASH (hợp đồng neo artifact chưa có contentLockedHash) hoặc mã lỗi khi không dựng lại được.',
+      'Lớp offChain: SEMANTIC_HASH_MISMATCH (payload canonical dựng lại ≠ contentLockedHash), CONTRACT_HASH_MISMATCH, LEGACY_NO_SEMANTIC_HASH (hợp đồng neo artifact chưa có contentLockedHash) hoặc mã lỗi khi không dựng lại được. Lớp onChain: HASH_MISMATCH, SEMANTIC_HASH_MISMATCH, NOT_FOUND, PEER_DIVERGENCE (hai peer trả khác nhau) hoặc "<peer>: <lỗi>" khi một peer không truy vấn được.',
   })
   reason?: string | null
 }
@@ -66,6 +66,22 @@ export class PadesSignatureCheckDto {
   errorCode?: string
 }
 
+export class OnChainPeerResultDto {
+  @ApiProperty({ example: 'peer0.org1.example.com' })
+  peer!: string
+
+  @ApiPropertyOptional({
+    type: Object,
+    description: 'Phản hồi verifyContract của peer này (vắng khi lỗi).',
+  })
+  result?: unknown
+
+  @ApiPropertyOptional({
+    description: 'Lỗi truy vấn peer (vắng khi thành công).',
+  })
+  error?: string
+}
+
 export class ContractVerificationDto {
   @ApiProperty({ type: Boolean, nullable: true })
   isValid!: boolean | null
@@ -73,7 +89,7 @@ export class ContractVerificationDto {
   @ApiProperty({
     enum: ['valid', 'invalid', 'not-recorded', 'unavailable'],
     description:
-      'Chỉ `valid` khi 3 lớp hash khớp và signatureIntegrity không phải `invalid`.',
+      'Chỉ `valid` khi 3 lớp hash khớp và signatureIntegrity không phải `invalid`. Hai peer lệch nhau (PEER_DIVERGENCE) hoặc một peer lỗi → `unavailable`.',
   })
   verificationStatus!: 'valid' | 'invalid' | 'not-recorded' | 'unavailable'
 
@@ -86,8 +102,25 @@ export class ContractVerificationDto {
   @ApiProperty({ type: String, nullable: true })
   blockchainAddress!: string | null
 
-  @ApiProperty({ type: Object, nullable: true })
+  @ApiProperty({
+    type: Object,
+    nullable: true,
+    description: 'Phản hồi verifyContract của peer chính.',
+  })
   onChain!: unknown
+
+  @ApiProperty({
+    type: [OnChainPeerResultDto],
+    description:
+      'Phản hồi từng peer đã hỏi ở Lớp 3 (peer chính trước); rỗng khi không truy vấn sổ cái.',
+  })
+  onChainPeers!: OnChainPeerResultDto[]
+
+  @ApiProperty({
+    description:
+      'Số peer đã hỏi ở Lớp 3: 0 khi không truy vấn, 1 khi chưa cấu hình peer thứ hai, 2 khi có.',
+  })
+  peersQueried!: number
 
   @ApiProperty({ type: String, nullable: true })
   semanticHash!: string | null

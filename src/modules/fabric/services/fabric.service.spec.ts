@@ -1,5 +1,7 @@
 import { vi } from 'vitest'
 import { connect } from '@hyperledger/fabric-gateway'
+import { Client } from '@grpc/grpc-js'
+import * as fs from 'fs'
 import { FabricService } from './fabric.service'
 import { BlockchainLog } from '../../activity-log/schemas/activity-log.schema'
 
@@ -645,6 +647,186 @@ describe('FabricService', () => {
       expect(res2).toBe(true)
       // mockConnect was called on init (1) + only once during concurrent reconnect (2)
       expect(mockConnect).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  describe('4. evaluateTransactionConsensus (multi-peer D2)', () => {
+    const secondaryConfig: Record<string, string> = {
+      'fabric.secondaryPeer.endpoint': 'localhost:9051',
+      'fabric.secondaryPeer.hostAlias': 'peer0.org2.example.com',
+      'fabric.secondaryPeer.tlsCertPath': 'org2-tls.crt',
+    }
+
+    function setupConfig(withSecondary: boolean): void {
+      setupValidConfig()
+      configService.get.mockImplementation((key: string) => {
+        if (key === 'fabric.enabled') return true
+        return withSecondary ? secondaryConfig[key] : undefined
+      })
+    }
+
+    function gatewayAnswering(verify: () => Promise<Buffer>): {
+      getNetwork: jest.Mock
+      close: jest.Mock
+    } {
+      const evaluateTransaction = jest.fn((fn: string) =>
+        fn === 'getChaincodeInfo'
+          ? Promise.resolve(Buffer.from(JSON.stringify({ abiVersion: 4 })))
+          : verify()
+      )
+      return {
+        getNetwork: jest.fn(() => ({
+          getContract: () => ({ evaluateTransaction }),
+        })),
+        close: jest.fn(),
+      }
+    }
+
+    const answer = (value: unknown) => (): Promise<Buffer> =>
+      Promise.resolve(Buffer.from(JSON.stringify(value)))
+    const match = { valid: true, reason: 'MATCH', onChainHash: 'a'.repeat(64) }
+
+    async function start(): Promise<FabricService> {
+      const service = new FabricService(
+        logRepository as never,
+        configService as never
+      )
+      await service.onModuleInit()
+      return service
+    }
+
+    it('queries both peers and reports agreement', async () => {
+      setupConfig(true)
+      mockConnect
+        .mockReturnValueOnce(gatewayAnswering(answer(match)))
+        .mockReturnValueOnce(gatewayAnswering(answer(match)))
+      const service = await start()
+
+      const result = await service.evaluateTransactionConsensus(
+        'verifyContract',
+        ['c-1', 'a'.repeat(64)]
+      )
+
+      expect(result).toEqual({
+        primary: { peer: 'peer0.org1.example.com', result: match },
+        secondary: { peer: 'peer0.org2.example.com', result: match },
+        agreed: true,
+        peersQueried: 2,
+      })
+      expect(Client).toHaveBeenCalledWith('localhost:9051', undefined, {
+        'grpc.ssl_target_name_override': 'peer0.org2.example.com',
+      })
+      expect(fs.readFileSync).toHaveBeenCalledWith(
+        expect.stringMatching(/org2-tls\.crt$/)
+      )
+    })
+
+    it('reports divergence when the peers answer differently', async () => {
+      setupConfig(true)
+      mockConnect
+        .mockReturnValueOnce(gatewayAnswering(answer(match)))
+        .mockReturnValueOnce(
+          gatewayAnswering(
+            answer({ ...match, valid: false, reason: 'HASH_MISMATCH' })
+          )
+        )
+      const service = await start()
+
+      const result = await service.evaluateTransactionConsensus(
+        'verifyContract',
+        ['c-1', 'a'.repeat(64)]
+      )
+
+      expect(result.agreed).toBe(false)
+      expect(result.peersQueried).toBe(2)
+      expect(result.secondary?.result).toMatchObject({ valid: false })
+    })
+
+    it('keeps the primary answer and records the error when one peer fails', async () => {
+      setupConfig(true)
+      mockConnect
+        .mockReturnValueOnce(gatewayAnswering(answer(match)))
+        .mockReturnValueOnce(
+          gatewayAnswering(() =>
+            Promise.reject(new Error('ERR_SCHEMA: chaincode refused'))
+          )
+        )
+      const service = await start()
+
+      const result = await service.evaluateTransactionConsensus(
+        'verifyContract',
+        ['c-1', 'a'.repeat(64)]
+      )
+
+      expect(result.agreed).toBe(false)
+      expect(result.primary).toEqual({
+        peer: 'peer0.org1.example.com',
+        result: match,
+      })
+      expect(result.secondary?.peer).toBe('peer0.org2.example.com')
+      expect(result.secondary?.error).toContain('ERR_SCHEMA')
+    })
+
+    it('queries only the primary peer when no secondary peer is configured', async () => {
+      setupConfig(false)
+      mockConnect.mockReturnValue(gatewayAnswering(answer(match)))
+      const service = await start()
+
+      const result = await service.evaluateTransactionConsensus(
+        'verifyContract',
+        ['c-1', 'a'.repeat(64)]
+      )
+
+      expect(result).toEqual({
+        primary: { peer: 'peer0.org1.example.com', result: match },
+        agreed: true,
+        peersQueried: 1,
+      })
+      expect(mockConnect).toHaveBeenCalledTimes(1)
+    })
+
+    it('detects verifyContractSemantic only when getChaincodeInfo advertises it', async () => {
+      setupConfig(false)
+      const evaluateTransaction = jest.fn().mockResolvedValue(
+        Buffer.from(
+          JSON.stringify({
+            abiVersion: 4,
+            actions: ['createContract', 'verifyContractSemantic'],
+          })
+        )
+      )
+      mockConnect.mockReturnValue({
+        getNetwork: jest.fn(() => ({
+          getContract: jest.fn(() => ({ evaluateTransaction })),
+        })),
+        close: jest.fn(),
+      })
+      const service = await start()
+
+      expect(service.supportsChaincodeAction('verifyContractSemantic')).toBe(
+        true
+      )
+      expect(service.supportsChaincodeAction('verifyContractV9')).toBe(false)
+
+      mockConnect.mockReturnValue(gatewayAnswering(answer(match)))
+      const legacy = await start()
+      expect(legacy.supportsChaincodeAction('verifyContractSemantic')).toBe(
+        false
+      )
+    })
+
+    it('closes the secondary gateway on module destroy', async () => {
+      setupConfig(true)
+      const secondary = gatewayAnswering(answer(match))
+      mockConnect
+        .mockReturnValueOnce(gatewayAnswering(answer(match)))
+        .mockReturnValueOnce(secondary)
+      const service = await start()
+      await service.evaluateTransactionConsensus('verifyContract', ['c-1'])
+
+      service.onModuleDestroy()
+
+      expect(secondary.close).toHaveBeenCalled()
     })
   })
 })
