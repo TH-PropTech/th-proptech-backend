@@ -799,4 +799,110 @@ describe('SmartCaSigningService', () => {
       ctx.service.getSession(contractId, 'invalid-id', 'tenant-1', false)
     ).rejects.toBeInstanceOf(NotFoundException)
   })
+
+  describe('PAdES signature check before completing (SMARTCA_SIGNATURE_INVALID)', () => {
+    function padesContext(verify: jest.Mock): {
+      ctx: TestContext
+      signedArtifactService: {
+        verifyProviderSignature: jest.Mock
+        attachSession: jest.Mock
+        finalize: jest.Mock
+        markFailed: jest.Mock
+      }
+      session: Record<string, unknown>
+    } {
+      const ctx = context()
+      const signedArtifactService = {
+        verifyProviderSignature: verify,
+        attachSession: jest.fn().mockResolvedValue(undefined),
+        finalize: jest.fn().mockResolvedValue(true),
+        markFailed: jest.fn().mockResolvedValue(undefined),
+      }
+      Reflect.set(ctx.service, 'signedArtifactService', signedArtifactService)
+      const session: Record<string, unknown> = {
+        _id: new ObjectId(),
+        contractId,
+        signerId: 'tenant-1',
+        signerRole: 'tenant',
+        artifactHash,
+        documentId,
+        providerTransactionId: 'provider-transaction',
+        status: 'pending',
+        certificateSerial: validCertificate.serialNumber,
+        signedArtifactId: 'signed-artifact-1',
+        verifiedAt: null,
+        expiresAt: new Date(Date.now() + 60_000),
+      }
+      ctx.sessionRepository.findOne.mockResolvedValue(session)
+      ctx.provider.getSignatureStatus.mockResolvedValue({
+        transactionId: 'provider-transaction',
+        status: 'signed',
+        signature: { documentId, signatureValue: 'provider-signature' },
+      })
+      return { ctx, signedArtifactService, session }
+    }
+
+    const pollSession = (
+      ctx: TestContext,
+      session: Record<string, unknown>
+    ): Promise<unknown> =>
+      ctx.service.poll(
+        contractId,
+        (session['_id'] as ObjectId).toHexString(),
+        'tenant-1',
+        false
+      )
+
+    it('verifies the provider signature before marking the session signed and embedding', async () => {
+      const { ctx, signedArtifactService, session } = padesContext(
+        jest.fn().mockResolvedValue(undefined)
+      )
+
+      await pollSession(ctx, session)
+
+      expect(
+        signedArtifactService.verifyProviderSignature
+      ).toHaveBeenCalledWith('signed-artifact-1', 'provider-signature')
+      expect(session['status']).toBe('signed')
+      expect(session['verifiedAt']).toBeInstanceOf(Date)
+      expect(signedArtifactService.finalize).toHaveBeenCalledWith(
+        'signed-artifact-1',
+        'provider-signature'
+      )
+      expect(ctx.contractsService.recordSmartCaSignature).toHaveBeenCalledTimes(
+        1
+      )
+    })
+
+    it('rejects an invalid provider signature without signing, syncing or embedding', async () => {
+      const { ctx, signedArtifactService, session } = padesContext(
+        jest.fn().mockRejectedValue(new Error('PADES_SIGNATURE_INVALID'))
+      )
+
+      await expect(pollSession(ctx, session)).rejects.toThrow(
+        new ConflictException('SMARTCA_SIGNATURE_INVALID')
+      )
+
+      expect(session['status']).toBe('pending')
+      expect(session['verifiedAt']).toBeNull()
+      expect(signedArtifactService.markFailed).toHaveBeenCalledWith(
+        'signed-artifact-1',
+        'SMARTCA_SIGNATURE_INVALID'
+      )
+      expect(signedArtifactService.finalize).not.toHaveBeenCalled()
+      expect(ctx.contractsService.recordSmartCaSignature).not.toHaveBeenCalled()
+      expect(ctx.sessionRepository.save).not.toHaveBeenCalled()
+    })
+
+    it('keeps the old behaviour for sessions without a PAdES copy', async () => {
+      const verify = jest.fn()
+      const { ctx, session } = padesContext(verify)
+      session['signedArtifactId'] = null
+
+      await pollSession(ctx, session)
+
+      expect(verify).not.toHaveBeenCalled()
+      expect(session['status']).toBe('signed')
+    })
+  })
 })

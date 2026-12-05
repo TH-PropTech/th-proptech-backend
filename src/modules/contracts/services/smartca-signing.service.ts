@@ -650,6 +650,7 @@ export class SmartCaSigningService {
     if (!session.certificateSerial) {
       throw new ConflictException('SMARTCA_CERTIFICATE_INVALID')
     }
+    await this.verifyProviderSignature(session, signature.signatureValue)
     session.status = 'signed'
     session.providerStatus = 'signed'
     session.signatureHash = createHash('sha256')
@@ -718,6 +719,31 @@ export class SmartCaSigningService {
         `Không chuẩn bị được bản PDF đã ký (contract=${context.contract._id.toHexString()}, role=${context.signerRole}): ${reason}`
       )
       throw new ConflictException('SIGNED_ARTIFACT_PREPARE_FAILED')
+    }
+  }
+
+  /**
+   * Phiên có bản PAdES: kiểm mật mã chữ ký SmartCA trên digest signedAttrs và
+   * chuỗi CA tin cậy trước khi phiên thành `signed`. Sai → hủy bản chuẩn bị.
+   * Phiên không PAdES (mock, PAdES tắt) giữ hành vi cũ.
+   */
+  private async verifyProviderSignature(
+    session: SmartCaSigningSession,
+    signatureValue: string
+  ): Promise<void> {
+    if (!session.signedArtifactId || !this.signedArtifactService) return
+    try {
+      await this.signedArtifactService.verifyProviderSignature(
+        session.signedArtifactId,
+        signatureValue
+      )
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'unknown'
+      this.logger.warn(
+        `Chữ ký SmartCA không hợp lệ (session=${session._id?.toHexString() ?? '?'}): ${reason}`
+      )
+      await this.discardSignedCopy(session, 'SMARTCA_SIGNATURE_INVALID')
+      throw new ConflictException('SMARTCA_SIGNATURE_INVALID')
     }
   }
 

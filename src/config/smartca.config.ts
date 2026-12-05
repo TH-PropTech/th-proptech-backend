@@ -1,4 +1,25 @@
+import { readFileSync } from 'node:fs'
 import { registerAs } from '@nestjs/config'
+
+const PEM_CERTIFICATE =
+  /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g
+
+/**
+ * CA gốc/trung gian VNPT SmartCA tin cậy để xác minh chữ ký PAdES, đọc từ tệp PEM
+ * `SMARTCA_TRUSTED_CA_PEM_PATH` (1..n chứng thư). Thiếu biến hoặc không đọc được
+ * tệp → mảng rỗng: mọi kiểm tra chuỗi CA fail closed (`PADES_CHAIN_UNTRUSTED`).
+ */
+export function loadTrustedCaPems(
+  env: NodeJS.ProcessEnv = process.env
+): string[] {
+  const path = env['SMARTCA_TRUSTED_CA_PEM_PATH']?.trim()
+  if (!path) return []
+  try {
+    return readFileSync(path, 'utf8').match(PEM_CERTIFICATE) ?? []
+  } catch {
+    return []
+  }
+}
 
 export default registerAs('smartCA', () => {
   const env = (process.env.SMARTCA_ENV || 'production').toLowerCase()
@@ -55,6 +76,9 @@ export default registerAs('smartCA', () => {
         '/sca/sp769/v1/signatures/sign/{transactionId}/status'
       : process.env.SMARTCA_STATUS_PATH_TMPL ||
         '/sca/sp769/v1/signatures/sign/{transactionId}/status',
+
+    // CA tin cậy cho xác minh PAdES (không tin chainPem do provider trả làm gốc)
+    trustedCaPems: loadTrustedCaPems(),
 
     // Timeouts
     signingTimeoutMs: parseInt(

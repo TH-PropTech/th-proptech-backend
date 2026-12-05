@@ -5,10 +5,12 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  type OnModuleInit,
   ServiceUnavailableException,
 } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { ObjectId } from 'mongodb'
+import forge from 'node-forge'
 import { Repository } from 'typeorm'
 import { ContractArtifactService } from '../services/contract-artifact.service'
 import {
@@ -21,10 +23,15 @@ import {
   type SignedContractDocument,
 } from '../schemas/contract-document.schema'
 import { buildSignableBase } from './signature-fields'
+import { loadTrustedCaPems } from '../../../config/smartca.config'
 import {
   embedPadesSignature,
+  normalizeSerial,
   preparePadesSigning,
+  verifyPadesSignatures,
+  verifyProviderSignature,
   type PadesSignatureMeta,
+  type PadesVerificationResult,
 } from './pades.util'
 
 export type PrepareSignedArtifactInput = {
@@ -69,8 +76,25 @@ function signatureMeta(): PadesSignatureMeta {
   }
 }
 
+function latestOf(
+  ready: SignedContractDocument[]
+): SignedContractDocument | null {
+  return ready.reduce<SignedContractDocument | null>(
+    (best, item) => (!best || item.revision > best.revision ? item : best),
+    null
+  )
+}
+
+function serialOf(signerPem: string): string {
+  try {
+    return normalizeSerial(forge.pki.certificateFromPem(signerPem).serialNumber)
+  } catch {
+    return ''
+  }
+}
+
 @Injectable()
-export class SignedArtifactService {
+export class SignedArtifactService implements OnModuleInit {
   private readonly logger = new Logger(SignedArtifactService.name)
 
   constructor(
@@ -85,6 +109,57 @@ export class SignedArtifactService {
 
   isEnabled(): boolean {
     return isPadesEnabled()
+  }
+
+  onModuleInit(): void {
+    if (this.isEnabled() && loadTrustedCaPems().length === 0) {
+      this.logger.error(
+        'SMARTCA_PADES_ENABLED=true nhưng SMARTCA_TRUSTED_CA_PEM_PATH thiếu hoặc không đọc được: mọi chữ ký PAdES sẽ bị từ chối (PADES_CHAIN_UNTRUSTED)'
+      )
+    }
+  }
+
+  /**
+   * Kiểm chữ ký SmartCA (base64) trên digest signedAttrs của bản đã chuẩn bị,
+   * theo chứng thư người ký và chuỗi CA tin cậy. Ném Error(`PADES_*`) khi sai.
+   */
+  async verifyProviderSignature(
+    id: string,
+    signatureBase64: string
+  ): Promise<void> {
+    const record = await this.findById(id)
+    if (!record) throw new Error('PADES_PARSE_FAILED')
+    const errorCode = verifyProviderSignature({
+      signedAttrsDigestHex: record.signedAttrsDigest,
+      signatureBase64,
+      signerPem: record.signerPem,
+      chainPem: record.chainPem ?? [],
+      trustedCaPems: loadTrustedCaPems(),
+      at: record.signingTime,
+    })
+    if (errorCode) throw new Error(errorCode)
+  }
+
+  /**
+   * Xác minh mật mã bản đã ký mới nhất (chứa chữ ký của mọi bên, ký nối tiếp).
+   * Không có bản `ready` → `not-available`. Số chữ ký hợp lệ phải bằng số bản
+   * `ready` đã ghi nhận; serial mong đợi lấy từ chứng thư đã lưu của các bản đó.
+   */
+  async verifyLatest(contractId: string): Promise<PadesVerificationResult> {
+    const ready = await this.findReady(contractId)
+    const latest = latestOf(ready)
+    if (!latest?.signedFileId)
+      return { status: 'not-available', signatures: [] }
+    const bytes = await this.storage.download(latest.signedFileId)
+    const result = verifyPadesSignatures(bytes, {
+      trustedCaPems: loadTrustedCaPems(),
+      expectedSerials: ready.map(record => serialOf(record.signerPem)),
+    })
+    const validCount = result.signatures.filter(s => s.valid).length
+    if (result.status === 'valid' && validCount < ready.length) {
+      return { ...result, status: 'invalid', errorCode: 'PADES_NO_SIGNATURE' }
+    }
+    return result
   }
 
   /**
@@ -255,13 +330,15 @@ export class SignedArtifactService {
   private async findLatestReady(
     contractId: string
   ): Promise<SignedContractDocument | null> {
-    const ready = (await this.repository.find({
+    return latestOf(await this.findReady(contractId))
+  }
+
+  private async findReady(
+    contractId: string
+  ): Promise<SignedContractDocument[]> {
+    return (await this.repository.find({
       where: { kind: 'signed', contractId, status: 'ready' },
     })) as SignedContractDocument[]
-    return ready.reduce<SignedContractDocument | null>(
-      (best, item) => (!best || item.revision > best.revision ? item : best),
-      null
-    )
   }
 
   private async findById(id: string): Promise<SignedContractDocument | null> {
