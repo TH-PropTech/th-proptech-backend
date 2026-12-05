@@ -241,10 +241,17 @@ describe('Auth & Sessions Lifecycle Integration', () => {
 
     mockUserRepo.findOne.mockImplementation(
       ({ where }: { where: { _id?: ObjectId | string; $or?: unknown } }) => {
+        // login tra email bằng điều kiện $regex không phân biệt hoa thường
         const orList = where.$or as
-          | Array<{ email?: string; phone?: string }>
+          | Array<{ email?: { $regex: string; $options: string } }>
           | undefined
-        const matches2fa = orList?.some(c => c.email === '2fa-user@example.com')
+        const matches2fa = orList?.some(
+          c =>
+            !!c.email &&
+            new RegExp(c.email.$regex, c.email.$options).test(
+              '2fa-user@example.com'
+            )
+        )
         if (matches2fa) {
           return Promise.resolve(userWith2fa)
         }

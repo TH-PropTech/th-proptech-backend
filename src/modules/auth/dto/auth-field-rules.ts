@@ -24,6 +24,19 @@ export function IsStrongPassword(): PropertyDecorator {
   )
 }
 
+/** Email lưu và so sánh ở dạng chữ thường, bỏ khoảng trắng đầu cuối. */
+export const normalizeEmail = (value: unknown): unknown =>
+  typeof value === 'string' ? value.trim().toLowerCase() : value
+
+/**
+ * Điều kiện Mongo khớp email không phân biệt hoa thường, để tài khoản cũ lưu
+ * "Thach@Gmail.com" vẫn bị coi là trùng và vẫn đăng nhập được bằng "thach@gmail.com".
+ */
+export function emailMatch(email: string): { $regex: string; $options: 'i' } {
+  const escaped = email.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return { $regex: `^${escaped}$`, $options: 'i' }
+}
+
 /**
  * Số điện thoại Việt Nam, chuẩn hóa trước khi kiểm tra. Dùng cho cả bước xin OTP
  * và bước đăng ký để hai bước kiểm tra trùng trên cùng một giá trị.
