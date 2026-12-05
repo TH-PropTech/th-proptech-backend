@@ -45,6 +45,8 @@ export type SignedContractLedgerEvidenceInput = {
   depositHash?: string | null
   /** Tỷ lệ lãi chậm trả hiệu lực lúc kích hoạt; chaincode ABI 3 neo giá trị này. */
   terms?: LedgerEvidenceTerms
+  /** multi-peer D1: `contentLockedHash`; vắng/null → envelope không có trường này (hash như cũ). */
+  semanticHash?: string | null
 }
 
 export type SignedContractLedgerEvidenceEnvelope = {
@@ -65,6 +67,7 @@ export type SignedContractLedgerEvidenceEnvelope = {
     hash: string | null
   }
   terms?: LedgerEvidenceTerms
+  semanticHash?: string
 }
 
 export type LegacySignedContractLedgerEvidence = {
@@ -136,6 +139,9 @@ export function buildSignedContractLedgerEvidence(
   if (input.depositHash && !isSha256(input.depositHash)) {
     throw new Error('LEDGER_EVIDENCE_DEPOSIT_INVALID')
   }
+  if (input.semanticHash != null && !isSha256(input.semanticHash)) {
+    throw new Error('LEDGER_EVIDENCE_SEMANTIC_HASH_INVALID')
+  }
   for (const role of ['tenant', 'landlord'] as const) {
     const provider = input.signatures[role].provider
     if (provider && !LEDGER_SIGNATURE_PROVIDERS.includes(provider)) {
@@ -170,6 +176,7 @@ export function buildSignedContractLedgerEvidence(
           terms: { latePenaltyRatePerYear: input.terms.latePenaltyRatePerYear },
         }
       : {}),
+    ...(input.semanticHash ? { semanticHash: input.semanticHash } : {}),
   }
 }
 

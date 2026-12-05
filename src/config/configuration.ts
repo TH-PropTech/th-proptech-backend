@@ -141,6 +141,12 @@ export const configuration = (): {
     certPath: string
     keyPath: string
     tlsCertPath: string
+    /** Multi-peer D2: peer thứ hai chỉ đọc; endpoint rỗng = không cấu hình. */
+    secondaryPeer: {
+      endpoint: string
+      hostAlias: string
+      tlsCertPath: string
+    }
     /** PROP-399 D5: identity tách vai trò, theo đường dẫn file/secret mount. */
     identities: Record<
       'writer' | 'reader' | 'operator',
@@ -338,6 +344,12 @@ export const configuration = (): {
     certPath: process.env.FABRIC_CERT_PATH ?? '',
     keyPath: process.env.FABRIC_KEY_PATH ?? '',
     tlsCertPath: process.env.FABRIC_TLS_CERT_PATH ?? '',
+    // Multi-peer D2 (tùy chọn): peer thứ hai chỉ để đọc khi xác minh; endpoint trống → chỉ peer chính.
+    secondaryPeer: {
+      endpoint: process.env.FABRIC_SECONDARY_PEER_ENDPOINT ?? '',
+      hostAlias: process.env.FABRIC_SECONDARY_PEER_HOST_ALIAS ?? '',
+      tlsCertPath: process.env.FABRIC_SECONDARY_TLS_CERT_PATH ?? '',
+    },
     identities: {
       writer: {
         certPath: process.env.FABRIC_WRITER_CERT_PATH ?? '',

@@ -289,6 +289,10 @@ export const envValidationSchema = Joi.object({
     then: Joi.required(),
     otherwise: Joi.optional().allow(''),
   }),
+  // Multi-peer D2 (tùy chọn): peer thứ hai chỉ đọc khi xác minh hợp đồng.
+  FABRIC_SECONDARY_PEER_ENDPOINT: Joi.string().optional().allow(''),
+  FABRIC_SECONDARY_PEER_HOST_ALIAS: Joi.string().optional().allow(''),
+  FABRIC_SECONDARY_TLS_CERT_PATH: Joi.string().optional().allow(''),
   // Legacy một identity (chế độ tương thích, chỉ ngoài production) — được kiểm tra chéo ở validateFabricConfiguration.
   FABRIC_CERT_PATH: Joi.string().optional().allow(''),
   FABRIC_KEY_PATH: Joi.string().optional().allow(''),

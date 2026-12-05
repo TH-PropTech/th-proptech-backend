@@ -1385,8 +1385,10 @@ describe('ContractsService activation', () => {
       artifact: { artifactHash: string }
       signatures: Record<string, { provider: string }>
       terms: { latePenaltyRatePerYear: number }
+      semanticHash?: string
     }
     expect(evidence.schemaVersion).toBe(2)
+    expect(evidence.semanticHash).toBe('a'.repeat(64))
     expect(evidence.artifact.artifactHash).toBe('a'.repeat(64))
     expect(evidence.signatures.tenant?.provider).toBe('dev-test')
     expect(evidence.signatures.landlord?.provider).toBe('dev-test')
@@ -1674,8 +1676,11 @@ describe('ContractsService activation', () => {
         }
         signatures?: Record<string, { provider?: string }>
         terms?: { latePenaltyRatePerYear?: number }
+        semanticHash?: string
       }
       expect(parsedEvidence.schemaVersion).toBe(2)
+      // multi-peer D1: neo contentLockedHash làm semanticHash on-chain.
+      expect(parsedEvidence.semanticHash).toBe('a'.repeat(64))
       expect(parsedEvidence.artifact).toEqual({
         artifactId: 'artifact-1',
         revision: 1,
@@ -2020,6 +2025,42 @@ describe('ContractsService activation', () => {
   })
 })
 
+/** Fabric mock một peer: `evaluateTransactionConsensus` bọc `evaluateTransaction` như FabricService thật. */
+function singlePeer<T extends { evaluateTransaction: jest.Mock }>(
+  fabric: T
+): T & {
+  evaluateTransactionConsensus: jest.Mock
+  supportsChaincodeAction: () => boolean
+} {
+  return {
+    ...fabric,
+    supportsChaincodeAction: () => false,
+    evaluateTransactionConsensus: jest.fn(
+      async (action: string, args: string[]) => {
+        try {
+          return {
+            primary: {
+              peer: 'peer0',
+              result: (await fabric.evaluateTransaction(
+                action,
+                args
+              )) as unknown,
+            },
+            agreed: true,
+            peersQueried: 1,
+          }
+        } catch (error) {
+          return {
+            primary: { peer: 'peer0', error: (error as Error).message },
+            agreed: false,
+            peersQueried: 1,
+          }
+        }
+      }
+    ),
+  }
+}
+
 describe('ContractsService verifyIntegrity 4-state', () => {
   it('anchors off-chain and on-chain checks to the artifact hash for activated contracts', async () => {
     const contract = {
@@ -2038,7 +2079,7 @@ describe('ContractsService verifyIntegrity 4-state', () => {
     ) as ContractsService
     vi.spyOn(service, 'findOne').mockResolvedValue(contract)
     Reflect.set(service, 'buildContractHash', () => 'legacy-formula-hash')
-    Reflect.set(service, 'fabricService', fabricService)
+    Reflect.set(service, 'fabricService', singlePeer(fabricService))
     Reflect.set(service, 'artifactService', {
       resolveCanonicalArtifact: vi
         .fn()
@@ -2114,7 +2155,7 @@ describe('ContractsService verifyIntegrity 4-state', () => {
     ) as ContractsService
     jest.spyOn(service, 'findOne').mockResolvedValue(contract)
     Reflect.set(service, 'buildContractHash', () => 'matching-hash')
-    Reflect.set(service, 'fabricService', fabricService)
+    Reflect.set(service, 'fabricService', singlePeer(fabricService))
 
     const result = await service.verifyIntegrity(contract._id.toHexString())
     expect(result.verificationStatus).toBe('valid')
@@ -2143,7 +2184,7 @@ describe('ContractsService verifyIntegrity 4-state', () => {
     ) as ContractsService
     jest.spyOn(service, 'findOne').mockResolvedValue(contract)
     Reflect.set(service, 'buildContractHash', () => 'matching-hash')
-    Reflect.set(service, 'fabricService', fabricService)
+    Reflect.set(service, 'fabricService', singlePeer(fabricService))
     Reflect.set(service, 'logger', { warn: jest.fn() })
 
     const result = await service.verifyIntegrity(contract._id.toHexString())
@@ -2182,9 +2223,13 @@ describe('ContractsService verifyIntegrity 4-state', () => {
     ) as ContractsService
     jest.spyOn(service, 'findOne').mockResolvedValue(contract)
     Reflect.set(service, 'buildContractHash', () => 'matching-hash')
-    Reflect.set(service, 'fabricService', {
-      evaluateTransaction: jest.fn().mockResolvedValue({ valid: true }),
-    })
+    Reflect.set(
+      service,
+      'fabricService',
+      singlePeer({
+        evaluateTransaction: jest.fn().mockResolvedValue({ valid: true }),
+      })
+    )
     Reflect.set(service, 'artifactService', {
       resolveCanonicalArtifact: jest.fn().mockResolvedValue({
         reference: contract.artifactRef,
@@ -2224,9 +2269,13 @@ describe('ContractsService verifyIntegrity 4-state', () => {
     ) as ContractsService
     jest.spyOn(service, 'findOne').mockResolvedValue(contract)
     Reflect.set(service, 'buildContractHash', () => 'matching-hash')
-    Reflect.set(service, 'fabricService', {
-      evaluateTransaction: jest.fn().mockResolvedValue({ valid: true }),
-    })
+    Reflect.set(
+      service,
+      'fabricService',
+      singlePeer({
+        evaluateTransaction: jest.fn().mockResolvedValue({ valid: true }),
+      })
+    )
     Reflect.set(service, 'artifactService', {
       resolveCanonicalArtifact: jest
         .fn()
@@ -2339,9 +2388,13 @@ describe('ContractsService verifyIntegrity semantic hash and PAdES layers', () =
     jest.spyOn(service, 'findOne').mockResolvedValue(contract)
     const getPublishedVersion = jest.fn().mockResolvedValue(template)
     Reflect.set(service, 'templateGovernanceService', { getPublishedVersion })
-    Reflect.set(service, 'fabricService', {
-      evaluateTransaction: jest.fn().mockResolvedValue({ valid: true }),
-    })
+    Reflect.set(
+      service,
+      'fabricService',
+      singlePeer({
+        evaluateTransaction: jest.fn().mockResolvedValue({ valid: true }),
+      })
+    )
     Reflect.set(service, 'artifactService', {
       resolveCanonicalArtifact: jest
         .fn()

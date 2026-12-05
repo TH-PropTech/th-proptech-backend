@@ -98,6 +98,24 @@ describe('signed contract ledger evidence envelope', () => {
     ).not.toThrow()
   })
 
+  it('adds semanticHash only when supplied and rejects a non SHA-256 value (multi-peer D1)', () => {
+    const input = { contractId: 'contract-1', artifact, signatures }
+    const legacy = buildSignedContractLedgerEvidence(input)
+    const withSemantic = buildSignedContractLedgerEvidence({
+      ...input,
+      semanticHash: 'e'.repeat(64),
+    })
+
+    expect(legacy).not.toHaveProperty('semanticHash')
+    expect(
+      buildSignedContractLedgerEvidence({ ...input, semanticHash: null })
+    ).toEqual(legacy)
+    expect(withSemantic.semanticHash).toBe('e'.repeat(64))
+    expect(() =>
+      buildSignedContractLedgerEvidence({ ...input, semanticHash: 'nope' })
+    ).toThrow('LEDGER_EVIDENCE_SEMANTIC_HASH_INVALID')
+  })
+
   it('rejects an unknown signature provider and a late-penalty rate outside 0..20', () => {
     expect(() =>
       buildSignedContractLedgerEvidence({
