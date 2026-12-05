@@ -10,7 +10,10 @@ import {
 } from '@nestjs/common'
 import { User } from '../../users/schemas/user.schema'
 import { isTestSignBypassEnabled } from '../utils/test-sign-bypass'
-import { contractActivationDependency } from '../utils/contract-ledger-dependency'
+import {
+  contractActivationDependency,
+  isContractSentToLedger,
+} from '../utils/contract-ledger-dependency'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import { mongoIn } from '../../../common/utils/mongo-in'
@@ -1414,6 +1417,7 @@ export class ContractsService {
     actorId: string,
     payload?: { reasonCode: string; reasonHash: string; terminatedAt: Date }
   ): Promise<void> {
+    if (!isContractSentToLedger(contract)) return
     const reasonCode = payload?.reasonCode ?? contract.terminationReasonCode
     const reasonHash =
       payload?.reasonHash ??

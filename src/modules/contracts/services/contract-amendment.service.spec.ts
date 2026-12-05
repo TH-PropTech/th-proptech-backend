@@ -47,6 +47,7 @@ describe('ContractAmendmentService', () => {
       tenantId: 'tenant-1',
       landlordId: 'landlord-1',
       status: 'active',
+      ledgerStatus: 'pending',
       monthlyRent: baseCommercial.monthlyRent,
       deposit: baseCommercial.deposit,
       paymentDay: baseCommercial.paymentDay,
@@ -415,7 +416,7 @@ describe('ContractAmendmentService', () => {
 
   it.each([
     ['pending', [`contract:${contractId.toHexString()}:contract.activated`]],
-    [null, [`contract:${contractId.toHexString()}:contract.activated`]],
+    ['failed', [`contract:${contractId.toHexString()}:contract.activated`]],
     ['confirmed', []],
   ])(
     'enqueues the effective amendment with the activation dependency unless the contract is confirmed (ledgerStatus=%s)',
@@ -566,6 +567,7 @@ describe('ContractAmendmentService participant creation', () => {
       tenantId: 'tenant-1',
       landlordId: 'landlord-1',
       status: 'active',
+      ledgerStatus: 'pending',
       monthlyRent: 15_000_000,
       deposit: 30_000_000,
       paymentDay: 1,

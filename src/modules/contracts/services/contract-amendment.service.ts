@@ -14,7 +14,10 @@ import {
   isValidOccupantList,
   isValidUtilityRates,
 } from '../utils/amendment-field-validators.util'
-import { contractActivationDependency } from '../utils/contract-ledger-dependency'
+import {
+  contractActivationDependency,
+  isContractSentToLedger,
+} from '../utils/contract-ledger-dependency'
 import { Repository } from 'typeorm'
 import { ObjectId } from 'mongodb'
 import {
@@ -511,7 +514,11 @@ export class ContractAmendmentService {
     }
     if (this.paymentsService)
       await this.paymentsService.generateSchedule(contract)
-    if (this.ledgerOutboxService && amendment.contentHash) {
+    if (
+      this.ledgerOutboxService &&
+      amendment.contentHash &&
+      isContractSentToLedger(contract)
+    ) {
       amendment.ledgerStatus = 'pending'
       await this.ledgerOutboxService.enqueue({
         aggregateType: 'contract-amendment',

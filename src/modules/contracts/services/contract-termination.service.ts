@@ -39,7 +39,10 @@ import { LedgerOutboxService } from '../../fabric/services/ledger-outbox.service
 import { NotificationsService } from '../../notifications/services/notifications.service'
 import { ContractsService } from './contracts.service'
 import { isTerminableContract } from '../utils/terminable-contract'
-import { contractActivationDependency } from '../utils/contract-ledger-dependency'
+import {
+  contractActivationDependency,
+  isContractSentToLedger,
+} from '../utils/contract-ledger-dependency'
 
 export interface CreateTerminationRequestInput {
   mode: TerminationMode
@@ -714,7 +717,7 @@ export class ContractTerminationService {
     eventType: string,
     documentHash: string
   ): Promise<void> {
-    if (!this.ledgerOutboxService) return
+    if (!this.ledgerOutboxService || !isContractSentToLedger(contract)) return
     const requestId = request._id.toHexString()
     try {
       // Mỗi bước chấm dứt là một bản ghi riêng trên ledger (khóa theo yêu cầu + loại

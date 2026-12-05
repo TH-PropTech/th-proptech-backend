@@ -738,6 +738,7 @@ describe('ContractsService.terminateContract', () => {
       _id: new ObjectId('507f1f77bcf86cd799439011'),
       propertyId: '507f1f77bcf86cd799439012',
       status: 'active' as const,
+      ledgerStatus: 'pending',
       terminationIdempotencyKey: null,
       terminationReason: null,
       terminationReasonCode: null,
@@ -809,9 +810,29 @@ describe('ContractsService.terminateContract', () => {
     expect(context.apartment.isVerified).toBe(true)
   })
 
+  it.each([null, undefined, 'not-requested'])(
+    'skips contract.terminated for a contract never sent to the ledger (ledgerStatus=%s)',
+    async ledgerStatus => {
+      const context = createTerminationService()
+      Reflect.set(context.contract, 'ledgerStatus', ledgerStatus)
+
+      await context.service.terminateContract(
+        context.contract._id.toHexString(),
+        'staff-1',
+        'LANDLORD_REQUEST',
+        'Tenant requested termination',
+        'term-skip'
+      )
+
+      expect(context.ledgerOutboxService.enqueue).not.toHaveBeenCalledWith(
+        expect.objectContaining({ eventType: 'contract.terminated' })
+      )
+    }
+  )
+
   it.each([
     ['pending', ['contract:507f1f77bcf86cd799439011:contract.activated']],
-    [null, ['contract:507f1f77bcf86cd799439011:contract.activated']],
+    ['failed', ['contract:507f1f77bcf86cd799439011:contract.activated']],
     ['confirmed', []],
   ])(
     'enqueues contract.terminated with the activation dependency unless the contract is confirmed (ledgerStatus=%s)',
