@@ -17,6 +17,8 @@ import { EmailService } from './email.service'
 import { TokenResponse, UserPayload } from '../interfaces/auth.interface'
 import { TwoFactorService } from './two-factor.service'
 import { SessionsService, hashRefreshToken } from './sessions.service'
+import { emailMatch } from '../dto/auth-field-rules'
+import { vnPhoneVariants } from '../../users/dto/update-user-profile.dto'
 
 interface TwoFactorTempPayload {
   _id: string
@@ -64,7 +66,11 @@ export class AuthService {
   > {
     const user = await this.userRepository.findOne({
       where: {
-        $or: [{ email: emailOrPhone }, { phone: emailOrPhone }],
+        // Email không phân biệt hoa thường; SĐT khớp cả "0..." lẫn "+84..." (dữ liệu cũ)
+        $or: [
+          { email: emailMatch(emailOrPhone) },
+          { phone: { $in: vnPhoneVariants(emailOrPhone) } },
+        ],
       } as unknown as FindOptionsWhere<User>,
     })
 
@@ -168,7 +174,7 @@ export class AuthService {
     }
   }> {
     const user = await this.userRepository.findOne({
-      where: { email },
+      where: { email: emailMatch(email) } as unknown as FindOptionsWhere<User>,
     })
 
     if (!user) {
@@ -211,7 +217,7 @@ export class AuthService {
    */
   async requestForgotPasswordOtp(email: string): Promise<void> {
     const user = await this.userRepository.findOne({
-      where: { email },
+      where: { email: emailMatch(email) } as unknown as FindOptionsWhere<User>,
     })
 
     if (!user) {
@@ -261,7 +267,7 @@ export class AuthService {
     await this.emailOtpRepository.save(otpRecord)
 
     const user = await this.userRepository.findOne({
-      where: { email },
+      where: { email: emailMatch(email) } as unknown as FindOptionsWhere<User>,
     })
 
     if (!user) {

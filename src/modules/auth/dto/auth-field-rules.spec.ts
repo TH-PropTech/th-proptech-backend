@@ -5,6 +5,8 @@ import {
   RequestSignupOtpDto,
   ResetPasswordDto,
 } from '../controllers/auth.controller'
+import { emailMatch } from './auth-field-rules'
+import { vnPhoneVariants } from '../../users/dto/update-user-profile.dto'
 
 const validSignup = {
   email: 'khach@example.com',
@@ -26,12 +28,36 @@ describe('Kiểm tra dữ liệu đăng ký ở Backend', () => {
       ...validSignup,
       phone: '0912 345 678',
       fullName: '  Nguyễn Văn A ',
-      email: ' khach@example.com ',
+      email: ' Khach@Example.COM ',
     })
     expect(await validate(dto)).toHaveLength(0)
     expect(dto.phone).toBe('0912345678')
     expect(dto.fullName).toBe('Nguyễn Văn A')
     expect(dto.email).toBe('khach@example.com')
+  })
+
+  it('emailMatch khớp không phân biệt hoa thường và không bị chèn regex', () => {
+    const re = (e: string): RegExp => {
+      const m = emailMatch(e)
+      return new RegExp(m.$regex, m.$options)
+    }
+    expect(re('khach@example.com').test('Khach@Example.COM')).toBe(true)
+    expect(re('khach@example.com').test('khach@example.com.vn')).toBe(false)
+    // dấu chấm là ký tự thường, không phải "bất kỳ ký tự nào"
+    expect(re('a.b@x.com').test('aXb@x.com')).toBe(false)
+    expect(re('.*@x.com').test('ai@x.com')).toBe(false)
+  })
+
+  it('vnPhoneVariants trả cả dạng "0" và "+84" để khớp dữ liệu cũ', () => {
+    expect(vnPhoneVariants('+84 912.345.678')).toEqual([
+      '0912345678',
+      '+84912345678',
+    ])
+    expect(vnPhoneVariants('0912345678')).toEqual([
+      '0912345678',
+      '+84912345678',
+    ])
+    expect(vnPhoneVariants('khach@example.com')).toEqual(['khach@example.com'])
   })
 
   it.each([
@@ -67,7 +93,8 @@ describe('Kiểm tra dữ liệu đăng ký ở Backend', () => {
       phone: '+84 912.345.678',
     })
     expect(await validate(dto)).toHaveLength(0)
-    expect(dto.phone).toBe('+84912345678')
+    // "+84" được đổi thành "0" để một SĐT chỉ có một dạng lưu
+    expect(dto.phone).toBe('0912345678')
   })
 
   it('đặt lại mật khẩu áp cùng chính sách mật khẩu với đăng ký', async () => {

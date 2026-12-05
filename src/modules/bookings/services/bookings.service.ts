@@ -22,12 +22,13 @@ import {
   FULL_NAME_MIN_LENGTH,
   VN_PHONE_REGEX,
   normalizePhone,
+  vnPhoneVariants,
 } from '../../users/dto/update-user-profile.dto'
 
-/** Hai lịch cùng căn hộ cách nhau dưới khoảng này bị coi là trùng. */
-export const BOOKING_CONFLICT_WINDOW_MS = 60 * 60 * 1000
-/** Lịch còn hiệu lực: chiếm khung giờ và chặn khách đặt thêm lịch cho cùng căn hộ. */
+/** Lịch còn hiệu lực: tính vào trùng lịch của cùng một khách. */
 const ACTIVE_BOOKING_STATUSES: Booking['status'][] = ['pending', 'confirmed']
+/** Hai lịch của cùng một khách phải cách nhau ít nhất khoảng này (di chuyển giữa hai căn). */
+const SAME_PERSON_GAP_MS = 60 * 60 * 1000
 const LISTING_CLOSED_MESSAGES: Record<ListingClosedReason, string> = {
   rented: 'Căn hộ này đã có người thuê, không nhận lịch xem.',
   'deposit-paid': 'Căn hộ này đã có khách đặt cọc, không nhận lịch xem mới.',
@@ -143,48 +144,51 @@ export class BookingsService {
   }
 
   /**
-   * Chặn đặt lịch trùng: căn hộ đã có lịch còn hiệu lực trong ±60 phút,
-   * hoặc cùng khách đã có lịch còn hiệu lực cho căn hộ này.
-   * Khách vãng lai được nhận diện theo số điện thoại.
+   * Chặn trùng lịch của cùng một khách (nhiều khách khác nhau vẫn được xem chung một khung giờ):
+   * - đã có lịch sắp tới cho chính căn hộ này;
+   * - đã có lịch sắp tới ở căn hộ khác cách dưới 60 phút (một người không thể ở hai nơi).
+   * Chỉ xét lịch còn hiệu lực và chưa tới giờ: lịch cũ đã qua giờ mà chủ nhà chưa xử lý
+   * không được chặn khách đặt lại. Khách vãng lai được nhận diện theo số điện thoại.
    */
-  private async assertNoScheduleConflict(
+  private async assertNoScheduleClash(
     apartmentId: string,
     visitAt: Date,
     tenantId: string | null,
     tenantPhone: string | null
   ): Promise<void> {
-    const activeBookings = await this.bookingRepository.find({
+    const owner = tenantId
+      ? { tenantId }
+      : {
+          tenantId: 'anonymous',
+          tenantPhone: { $in: vnPhoneVariants(tenantPhone ?? '') },
+        }
+    const upcoming = await this.bookingRepository.find({
       where: {
-        apartmentId,
+        ...owner,
         status: { $in: ACTIVE_BOOKING_STATUSES },
+        visitAt: { $gt: new Date() },
       } as unknown as FindOptionsWhere<Booking>,
     })
 
-    const sameTenant = activeBookings.find(b =>
-      tenantId
-        ? b.tenantId === tenantId
-        : b.tenantId === 'anonymous' &&
-          !!tenantPhone &&
-          normalizePhone(b.tenantPhone ?? '') === tenantPhone
-    )
-    if (sameTenant) {
+    const sameApartment = upcoming.find(b => b.apartmentId === apartmentId)
+    if (sameApartment) {
       const state =
-        sameTenant.status === 'confirmed'
+        sameApartment.status === 'confirmed'
           ? 'đã được chủ nhà xác nhận'
           : 'đang chờ chủ nhà xác nhận'
       throw new ConflictException(
-        `Bạn đã có lịch xem căn hộ này lúc ${formatVisitAt(sameTenant.visitAt)} (${state}). Vui lòng hủy lịch cũ trước khi đặt lịch mới.`
+        `Bạn đã có lịch xem căn hộ này lúc ${formatVisitAt(sameApartment.visitAt)} (${state}). Vui lòng hủy lịch cũ trước khi đặt lịch mới.`
       )
     }
 
-    const slotTaken = activeBookings.some(
+    const clash = upcoming.find(
       b =>
         Math.abs(new Date(b.visitAt).getTime() - visitAt.getTime()) <
-        BOOKING_CONFLICT_WINDOW_MS
+        SAME_PERSON_GAP_MS
     )
-    if (slotTaken) {
+    if (clash) {
       throw new ConflictException(
-        'Khung giờ này đã có lịch xem căn hộ khác. Vui lòng chọn thời điểm cách ít nhất 60 phút.'
+        `Bạn đã có lịch xem căn hộ "${clash.apartmentTitle}" lúc ${formatVisitAt(clash.visitAt)}. Hai lịch xem cần cách nhau ít nhất 60 phút, vui lòng chọn giờ khác.`
       )
     }
   }
@@ -286,7 +290,7 @@ export class BookingsService {
     }
 
     const apartmentId = String(apartment._id)
-    await this.assertNoScheduleConflict(
+    await this.assertNoScheduleClash(
       apartmentId,
       visitDate,
       tenantId,

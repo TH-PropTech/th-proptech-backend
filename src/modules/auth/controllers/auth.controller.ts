@@ -1,7 +1,11 @@
 import { Controller, Post, Body, UseGuards, Request, Req } from '@nestjs/common'
 import { AuthService } from '../services/auth.service'
 import { SignupService, SignupDto } from '../services/signup.service'
-import { IsStrongPassword, IsVnPhone } from '../dto/auth-field-rules'
+import {
+  IsStrongPassword,
+  IsVnPhone,
+  normalizeEmail,
+} from '../dto/auth-field-rules'
 import { Transform } from 'class-transformer'
 import { PinService } from '../services/pin.service'
 import { IsString, IsEmail, Length, Matches } from 'class-validator'
@@ -38,9 +42,7 @@ export class RequestLoginOtpDto {
 }
 
 export class RequestSignupOtpDto {
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value
-  )
+  @Transform(({ value }: { value: unknown }) => normalizeEmail(value))
   @IsEmail({}, { message: 'Email không hợp lệ' })
   email!: string
 

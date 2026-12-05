@@ -1,6 +1,6 @@
 import { Injectable, BadRequestException, Logger } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
+import { FindOptionsWhere, Repository } from 'typeorm'
 import * as bcrypt from 'bcryptjs'
 import {
   User,
@@ -14,17 +14,23 @@ import { IsString, IsEmail, Length, Matches } from 'class-validator'
 import { Transform } from 'class-transformer'
 import { Otp, EmailOtpRecord } from '../schemas/otp.schema'
 import { KindScopedOtpRepository } from '../utils/otp.repository'
-import { IsStrongPassword, IsVnPhone } from '../dto/auth-field-rules'
+import {
+  IsStrongPassword,
+  IsVnPhone,
+  emailMatch,
+  normalizeEmail,
+} from '../dto/auth-field-rules'
 import {
   FULL_NAME_MAX_LENGTH,
   FULL_NAME_MIN_LENGTH,
+  vnPhoneVariants,
 } from '../../users/dto/update-user-profile.dto'
 
 const trimString = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value
 
 export class SignupDto {
-  @Transform(trimString)
+  @Transform(({ value }) => normalizeEmail(value))
   @IsEmail({}, { message: 'Email không hợp lệ' })
   email!: string
 
@@ -71,14 +77,16 @@ export class SignupService {
    */
   async requestSignupOtp(email: string, phone: string): Promise<void> {
     const existingEmail = await this.userRepository.findOne({
-      where: { email },
+      where: { email: emailMatch(email) } as unknown as FindOptionsWhere<User>,
     })
     if (existingEmail) {
       throw new BadRequestException('Email đã được đăng ký trên hệ thống')
     }
 
     const existingPhone = await this.userRepository.findOne({
-      where: { phone },
+      where: {
+        phone: { $in: vnPhoneVariants(phone) },
+      } as unknown as FindOptionsWhere<User>,
     })
     if (existingPhone) {
       throw new BadRequestException(
@@ -111,14 +119,18 @@ export class SignupService {
   async signup(dto: SignupDto): Promise<User> {
     // 1. Kiểm tra định dạng và dữ liệu trùng lặp trước
     const existingEmail = await this.userRepository.findOne({
-      where: { email: dto.email },
+      where: {
+        email: emailMatch(dto.email),
+      } as unknown as FindOptionsWhere<User>,
     })
     if (existingEmail) {
       throw new BadRequestException('Email đã được đăng ký trên hệ thống')
     }
 
     const existingPhone = await this.userRepository.findOne({
-      where: { phone: dto.phone },
+      where: {
+        phone: { $in: vnPhoneVariants(dto.phone) },
+      } as unknown as FindOptionsWhere<User>,
     })
     if (existingPhone) {
       throw new BadRequestException(
