@@ -409,6 +409,32 @@ describe('ContractEvidencePackageService manifest builder (PROP-399 tasks 9.2/9.
       expect(plan.entries.some(e => e.category === 'signed-pdf')).toBe(false)
     })
 
+    it('includes maintenance requests as a hashed evidence file', () => {
+      const plan = service.buildPlan(
+        baseInput({
+          maintenanceRequests: [
+            {
+              requestId: '65f000000000000000000002',
+              description: 'Điều hòa không lạnh',
+              images: [],
+              status: 'resolved',
+              resolutionNote: 'Đã nạp gas',
+              createdAt: '2026-03-01T00:00:00.000Z',
+              resolvedAt: '2026-03-02T00:00:00.000Z',
+            },
+          ],
+        })
+      )
+      expect(plan.manifest.categories.maintenanceRequests).toEqual({
+        present: true,
+        entry: 'evidence/maintenance-requests.json',
+      })
+      const entry = plan.entries.find(
+        e => e.path === 'evidence/maintenance-requests.json'
+      )
+      expect(entry?.sha256).toMatch(/^[0-9a-f]{64}$/)
+    })
+
     it('marks absent categories as not present without fabricating records', () => {
       const plan = service.buildPlan(baseInput({ governance: null }))
       expect(plan.manifest.categories).toEqual({
@@ -417,6 +443,7 @@ describe('ContractEvidencePackageService manifest builder (PROP-399 tasks 9.2/9.
         deposit: { present: false, entry: null },
         payments: { present: false, entry: null },
         amendments: { present: false, entry: null },
+        maintenanceRequests: { present: false, entry: null },
         termination: { present: false, entry: null },
         settlement: { present: false, entry: null },
         handover: { present: false, entry: null },

@@ -171,6 +171,11 @@ import {
   type ApartmentExpiredDatabase,
 } from './041-apartment-expired-to-available'
 import {
+  migrateConversationsIndexes,
+  rollbackConversationsIndexes,
+  type ConversationsIndexDatabase,
+} from './042-conversations-indexes'
+import {
   MigrationRunner,
   type MigrationCheckpointStore,
   type MigrationStep,
@@ -230,6 +235,7 @@ export type CliMigrationId =
   | '039'
   | '040'
   | '041'
+  | '042'
 
 export type CliArgs = {
   apply: boolean
@@ -272,6 +278,7 @@ const ALL: CliMigrationId[] = [
   '039',
   '040',
   '041',
+  '042',
 ]
 
 /**
@@ -675,6 +682,17 @@ function steps(db: CliDb, only: readonly CliMigrationId[]): MigrationStep[] {
           ),
       },
     ],
+    [
+      '042',
+      {
+        id: '042-conversations-indexes',
+        run: o =>
+          migrateConversationsIndexes(
+            db as unknown as ConversationsIndexDatabase,
+            o
+          ),
+      },
+    ],
   ]
   return all.filter(([id]) => only.includes(id)).map(([, step]) => step)
 }
@@ -833,6 +851,11 @@ export async function runMigrationCli(
       '041': () =>
         rollbackApartmentExpiredToAvailable(
           db as unknown as ApartmentExpiredDatabase,
+          { dryRun }
+        ),
+      '042': () =>
+        rollbackConversationsIndexes(
+          db as unknown as ConversationsIndexDatabase,
           { dryRun }
         ),
     }

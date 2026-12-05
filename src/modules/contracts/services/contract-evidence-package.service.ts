@@ -64,6 +64,8 @@ export type EvidencePackageInput = {
   deposit?: Dict | null
   payments?: Dict[] | null
   amendments?: Dict[] | null
+  /** Yêu cầu bảo trì của hợp đồng (mô tả, ảnh, trạng thái, thời điểm). */
+  maintenanceRequests?: Dict[] | null
   termination?: Dict | null
   settlement?: Dict | null
   handover?: Dict | null
@@ -114,6 +116,7 @@ type CategoryName =
   | 'deposit'
   | 'payments'
   | 'amendments'
+  | 'maintenanceRequests'
   | 'termination'
   | 'settlement'
   | 'handover'
@@ -434,6 +437,30 @@ export class ContractEvidencePackageService {
       'amendments',
       amendments.length > 0
         ? jsonEntry('evidence/amendments.json', 'amendments', amendments)
+        : null
+    )
+    const maintenanceRequests = sortBy(
+      (input.maintenanceRequests ?? []).map(item =>
+        pick(item, [
+          'requestId',
+          'description',
+          'images',
+          'status',
+          'resolutionNote',
+          'createdAt',
+          'resolvedAt',
+        ])
+      ),
+      item => textOf(item.requestId)
+    )
+    record(
+      'maintenanceRequests',
+      maintenanceRequests.length > 0
+        ? jsonEntry(
+            'evidence/maintenance-requests.json',
+            'maintenanceRequests',
+            maintenanceRequests
+          )
         : null
     )
     record(

@@ -3,10 +3,11 @@ import { ConfigService } from '@nestjs/config'
 import { User } from '../users/schemas/user.schema'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import { Contract } from './schemas/contract.schema'
+import { ContractMaintenanceController } from './controllers/contract-maintenance.controller'
+import { ContractMaintenanceService } from './services/contract-maintenance.service'
 import { DepositAgreement } from './schemas/deposit-agreement.schema'
 import { Apartment } from '../properties/schemas/apartment.schema'
 import { Booking } from '../bookings/schemas/booking.schema'
-import { Dispute } from '../community/schemas/dispute.schema'
 import { RentalApplication } from '../rental/schemas/rental-application.schema'
 import { LegalModule } from '../legal/legal.module'
 import { FabricModule } from '../fabric/fabric.module'
@@ -83,7 +84,6 @@ import { WalletsModule } from '../wallets/wallets.module'
       DepositSettlementStatement,
       User,
       Booking,
-      Dispute,
       RentalApplication,
       ContractTerminationRequest,
       PaymentAttempt,
@@ -108,9 +108,11 @@ import { WalletsModule } from '../wallets/wallets.module'
     OccupantChangeRequestController,
     ContractLayoutsController,
     ContractTerminationController,
+    ContractMaintenanceController,
   ],
   providers: [
     ContractsService,
+    ContractMaintenanceService,
     ContractTerminationService,
     DepositAgreementsService,
     ContractArtifactService,

@@ -17,7 +17,6 @@ import { ApartmentsService } from './services/apartments.service'
 import { ApartmentsQueryService } from './services/apartments-query.service'
 import { ApartmentDesignsService } from './services/apartment-designs.service'
 import { ApartmentDesignsController } from './controllers/apartment-designs.controller'
-import { MaintenanceTicketsService } from './services/maintenance-tickets.service'
 import { ListingQualityService } from './services/listing-quality.service'
 import { ApartmentMediaUploadService } from './services/apartment-media-upload.service'
 import { ListingFreshnessService } from './services/listing-freshness.service'
@@ -38,6 +37,9 @@ import { PriceBenchmarkController } from './insights/controllers/price-benchmark
 import { SafetyReportsController } from './insights/controllers/safety-reports.controller'
 import { RecommendationsController } from './recommendations/controllers/recommendations.controller'
 import { NotificationsModule } from '../notifications/notifications.module'
+import { MoveOutHandover } from '../rental/schemas/move-out-handover.schema'
+import { ApartmentReviewsService } from './services/apartment-reviews.service'
+import { ApartmentReviewsController } from './controllers/apartment-reviews.controller'
 
 @Module({
   imports: [
@@ -52,14 +54,15 @@ import { NotificationsModule } from '../notifications/notifications.module'
       ListingEditRequest,
       ActivityLog,
       SystemConfig,
+      MoveOutHandover,
     ]),
     NotificationsModule,
   ],
   providers: [
     ApartmentsService,
+    ApartmentReviewsService,
     ApartmentsQueryService,
     ListingQualityService,
-    MaintenanceTicketsService,
     ApartmentDesignsService,
     DesignRequestsService,
     ListingEditRequestsService,
@@ -76,6 +79,7 @@ import { NotificationsModule } from '../notifications/notifications.module'
   ],
   controllers: [
     ApartmentsController,
+    ApartmentReviewsController,
     ApartmentDesignsController,
     DesignRequestsController,
     ListingEditRequestsController,

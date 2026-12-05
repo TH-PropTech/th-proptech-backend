@@ -30,6 +30,7 @@ import { PaymentsModule } from './modules/payments/payments.module'
 import { WalletsModule } from './modules/wallets/wallets.module'
 import { LegalModule } from './modules/legal/legal.module'
 import { CommunityModule } from './modules/community/community.module'
+import { ChatModule } from './modules/chat/chat.module'
 import { NotificationsModule } from './modules/notifications/notifications.module'
 // Adapter
 import { FabricModule } from './modules/fabric/fabric.module'
@@ -103,6 +104,7 @@ import { JobsModule } from './modules/jobs/jobs.module'
     WalletsModule,
     LegalModule,
     CommunityModule,
+    ChatModule,
     NotificationsModule,
     // Adapter
     FabricModule,

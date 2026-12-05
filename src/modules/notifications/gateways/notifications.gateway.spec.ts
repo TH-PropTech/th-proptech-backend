@@ -212,4 +212,55 @@ describe('NotificationsGateway', () => {
     expect(socket.terminate).toHaveBeenCalledTimes(1)
     expect(socket.ping).not.toHaveBeenCalled()
   })
+
+  describe('pushToUsers', () => {
+    const chatMessage = JSON.stringify({
+      event: 'chat:message',
+      data: { conversationId: 'c1' },
+    })
+
+    it('gửi sự kiện theo tên cho mọi kết nối của các user nhận, không gửi user khác', () => {
+      const a1 = connect('A')
+      const a2 = connect('A')
+      const b = connect('B')
+      const c = connect('C')
+
+      gateway.pushToUsers(['A', 'B'], 'chat:message', { conversationId: 'c1' })
+
+      expect(a1.send).toHaveBeenCalledWith(chatMessage)
+      expect(a2.send).toHaveBeenCalledWith(chatMessage)
+      expect(b.send).toHaveBeenCalledWith(chatMessage)
+      expect(c.send).not.toHaveBeenCalled()
+    })
+
+    it('danh sách nhận trùng: mỗi kết nối nhận một lần', () => {
+      const a = connect('A')
+
+      gateway.pushToUsers(['A', 'A'], 'chat:message', { conversationId: 'c1' })
+
+      expect(a.send).toHaveBeenCalledTimes(1)
+    })
+
+    it('một kết nối lỗi không chặn kết nối khác', () => {
+      jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+      const broken = connect('A')
+      broken.send.mockImplementation(() => {
+        throw new Error('socket closed')
+      })
+      const b = connect('B')
+
+      gateway.pushToUsers(['A', 'B'], 'chat:message', { conversationId: 'c1' })
+
+      expect(b.send).toHaveBeenCalledWith(chatMessage)
+    })
+
+    it('isOnline phản ánh kết nối đã xác thực và ngắt kết nối', () => {
+      const a = connect('A')
+      connect()
+
+      expect(gateway.isOnline('A')).toBe(true)
+      gateway.handleDisconnect(a.asClient())
+      expect(gateway.isOnline('A')).toBe(false)
+    })
+  })
 })
