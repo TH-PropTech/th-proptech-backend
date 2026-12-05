@@ -8,6 +8,9 @@ import { ApiPropertyOptional } from '@nestjs/swagger'
 import { Transform } from 'class-transformer'
 
 export const VN_PHONE_REGEX = /^(0|\+84)(3|5|7|8|9)[0-9]{8}$/
+/** Bỏ khoảng trắng, dấu chấm, gạch ngang để số kiểu "0901 234 567" vẫn khớp `VN_PHONE_REGEX`. */
+export const normalizePhone = (value: unknown): unknown =>
+  typeof value === 'string' ? value.replace(/[\s.-]/g, '') : value
 // Giữ đồng bộ với frontend (profile-edit-form.tsx) và mobile (profile-edit-modal.tsx)
 export const FULL_NAME_MIN_LENGTH = 2
 export const FULL_NAME_MAX_LENGTH = 100

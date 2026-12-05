@@ -213,7 +213,7 @@ export class GroqAgentService {
               visitAt: {
                 type: 'string',
                 description:
-                  'Thời gian đi xem căn hộ định dạng ISO 8601 (ví dụ: 2026-06-28T09:00:00Z).',
+                  'Thời gian đi xem căn hộ theo giờ Việt Nam, định dạng "DD/MM/YYYY HH:mm" giữ nguyên ngày giờ khách đã chọn (ví dụ: "14/12/2026 09:00"). Không tự đổi sang UTC, không thêm "Z".',
               },
               method: {
                 type: 'string',

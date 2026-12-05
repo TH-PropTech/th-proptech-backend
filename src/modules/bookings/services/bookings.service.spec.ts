@@ -1,6 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
-import { NotFoundException, BadRequestException } from '@nestjs/common'
+import {
+  NotFoundException,
+  BadRequestException,
+  ConflictException,
+} from '@nestjs/common'
 import { validate } from 'class-validator'
 import { plainToInstance } from 'class-transformer'
 import { ObjectId } from 'mongodb'
@@ -10,6 +14,7 @@ import { Apartment } from '../../properties/schemas/apartment.schema'
 import { User } from '../../users/schemas/user.schema'
 import { NotificationsService } from '../../notifications/services/notifications.service'
 import { BookingQueryDto } from '../dto/booking-query.dto'
+import { CreateBookingDto } from '../dto/create-booking.dto'
 
 describe('BookingsService', () => {
   let service: BookingsService
@@ -51,11 +56,14 @@ describe('BookingsService', () => {
   const mockApartmentId = new ObjectId().toString()
   const mockLandlordId = new ObjectId().toString()
   const mockTenantId = new ObjectId().toString()
+  const DAY_MS = 24 * 60 * 60 * 1000
+  const FUTURE_VISIT_AT = new Date(Date.now() + 3 * DAY_MS).toISOString()
 
   const mockApartment: Partial<Apartment> = {
     _id: new ObjectId(mockApartmentId),
     title: 'Vinhomes Central Park 2PN #102',
     landlordId: mockLandlordId,
+    status: 'available',
   }
 
   const mockBooking: Booking = {
@@ -66,7 +74,7 @@ describe('BookingsService', () => {
     tenantId: 'tenant-456',
     tenantName: 'Nguyễn Văn A',
     tenantPhone: '0901234567',
-    visitAt: new Date('2026-09-25T10:00:00.000Z'),
+    visitAt: new Date(FUTURE_VISIT_AT),
     method: 'onsite',
     note: 'Cần xem kỹ ban công',
     status: 'pending',
@@ -92,6 +100,7 @@ describe('BookingsService', () => {
 
     apartmentRepo.findOne.mockResolvedValue(mockApartment)
     apartmentRepo.find.mockResolvedValue([mockApartment])
+    bookingRepo.find.mockResolvedValue([])
 
     userRepo.findOne.mockResolvedValue({
       _id: new ObjectId(mockTenantId),
@@ -132,7 +141,7 @@ describe('BookingsService', () => {
     it('Happy path: Khách đăng nhập tạo lịch hẹn xem nhà thành công', async () => {
       const result = await service.create(mockTenantId, {
         apartmentId: mockApartmentId,
-        visitAt: '2026-08-20T09:00:00.000Z',
+        visitAt: FUTURE_VISIT_AT,
         method: 'onsite',
         note: 'Xem phòng sáng',
       })
@@ -162,7 +171,7 @@ describe('BookingsService', () => {
     it('Guest flow: Khách vãng lai chưa đăng nhập có cung cấp Tên và SĐT', async () => {
       const result = await service.create(null, {
         apartmentId: mockApartmentId,
-        visitAt: '2026-08-20T09:00:00.000Z',
+        visitAt: FUTURE_VISIT_AT,
         method: 'video',
         tenantName: 'Khách Vãng Lai B',
         tenantPhone: '0987654321',
@@ -194,7 +203,7 @@ describe('BookingsService', () => {
       await expect(
         service.create(null, {
           apartmentId: new ObjectId().toString(),
-          visitAt: '2026-08-20T09:00:00.000Z',
+          visitAt: FUTURE_VISIT_AT,
           method: 'onsite',
         })
       ).rejects.toThrow(NotFoundException)
@@ -210,7 +219,7 @@ describe('BookingsService', () => {
       await expect(
         service.create(null, {
           apartmentId: mockApartmentId,
-          visitAt: '2026-08-20T09:00:00.000Z',
+          visitAt: FUTURE_VISIT_AT,
           method: 'onsite',
         })
       ).rejects.toThrow(BadRequestException)
@@ -220,41 +229,340 @@ describe('BookingsService', () => {
       await expect(
         service.create(mockLandlordId, {
           apartmentId: mockApartmentId,
-          visitAt: '2026-08-20T09:00:00.000Z',
+          visitAt: FUTURE_VISIT_AT,
           method: 'onsite',
         })
       ).rejects.toThrow(BadRequestException)
     })
+
+    describe('Kiểm tra thời điểm và trùng lịch', () => {
+      const activeBooking = (overrides: Partial<Booking>): Booking => ({
+        ...mockBooking,
+        apartmentId: mockApartmentId,
+        tenantId: new ObjectId().toString(),
+        tenantPhone: '0977000111',
+        status: 'pending',
+        visitAt: new Date(FUTURE_VISIT_AT),
+        ...overrides,
+      })
+
+      it('chặn thời điểm hẹn ở quá khứ', async () => {
+        await expect(
+          service.create(mockTenantId, {
+            apartmentId: mockApartmentId,
+            visitAt: new Date(Date.now() - 60_000).toISOString(),
+            method: 'onsite',
+          })
+        ).rejects.toThrow('Thời điểm hẹn xem đã qua')
+        expect(bookingRepo.save).not.toHaveBeenCalled()
+      })
+
+      it('chặn thời điểm hẹn không phân tích được thay vì tự lấy giờ hiện tại', async () => {
+        await expect(
+          service.create(mockTenantId, {
+            apartmentId: mockApartmentId,
+            visitAt: 'ngày mai',
+            method: 'onsite',
+          })
+        ).rejects.toThrow('Thời điểm hẹn xem không hợp lệ')
+      })
+
+      it('chặn khi căn hộ đã có lịch còn hiệu lực trong vòng 60 phút', async () => {
+        bookingRepo.find.mockResolvedValue([
+          activeBooking({
+            status: 'confirmed',
+            visitAt: new Date(
+              new Date(FUTURE_VISIT_AT).getTime() + 30 * 60_000
+            ),
+          }),
+        ])
+
+        await expect(
+          service.create(mockTenantId, {
+            apartmentId: mockApartmentId,
+            visitAt: FUTURE_VISIT_AT,
+            method: 'onsite',
+          })
+        ).rejects.toThrow(ConflictException)
+        expect(bookingRepo.find).toHaveBeenCalledWith({
+          where: {
+            apartmentId: mockApartmentId,
+            status: { $in: ['pending', 'confirmed'] },
+          },
+        })
+      })
+
+      it('cho phép khi lịch khác của căn hộ cách từ 60 phút trở lên', async () => {
+        bookingRepo.find.mockResolvedValue([
+          activeBooking({
+            visitAt: new Date(
+              new Date(FUTURE_VISIT_AT).getTime() + 60 * 60_000
+            ),
+          }),
+        ])
+
+        await expect(
+          service.create(mockTenantId, {
+            apartmentId: mockApartmentId,
+            visitAt: FUTURE_VISIT_AT,
+            method: 'onsite',
+          })
+        ).resolves.toBeDefined()
+      })
+
+      it('chặn khách đã đăng nhập đặt thêm lịch khi còn lịch hiệu lực cho cùng căn hộ', async () => {
+        bookingRepo.find.mockResolvedValue([
+          activeBooking({
+            tenantId: mockTenantId,
+            visitAt: new Date(new Date(FUTURE_VISIT_AT).getTime() + 2 * DAY_MS),
+          }),
+        ])
+
+        await expect(
+          service.create(mockTenantId, {
+            apartmentId: mockApartmentId,
+            visitAt: FUTURE_VISIT_AT,
+            method: 'onsite',
+          })
+        ).rejects.toThrow('Bạn đã có lịch xem căn hộ này')
+      })
+
+      it('nhận diện khách vãng lai trùng theo SĐT đã chuẩn hóa', async () => {
+        bookingRepo.find.mockResolvedValue([
+          activeBooking({
+            tenantId: 'anonymous',
+            tenantPhone: '0987 654 321',
+            visitAt: new Date(new Date(FUTURE_VISIT_AT).getTime() + 2 * DAY_MS),
+          }),
+        ])
+
+        await expect(
+          service.create(null, {
+            apartmentId: mockApartmentId,
+            visitAt: FUTURE_VISIT_AT,
+            method: 'onsite',
+            tenantName: 'Khách Vãng Lai B',
+            tenantPhone: '0987.654.321',
+          })
+        ).rejects.toThrow(ConflictException)
+      })
+
+      it('lịch đã hủy hoặc bị từ chối không chiếm khung giờ', async () => {
+        await service.create(mockTenantId, {
+          apartmentId: mockApartmentId,
+          visitAt: FUTURE_VISIT_AT,
+          method: 'onsite',
+        })
+        // Bộ lọc chỉ lấy pending/confirmed nên lịch cancelled/rejected không bao giờ được xét
+        const [{ where }] = bookingRepo.find.mock.calls[0] as [
+          { where: { status: { $in: string[] } } },
+        ]
+        expect(where.status.$in).not.toContain('cancelled')
+        expect(where.status.$in).not.toContain('rejected')
+      })
+
+      it('bắt buộc khách vãng lai có họ tên và SĐT hợp lệ (cả khi gọi từ trợ lý AI)', async () => {
+        await expect(
+          service.create(null, {
+            apartmentId: mockApartmentId,
+            visitAt: FUTURE_VISIT_AT,
+            method: 'onsite',
+            tenantName: 'Khách',
+          })
+        ).rejects.toThrow('số điện thoại Việt Nam hợp lệ')
+
+        await expect(
+          service.create(null, {
+            apartmentId: mockApartmentId,
+            visitAt: FUTURE_VISIT_AT,
+            method: 'onsite',
+            tenantPhone: '0987654321',
+          })
+        ).rejects.toThrow('họ tên')
+      })
+
+      it('báo rõ giờ và trạng thái lịch cũ theo giờ Việt Nam khi khách đặt trùng', async () => {
+        bookingRepo.find.mockResolvedValue([
+          activeBooking({
+            tenantId: mockTenantId,
+            status: 'confirmed',
+            visitAt: new Date('2099-01-10T02:30:00.000Z'), // 09:30 giờ VN
+          }),
+        ])
+
+        await expect(
+          service.create(mockTenantId, {
+            apartmentId: mockApartmentId,
+            visitAt: FUTURE_VISIT_AT,
+            method: 'onsite',
+          })
+        ).rejects.toThrow(
+          /lúc 09:30 10\/01\/2099 \(đã được chủ nhà xác nhận\)\. Vui lòng hủy lịch cũ/
+        )
+      })
+
+      it('báo trùng khung giờ với lịch của khách khác', async () => {
+        bookingRepo.find.mockResolvedValue([activeBooking({})])
+
+        await expect(
+          service.create(mockTenantId, {
+            apartmentId: mockApartmentId,
+            visitAt: FUTURE_VISIT_AT,
+            method: 'onsite',
+          })
+        ).rejects.toThrow('Khung giờ này đã có lịch xem căn hộ khác')
+      })
+
+      const reservation = (
+        overrides: Partial<NonNullable<Apartment['rentalReservation']>>
+      ): NonNullable<Apartment['rentalReservation']> => ({
+        applicationId: 'app-1',
+        reservedAt: new Date(),
+        mode: 'application-accepted',
+        ...overrides,
+      })
+
+      it.each<[string, Partial<Apartment>, string]>([
+        ['đã có hợp đồng (rented)', { status: 'rented' }, 'đã có người thuê'],
+        [
+          'hợp đồng vừa kích hoạt, status chưa kịp đổi',
+          { rentalReservation: reservation({ contractId: 'c-1' }) },
+          'đã có người thuê',
+        ],
+        [
+          'đã có khách đặt cọc',
+          { rentalReservation: reservation({ mode: 'deposit-paid' }) },
+          'đã có khách đặt cọc',
+        ],
+        [
+          'chủ nhà đã duyệt hồ sơ thuê (giữ chỗ)',
+          { rentalReservation: reservation({}) },
+          'đang được giữ chỗ',
+        ],
+        ['tin đã hết hạn', { status: 'expired' }, 'đã hết hạn'],
+        [
+          'quá expiresAt mà job chưa đánh dấu',
+          { expiresAt: new Date(Date.now() - 60_000) },
+          'đã hết hạn',
+        ],
+        ['tin chờ duyệt', { status: 'pending' }, 'không mở nhận lịch xem'],
+        ['tin bị ẩn', { status: 'unavailable' }, 'không mở nhận lịch xem'],
+      ])('chặn đặt lịch khi căn hộ %s', async (_label, state, message) => {
+        apartmentRepo.findOne.mockResolvedValue({ ...mockApartment, ...state })
+
+        await expect(
+          service.create(mockTenantId, {
+            apartmentId: mockApartmentId,
+            visitAt: FUTURE_VISIT_AT,
+            method: 'onsite',
+          })
+        ).rejects.toThrow(message)
+        expect(bookingRepo.save).not.toHaveBeenCalled()
+      })
+
+      it('mở lại nhận lịch khi giữ chỗ được nhả (hồ sơ hủy, hợp đồng kết thúc)', async () => {
+        apartmentRepo.findOne.mockResolvedValue({
+          ...mockApartment,
+          status: 'available',
+          rentalReservation: null,
+          expiresAt: new Date(Date.now() + 30 * DAY_MS),
+        })
+
+        await expect(
+          service.create(mockTenantId, {
+            apartmentId: mockApartmentId,
+            visitAt: FUTURE_VISIT_AT,
+            method: 'onsite',
+          })
+        ).resolves.toBeDefined()
+      })
+
+      it('thông báo cho chủ nhà ghi giờ hẹn theo giờ Việt Nam', async () => {
+        const visit = new Date(Date.now() + 2 * DAY_MS)
+        visit.setUTCHours(2, 30, 0, 0)
+        await service.create(mockTenantId, {
+          apartmentId: mockApartmentId,
+          visitAt: visit.toISOString(),
+          method: 'onsite',
+        })
+        expect(notificationsService.createNotification).toHaveBeenCalledWith(
+          mockLandlordId,
+          'Yêu cầu đặt lịch hẹn mới',
+          expect.stringContaining('vào lúc 09:30'),
+          'BOOKING',
+          expect.any(Object)
+        )
+      })
+    })
+  })
+
+  describe('CreateBookingDto validation', () => {
+    const toDto = (body: Record<string, unknown>): CreateBookingDto =>
+      plainToInstance(CreateBookingDto, {
+        apartmentId: mockApartmentId,
+        visitAt: FUTURE_VISIT_AT,
+        method: 'onsite',
+        ...body,
+      })
+
+    it('chuẩn hóa SĐT có khoảng trắng, dấu chấm rồi chấp nhận', async () => {
+      const dto = toDto({ tenantPhone: '0901 234.567', tenantName: ' An ' })
+      expect(await validate(dto)).toHaveLength(0)
+      expect(dto.tenantPhone).toBe('0901234567')
+      expect(dto.tenantName).toBe('An')
+    })
+
+    it('từ chối SĐT sai định dạng, ghi chú quá 500 ký tự, họ tên 1 ký tự', async () => {
+      const errors = await validate(
+        toDto({ tenantPhone: '12345', note: 'x'.repeat(501), tenantName: 'A' })
+      )
+      expect(errors.map(e => e.property).sort()).toEqual([
+        'note',
+        'tenantName',
+        'tenantPhone',
+      ])
+    })
   })
 
   describe('parseVisitAt', () => {
-    it('Phân tích đúng định dạng ngày tháng Việt Nam DD/MM/YYYY HH:mm', () => {
-      const date = service.parseVisitAt('14/08/2026 09:30')
-      expect(date.getFullYear()).toBe(2026)
-      expect(date.getMonth()).toBe(7) // August is index 7
-      expect(date.getDate()).toBe(14)
-      expect(date.getHours()).toBe(9)
-      expect(date.getMinutes()).toBe(30)
+    // Kết quả so bằng UTC để test đúng dù máy chạy ở múi giờ nào
+    it('DD/MM/YYYY HH:mm được hiểu là giờ Việt Nam (UTC+7)', () => {
+      expect(service.parseVisitAt('14/08/2026 09:30')!.toISOString()).toBe(
+        '2026-08-14T02:30:00.000Z'
+      )
     })
 
-    it('Phân tích đúng định dạng DD-MM-YYYY', () => {
-      const date = service.parseVisitAt('14-08-2026')
-      expect(date.getFullYear()).toBe(2026)
-      expect(date.getMonth()).toBe(7)
-      expect(date.getDate()).toBe(14)
+    it('DD-MM-YYYY không có giờ thì mặc định 09:00 giờ Việt Nam', () => {
+      expect(service.parseVisitAt('14-08-2026')!.toISOString()).toBe(
+        '2026-08-14T02:00:00.000Z'
+      )
     })
 
-    it('Phân tích đúng định dạng chuẩn ISO 8601', () => {
-      const date = service.parseVisitAt('2026-08-14T09:00:00.000Z')
-      expect(date.getTime()).not.toBeNaN()
-      expect(date.toISOString()).toBe('2026-08-14T09:00:00.000Z')
+    it('ISO 8601 có múi giờ giữ nguyên thời điểm', () => {
+      expect(
+        service.parseVisitAt('2026-08-14T09:00:00.000Z')!.toISOString()
+      ).toBe('2026-08-14T09:00:00.000Z')
+      expect(
+        service.parseVisitAt('2026-08-14T09:00:00+07:00')!.toISOString()
+      ).toBe('2026-08-14T02:00:00.000Z')
     })
 
-    it('Fallback an toàn khi nhận chuỗi rỗng hoặc không hợp lệ', () => {
-      const date1 = service.parseVisitAt('')
-      const date2 = service.parseVisitAt('invalid-date-string')
-      expect(date1.getTime()).not.toBeNaN()
-      expect(date2.getTime()).not.toBeNaN()
+    it('ISO 8601 không ghi múi giờ được hiểu là giờ Việt Nam', () => {
+      expect(service.parseVisitAt('2026-08-14T09:00')!.toISOString()).toBe(
+        '2026-08-14T02:00:00.000Z'
+      )
+      expect(service.parseVisitAt('2026-08-14')!.toISOString()).toBe(
+        '2026-08-14T02:00:00.000Z'
+      )
+    })
+
+    it('Trả null khi nhận chuỗi rỗng, không hợp lệ hoặc ngày giờ không tồn tại', () => {
+      expect(service.parseVisitAt('')).toBeNull()
+      expect(service.parseVisitAt('invalid-date-string')).toBeNull()
+      expect(service.parseVisitAt('31/02/2027 09:00')).toBeNull()
+      expect(service.parseVisitAt('14/08/2026 25:00')).toBeNull()
+      expect(service.parseVisitAt('2027-02-31T09:00:00Z')).toBeNull()
+      expect(service.parseVisitAt('14/08/2026 09:30 rác')).toBeNull()
     })
   })
 
@@ -294,6 +602,48 @@ describe('BookingsService', () => {
       expect(
         notificationsService.updateBookingNotificationStatus
       ).toHaveBeenCalledWith(validObjectIdStr, 'confirmed')
+    })
+
+    it('không cho xác nhận lịch đã quá giờ hẹn, nhưng vẫn cho từ chối', async () => {
+      const booking: Booking = {
+        ...mockBooking,
+        status: 'pending',
+        visitAt: new Date(Date.now() - 60_000),
+      }
+      bookingRepo.findOne.mockResolvedValue(booking)
+
+      await expect(
+        service.updateStatus(validObjectIdStr, 'landlord-123', 'confirmed')
+      ).rejects.toThrow('đã quá giờ hẹn')
+
+      bookingRepo.findOne.mockResolvedValue({ ...booking })
+      await expect(
+        service.updateStatus(
+          validObjectIdStr,
+          'landlord-123',
+          'rejected',
+          'Quá giờ'
+        )
+      ).resolves.toMatchObject({ status: 'rejected' })
+    })
+
+    it('không cho xác nhận lịch khi căn hộ đã có người thuê trong lúc lịch còn chờ', async () => {
+      bookingRepo.findOne.mockResolvedValue({
+        ...mockBooking,
+        apartmentId: mockApartmentId,
+        status: 'pending',
+      })
+      apartmentRepo.findOne.mockResolvedValue({
+        ...mockApartment,
+        status: 'rented',
+      })
+
+      await expect(
+        service.updateStatus(validObjectIdStr, 'landlord-123', 'confirmed')
+      ).rejects.toThrow(
+        'đã có người thuê, không nhận lịch xem. Vui lòng từ chối lịch hẹn này.'
+      )
+      expect(bookingRepo.save).not.toHaveBeenCalled()
     })
 
     it('requires a reason when rejecting a booking', async () => {

@@ -35,6 +35,7 @@ import type { RentalApplicationContext } from '../dto/rental-application-context
 import { RentalApplicationQueryDto } from '../dto/rental-application-query.dto'
 import { RespondRentalApplicationDto } from '../dto/respond-rental-application.dto'
 import { DEFAULT_MOVE_OUT_RESPONSE_DAYS } from '../utils/deposit-refund.constants'
+import { isListingExpired } from '../../properties/utils/listing-availability'
 import {
   buildRentalDisclosureHash,
   buildRentalReviewHash,
@@ -66,19 +67,6 @@ const COMPATIBILITY_PACKAGE_ID = 'compatibility-12m'
 const COMPATIBILITY_PACKAGE_VERSION = 1
 const AUTO_REJECT_NOTE =
   'Căn hộ đã có hồ sơ khác được chấp thuận nên hồ sơ này được tự động từ chối.'
-
-/**
- * Tin hết hạn: đã bị job đánh dấu `expired`, hoặc đã quá `expiresAt` mà job chưa chạy.
- * Phân biệt với `LISTING_UNAVAILABLE` để khách biết tin cần được chủ nhà đăng lại.
- */
-function isListingExpired(apartment: {
-  status: string
-  expiresAt?: Date | string | null
-}): boolean {
-  if (apartment.status === 'expired') return true
-  if (!apartment.expiresAt) return false
-  return new Date(apartment.expiresAt).getTime() <= Date.now()
-}
 
 @Injectable()
 export class RentalApplicationsService {
