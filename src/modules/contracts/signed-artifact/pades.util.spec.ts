@@ -201,7 +201,7 @@ describe('verifyPadesSignatures', () => {
   beforeAll(async () => {
     ca = makeCa()
     landlord = makeSigner(ca, '0a', 'Landlord')
-    tenant = makeSigner(ca, '0b', 'Tenant')
+    tenant = makeSigner(ca, '0b', 'Tống Phan Kim Thạch')
     canonical = await makePdf()
     const first = signOnce(canonical, landlord)
     const second = signOnce(first.pdf, tenant)
@@ -221,7 +221,7 @@ describe('verifyPadesSignatures', () => {
     expect(result.signatures.map(s => s.signerSerial)).toEqual(['a', 'b'])
     expect(result.signatures.map(s => s.signerSubjectCN)).toEqual([
       'Landlord',
-      'Tenant',
+      'Tống Phan Kim Thạch',
     ])
     expect(result.signatures[0]?.signingTime).toEqual(expect.any(String))
   })

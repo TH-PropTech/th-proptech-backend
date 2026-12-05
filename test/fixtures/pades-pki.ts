@@ -36,12 +36,16 @@ function issue(input: {
   cert.serialNumber = input.serial
   cert.validity.notBefore = new Date(Date.now() - DAY_MS)
   cert.validity.notAfter = new Date(Date.now() + DAY_MS)
-  cert.setSubject([{ name: 'commonName', value: input.commonName }])
-  cert.setIssuer(
-    input.issuer
-      ? input.issuer.cert.subject.attributes
-      : [{ name: 'commonName', value: input.commonName }]
-  )
+  // Chứng thư VNPT SmartCA mã hóa CN bằng UTF8String (tên có dấu tiếng Việt).
+  const subject = [
+    {
+      name: 'commonName',
+      value: input.commonName,
+      valueTagClass: forge.asn1.Type.UTF8,
+    },
+  ] as unknown as forge.pki.CertificateField[]
+  cert.setSubject(subject)
+  cert.setIssuer(input.issuer ? input.issuer.cert.subject.attributes : subject)
   cert.setExtensions([
     { name: 'basicConstraints', cA: input.isCa },
     input.isCa

@@ -461,8 +461,18 @@ function isChainTrusted(
 }
 
 function signerSubjectCN(cert: forge.pki.Certificate): string | null {
-  const value = cert.subject.getField('CN') as { value?: unknown } | null
-  return typeof value?.value === 'string' ? value.value : null
+  const field = cert.subject.getField('CN') as {
+    value?: unknown
+    valueTagClass?: number
+  } | null
+  if (typeof field?.value !== 'string') return null
+  // node-forge trả UTF8String dưới dạng chuỗi byte thô; tên tiếng Việt cần giải mã.
+  if (field.valueTagClass !== Number(forge.asn1.Type.UTF8)) return field.value
+  try {
+    return forge.util.decodeUtf8(field.value)
+  } catch {
+    return field.value
+  }
 }
 
 function checkCms(
