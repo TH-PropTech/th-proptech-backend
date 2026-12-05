@@ -2466,8 +2466,25 @@ describe('ContractsService verifyIntegrity semantic hash and PAdES layers', () =
     expect(result.verificationStatus).toBe('valid')
   })
 
+  it('detects a monthlyRent column edit even though the payload reads effectiveCommercial (A1)', async () => {
+    const contract = lockedContract(2)
+    contract.monthlyRent = 1
+    contract.paymentDay = 28
+    const { service } = build(contract)
+
+    const result = await service.verifyIntegrity(contract._id.toHexString())
+
+    expect(result.layers.offChain).toMatchObject({
+      status: 'mismatch',
+      reason: 'COMMERCIAL_COLUMN_MISMATCH: monthlyRent,paymentDay',
+    })
+    expect(result.verificationStatus).toBe('invalid')
+    expect(result.isValid).toBe(false)
+  })
+
   it('rebuilds the as-locked payload when an effective amendment overrides effectiveCommercial', async () => {
     const contract = lockedContract(2)
+    const lockedCommercial = { ...contract.effectiveCommercial }
     contract.effectiveCommercial = {
       ...(contract.effectiveCommercial as NonNullable<
         Contract['effectiveCommercial']
@@ -2476,16 +2493,52 @@ describe('ContractsService verifyIntegrity semantic hash and PAdES layers', () =
     }
     const { service } = build(contract)
     Reflect.set(service, 'amendmentRepository', {
-      find: jest
-        .fn()
-        .mockResolvedValue([
-          { _id: new ObjectId(), sequence: 1, status: 'effective' },
-        ]),
+      find: jest.fn().mockResolvedValue([
+        {
+          _id: new ObjectId(),
+          sequence: 1,
+          status: 'effective',
+          beforeSnapshot: lockedCommercial,
+          afterSnapshot: contract.effectiveCommercial,
+        },
+      ]),
     })
 
     const result = await service.verifyIntegrity(contract._id.toHexString())
 
     expect(result.layers.offChain.status).toBe('valid')
+    expect(result.verificationStatus).toBe('valid')
+  })
+
+  it('still flags a column edit on an amended contract', async () => {
+    const contract = lockedContract(2)
+    const lockedCommercial = { ...contract.effectiveCommercial }
+    contract.effectiveCommercial = {
+      ...(contract.effectiveCommercial as NonNullable<
+        Contract['effectiveCommercial']
+      >),
+      monthlyRent: 12_000_000,
+    }
+    contract.deposit = 1
+    const { service } = build(contract)
+    Reflect.set(service, 'amendmentRepository', {
+      find: jest.fn().mockResolvedValue([
+        {
+          _id: new ObjectId(),
+          sequence: 1,
+          status: 'effective',
+          beforeSnapshot: lockedCommercial,
+          afterSnapshot: contract.effectiveCommercial,
+        },
+      ]),
+    })
+
+    const result = await service.verifyIntegrity(contract._id.toHexString())
+
+    expect(result.layers.offChain.reason).toBe(
+      'COMMERCIAL_COLUMN_MISMATCH: deposit'
+    )
+    expect(result.verificationStatus).toBe('invalid')
   })
 
   it('reports Layer 1 unavailable when the locked template cannot be loaded', async () => {

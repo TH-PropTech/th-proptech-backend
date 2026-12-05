@@ -167,6 +167,40 @@ interface IntegrityLayer {
 
 type SignatureIntegrity = 'valid' | 'invalid' | 'not-available'
 
+/** Cột gốc mà `syncBaseCommercialColumns` chép từ điều khoản đã khóa; phụ lục không sửa chúng. */
+const LOCKED_COMMERCIAL_COLUMNS = [
+  'monthlyRent',
+  'deposit',
+  'paymentDay',
+  'latePenaltyRate',
+  'terminationNoticeDays',
+  'durationMonths',
+] as const
+
+/**
+ * Hợp đồng nhìn như lúc khóa nội dung: phụ lục hiệu lực chỉ ghi đè
+ * `effectiveCommercial`, còn `beforeSnapshot` của phụ lục đầu tiên giữ điều
+ * khoản lúc khóa.
+ */
+function asLockedContract(
+  contract: Contract,
+  amendments: ContractAmendment[]
+): Contract {
+  const first = amendments.find(a => a.status === 'effective')
+  return first?.beforeSnapshot
+    ? { ...contract, effectiveCommercial: first.beforeSnapshot }
+    : contract
+}
+
+/** Cột thương mại bị sửa lệch điều khoản đã khóa (tên trường, không lộ giá trị). */
+function driftedCommercialColumns(lockedView: Contract): string[] {
+  const locked = resolveEffectiveCommercial(lockedView)
+  return LOCKED_COMMERCIAL_COLUMNS.filter(field => {
+    const column = lockedView[field]
+    return column !== undefined && column !== null && column !== locked[field]
+  })
+}
+
 /**
  * So chuỗi cũ: chữ ký hai bên phải trỏ đúng artifact canonical đã neo. Hợp đồng
  * legacy không có artifact thì không có gì để so (`not-available`).
@@ -2097,22 +2131,15 @@ export class ContractsService {
     return { templateRef, template }
   }
 
-  /**
-   * Lớp 1: dựng lại payload canonical từ MongoDB và so với `contentLockedHash`.
-   * Phụ lục hiệu lực chỉ phủ `effectiveCommercial`, nên khi có phụ lục thì dựng
-   * lại từ điều khoản thương mại lúc khóa (`commercialDraft`/cột gốc).
-   */
+  /** Lớp 1: dựng lại payload canonical (như lúc khóa) từ MongoDB rồi băm. */
   private async recomputeContentLockedHash(
-    contract: Contract,
-    amendments: ContractAmendment[]
+    lockedView: Contract
   ): Promise<string> {
-    const { templateRef, template } = await this.loadContractTemplate(contract)
+    const { templateRef, template } =
+      await this.loadContractTemplate(lockedView)
     if (templateRef && !template) {
       throw new Error('CONTRACT_TEMPLATE_UNAVAILABLE')
     }
-    const lockedView = amendments.some(a => a.status === 'effective')
-      ? { ...contract, effectiveCommercial: null }
-      : contract
     return hashCanonicalContractPayload(
       buildCanonicalContractPayload(lockedView, template)
     )
@@ -2131,9 +2158,10 @@ export class ContractsService {
         ...(anchoredToArtifact ? { reason: 'LEGACY_NO_SEMANTIC_HASH' } : {}),
       }
     }
+    const lockedView = asLockedContract(contract, amendments)
     let recomputed: string
     try {
-      recomputed = await this.recomputeContentLockedHash(contract, amendments)
+      recomputed = await this.recomputeContentLockedHash(lockedView)
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
       return { status: 'unavailable', hash: null, reason }
@@ -2143,6 +2171,14 @@ export class ContractsService {
         status: 'mismatch',
         hash: recomputed,
         reason: 'SEMANTIC_HASH_MISMATCH',
+      }
+    }
+    const drifted = driftedCommercialColumns(lockedView)
+    if (drifted.length > 0) {
+      return {
+        status: 'mismatch',
+        hash: recomputed,
+        reason: `COMMERCIAL_COLUMN_MISMATCH: ${drifted.join(',')}`,
       }
     }
     if (!legacyMatch) {
