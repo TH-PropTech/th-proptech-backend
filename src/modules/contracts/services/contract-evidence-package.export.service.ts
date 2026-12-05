@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Writable } from 'node:stream'
+import type { Readable, Writable } from 'node:stream'
 import {
   ConflictException,
   Injectable,
@@ -34,6 +34,7 @@ import { FabricGovernanceService } from '../../fabric/services/fabric-governance
 import { LedgerEvidenceQueryService } from '../../fabric/services/ledger-evidence-query.service'
 import { RentalTransactionEventService } from '../../rental/services/rental-transaction-event.service'
 import type { RentalTransactionActorRole } from '../../rental/schemas/rental-transaction-event.schema'
+import { SignedArtifactService } from '../signed-artifact/signed-artifact.service'
 
 export type EvidenceExportActor = { id: string; roles: string[] }
 
@@ -77,7 +78,9 @@ export class ContractEvidencePackageExportService {
     @Optional()
     private readonly governanceService?: FabricGovernanceService,
     @Optional()
-    private readonly transactionEventService?: RentalTransactionEventService
+    private readonly transactionEventService?: RentalTransactionEventService,
+    @Optional()
+    private readonly signedArtifactService?: SignedArtifactService
   ) {}
 
   /**
@@ -119,7 +122,8 @@ export class ContractEvidencePackageExportService {
         ? hashed.sha256
         : 'size-mismatch'
 
-    const input = await this.collectInput(contract, viewerRole, {
+    const signed = await this.loadSignedPdf(contractId)
+    const collected = await this.collectInput(contract, viewerRole, {
       artifactId: resolved.artifact._id.toHexString(),
       revision: resolved.artifact.revision,
       contentType: 'application/pdf',
@@ -127,6 +131,7 @@ export class ContractEvidencePackageExportService {
       recordedHash: resolved.recordedHash,
       computedHash,
     })
+    const input = { ...collected, signedPdf: signed?.meta ?? null }
 
     let plan: EvidencePackagePlan
     try {
@@ -145,7 +150,7 @@ export class ContractEvidencePackageExportService {
       packageHash: plan.packageHash,
       revision,
       run: (destination, signal) =>
-        this.run(plan, resolved.open, destination, signal, {
+        this.run(plan, resolved.open, signed?.open, destination, signal, {
           contractId,
           actorRole,
           actorId: actor.id,
@@ -156,7 +161,8 @@ export class ContractEvidencePackageExportService {
 
   private async run(
     plan: EvidencePackagePlan,
-    open: () => Promise<import('node:stream').Readable>,
+    open: () => Promise<Readable>,
+    openSigned: (() => Promise<Readable>) | undefined,
     destination: Writable,
     signal: AbortSignal | undefined,
     audit: {
@@ -170,7 +176,8 @@ export class ContractEvidencePackageExportService {
     await this.recordEvent(audit, exportId, 'export-started', null)
     try {
       await this.packageService.writeZip(plan, destination, {
-        openArtifact: () => open(),
+        openArtifact: entry =>
+          entry.category === 'signed-pdf' && openSigned ? openSigned() : open(),
         ...(signal ? { signal } : {}),
       })
       await this.recordEvent(audit, exportId, 'export-completed', null)
@@ -258,6 +265,48 @@ export class ContractEvidencePackageExportService {
         message:
           'Thiếu artifact hợp đồng đã ký chuẩn; không thể xuất gói đầy đủ',
       })
+    }
+  }
+
+  /**
+   * PDF đã ký PAdES mới nhất (D3). Băm trước theo stream như PDF canonical; không có, đọc lỗi
+   * hoặc lệch hash đã ghi → coi như vắng mặt (gói vẫn tạo, manifest ghi signedPdf not present).
+   */
+  private async loadSignedPdf(contractId: string): Promise<{
+    meta: NonNullable<EvidencePackageInput['signedPdf']>
+    open: () => Promise<Readable>
+  } | null> {
+    try {
+      const latest =
+        await this.signedArtifactService?.openLatestForExport(contractId)
+      if (!latest) return null
+      const hashed = await this.packageService.hashArtifactStream(
+        await latest.open(),
+        latest.byteLength
+      )
+      if (
+        hashed.sha256 !== latest.sha256 ||
+        hashed.byteLength !== latest.byteLength
+      ) {
+        this.logger.warn(
+          `Signed PDF hash mismatch contract=${contractId} doc=${latest.id}; omitted from evidence package`
+        )
+        return null
+      }
+      return {
+        meta: {
+          documentId: latest.id,
+          revision: latest.revision,
+          byteLength: latest.byteLength,
+          sha256: latest.sha256,
+        },
+        open: latest.open,
+      }
+    } catch {
+      this.logger.warn(
+        `Signed PDF unreadable contract=${contractId}; omitted from evidence package`
+      )
+      return null
     }
   }
 

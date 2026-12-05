@@ -44,6 +44,13 @@ export type EvidencePackageInput = {
     /** SHA-256 của bytes đang lưu (do lớp đọc cung cấp); null = chưa tính được. */
     computedHash: string | null
   } | null
+  /** Bản PDF ký PAdES `ready` mới nhất (đã kiểm hash khi đọc); null/vắng = chưa có. */
+  signedPdf?: {
+    documentId: string
+    revision: number
+    byteLength: number
+    sha256: string
+  } | null
   ledgerEvents: Dict[]
   governance:
     | ({
@@ -113,6 +120,7 @@ type CategoryName =
   | 'moveOutHandover'
   | 'depositStatement'
   | 'depositRefunds'
+  | 'signedPdf'
 
 export type EvidencePackageManifest = {
   manifestVersion: typeof EVIDENCE_PACKAGE_MANIFEST_VERSION
@@ -345,6 +353,26 @@ export class ContractEvidencePackageService {
         revision: artifact.revision,
       },
     })
+
+    // 2b. PDF đã ký PAdES mới nhất (nếu có) để các bên tự kiểm chữ ký offline.
+    const signed = input.signedPdf
+    record(
+      'signedPdf',
+      signed
+        ? {
+            path: `contract/contract-signed-r${signed.revision}.pdf`,
+            category: 'signed-pdf',
+            mediaType: 'application/pdf',
+            byteLength: signed.byteLength,
+            sha256: signed.sha256,
+            source: {
+              type: 'artifact',
+              artifactId: signed.documentId,
+              revision: signed.revision,
+            },
+          }
+        : null
+    )
 
     // 3. Các nhóm bằng chứng (D8), nhóm vắng mặt chỉ được đánh dấu not present.
     const events = this.ledgerEvents(input.ledgerEvents, operator)
@@ -813,16 +841,23 @@ export class ContractEvidencePackageService {
   ): Promise<{ bytesWritten: number; entries: number }> {
     const maxBytes = this.limit('maxBytes', DEFAULT_MAX_BYTES)
     const ordered = plan.orderedEntries()
-    const artifactEntry = ordered.find(
-      entry => entry.source.type === 'artifact'
-    )
-
-    // Mở trước khi ghi bất kỳ byte nào: thiếu bytes PDF → từ chối, không trả gói dở dang.
-    let artifactStream: Readable | null = null
-    if (artifactEntry) {
+    // Mở mọi PDF trước khi ghi bất kỳ byte nào: thiếu bytes → từ chối, không trả gói dở dang.
+    const streams = new Map<string, { stream: Readable; verifier: Transform }>()
+    const destroyStreams = (): void => {
+      for (const { stream, verifier } of streams.values()) {
+        stream.destroy()
+        verifier.destroy()
+      }
+    }
+    for (const entry of ordered) {
+      if (entry.source.type !== 'artifact') continue
       try {
-        artifactStream = await options.openArtifact(artifactEntry)
+        streams.set(entry.path, {
+          stream: await options.openArtifact(entry),
+          verifier: this.artifactVerifier(plan, entry),
+        })
       } catch {
+        destroyStreams()
         throw this.incomplete()
       }
     }
@@ -840,10 +875,6 @@ export class ContractEvidencePackageService {
         callback(null, chunk)
       },
     })
-    const verifier = artifactEntry
-      ? this.artifactVerifier(plan, artifactEntry)
-      : null
-
     let destinationClosedEarly = false
     const onDestinationClose = (): void => {
       if (!destination.writableFinished) destinationClosedEarly = true
@@ -860,8 +891,7 @@ export class ContractEvidencePackageService {
 
     const cleanup = (): void => {
       zip.abort()
-      artifactStream?.destroy()
-      verifier?.destroy()
+      destroyStreams()
       if (!destination.destroyed) destination.destroy()
     }
 
@@ -872,9 +902,10 @@ export class ContractEvidencePackageService {
             name: entry.path,
             date: entryDate,
           })
-        } else if (artifactStream && verifier) {
-          artifactStream.once('error', error => verifier.destroy(error))
-          artifactStream.pipe(verifier)
+        } else {
+          const { stream, verifier } = streams.get(entry.path)!
+          stream.once('error', error => verifier.destroy(error))
+          stream.pipe(verifier)
           // PDF đã nén sẵn: ghi stored để không tốn CPU.
           zip.append(verifier, {
             name: entry.path,
@@ -885,7 +916,9 @@ export class ContractEvidencePackageService {
       }
 
       const failure = new Promise<never>((_resolve, reject) => {
-        verifier?.once('error', reject)
+        for (const { verifier } of streams.values()) {
+          verifier.once('error', reject)
+        }
         zip.once('error', reject)
       })
       const done = pipeline(zip, counter, destination, {

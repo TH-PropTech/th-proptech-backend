@@ -360,6 +360,55 @@ describe('ContractEvidencePackageService manifest builder (PROP-399 tasks 9.2/9.
   })
 
   describe('optional evidence categories', () => {
+    it('adds the latest ready PAdES signed PDF after the canonical PDF and records its hash, size and kind', () => {
+      const signedHash = 'c'.repeat(64)
+      const without = service.buildPlan(baseInput())
+      const plan = service.buildPlan(
+        baseInput({
+          signedPdf: {
+            documentId: 'signed-doc-2',
+            revision: 2,
+            byteLength: 4567,
+            sha256: signedHash,
+          },
+        })
+      )
+      expect(plan.entries.map(e => e.path).slice(0, 3)).toEqual([
+        'verification-report.json',
+        'contract/contract-r3.pdf',
+        'contract/contract-signed-r2.pdf',
+      ])
+      expect(plan.manifest.entries).toContainEqual({
+        path: 'contract/contract-signed-r2.pdf',
+        category: 'signed-pdf',
+        mediaType: 'application/pdf',
+        byteLength: 4567,
+        sha256: signedHash,
+      })
+      expect(plan.manifest.categories.signedPdf).toEqual({
+        present: true,
+        entry: 'contract/contract-signed-r2.pdf',
+      })
+      expect(
+        plan.entries.find(e => e.path === 'contract/contract-signed-r2.pdf')
+          ?.source
+      ).toEqual({
+        type: 'artifact',
+        artifactId: 'signed-doc-2',
+        revision: 2,
+      })
+      expect(plan.packageHash).not.toBe(without.packageHash)
+    })
+
+    it('marks the signed PDF absent and still builds the package when none is ready', () => {
+      const plan = service.buildPlan(baseInput({ signedPdf: null }))
+      expect(plan.manifest.categories.signedPdf).toEqual({
+        present: false,
+        entry: null,
+      })
+      expect(plan.entries.some(e => e.category === 'signed-pdf')).toBe(false)
+    })
+
     it('marks absent categories as not present without fabricating records', () => {
       const plan = service.buildPlan(baseInput({ governance: null }))
       expect(plan.manifest.categories).toEqual({
@@ -374,6 +423,7 @@ describe('ContractEvidencePackageService manifest builder (PROP-399 tasks 9.2/9.
         moveOutHandover: { present: false, entry: null },
         depositStatement: { present: false, entry: null },
         depositRefunds: { present: false, entry: null },
+        signedPdf: { present: false, entry: null },
       })
       expect(plan.entries.map(e => e.path)).toEqual([
         'verification-report.json',

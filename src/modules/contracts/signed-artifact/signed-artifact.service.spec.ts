@@ -458,3 +458,57 @@ describe('isPadesEnabled', () => {
     ).toBe(true)
   })
 })
+
+describe('SignedArtifactService.openLatestForExport', () => {
+  function serviceWith(
+    rows: Record<string, unknown>[],
+    withStream = true
+  ): { service: SignedArtifactService; openDownloadStream: jest.Mock } {
+    const openDownloadStream = jest.fn().mockResolvedValue('stream')
+    const storage = {
+      upload: jest.fn(),
+      download: jest.fn(),
+      ...(withStream ? { openDownloadStream } : {}),
+    }
+    const service = new SignedArtifactService(
+      { find: jest.fn().mockResolvedValue(rows) } as never,
+      {} as never,
+      storage,
+      {} as never
+    )
+    return { service, openDownloadStream }
+  }
+
+  const ready = (revision: number): Record<string, unknown> => ({
+    _id: new ObjectId(),
+    revision,
+    status: 'ready',
+    signedFileId: new ObjectId(),
+    sha256: String(revision).repeat(64),
+    byteLength: 100 + revision,
+  })
+
+  it('returns the latest ready revision with a lazy stream opener', async () => {
+    const latest = ready(2)
+    const { service, openDownloadStream } = serviceWith([ready(1), latest])
+    const result = await service.openLatestForExport('c-1')
+    expect(result).toMatchObject({
+      id: (latest['_id'] as ObjectId).toHexString(),
+      revision: 2,
+      byteLength: 102,
+      sha256: '2'.repeat(64),
+    })
+    expect(openDownloadStream).not.toHaveBeenCalled()
+    await expect(result!.open()).resolves.toBe('stream')
+    expect(openDownloadStream).toHaveBeenCalledWith(latest['signedFileId'])
+  })
+
+  it('returns null without a ready copy or a streaming storage', async () => {
+    await expect(
+      serviceWith([]).service.openLatestForExport('c-1')
+    ).resolves.toBeNull()
+    await expect(
+      serviceWith([ready(1)], false).service.openLatestForExport('c-1')
+    ).resolves.toBeNull()
+  })
+})

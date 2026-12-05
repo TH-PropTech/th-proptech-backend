@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import type { Readable } from 'node:stream'
 import {
   ForbiddenException,
   Inject,
@@ -276,6 +277,38 @@ export class SignedArtifactService implements OnModuleInit {
     record.status = 'failed'
     record.errorCode = errorCode
     await this.repository.save(record)
+  }
+
+  /**
+   * Bản đã ký mới nhất cho gói bằng chứng, đọc dạng stream (không nạp cả tệp). Gọi sau khi đã
+   * kiểm quyền hợp đồng. null khi chưa có bản `ready` đủ metadata hoặc storage không hỗ trợ stream.
+   */
+  async openLatestForExport(contractId: string): Promise<{
+    id: string
+    revision: number
+    byteLength: number
+    sha256: string
+    open: () => Promise<Readable>
+  } | null> {
+    const latest = await this.findLatestReady(contractId)
+    const storage = this.storage
+    const fileId = latest?.signedFileId
+    if (
+      !latest ||
+      !fileId ||
+      !latest.sha256 ||
+      !latest.byteLength ||
+      !storage.openDownloadStream
+    ) {
+      return null
+    }
+    return {
+      id: latest._id.toHexString(),
+      revision: latest.revision,
+      byteLength: latest.byteLength,
+      sha256: latest.sha256,
+      open: () => storage.openDownloadStream!(fileId),
+    }
   }
 
   /** Chỉ participant của contract hoặc staff/admin được tải bản đã ký. */

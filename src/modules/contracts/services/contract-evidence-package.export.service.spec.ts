@@ -57,6 +57,8 @@ function setup(
     governance?: Row | null
     events?: Row[]
     recordFails?: boolean
+    /** Bản PDF ký PAdES `ready` mới nhất; null = chưa có; 'fail' = đọc storage lỗi. */
+    signed?: { bytes: Buffer; sha256?: string } | null | 'fail'
   } = {}
 ) {
   const pdf = options.pdf ?? PDF
@@ -130,6 +132,32 @@ function setup(
     find: jest.fn().mockResolvedValue(Array.isArray(rows) ? rows : []),
     findOne: jest.fn().mockResolvedValue(Array.isArray(rows) ? null : rows),
   })
+  const signedOption = options.signed ?? null
+  const signedArtifactService = {
+    openLatestForExport: jest.fn().mockResolvedValue(
+      signedOption === null
+        ? null
+        : signedOption === 'fail'
+          ? {
+              id: 'signed-doc-1',
+              revision: 2,
+              byteLength: 10,
+              sha256: 'f'.repeat(64),
+              open: (): Promise<Readable> =>
+                Promise.reject(new Error('GridFS gone')),
+            }
+          : {
+              id: 'signed-doc-1',
+              revision: 2,
+              byteLength: signedOption.bytes.length,
+              sha256:
+                signedOption.sha256 ??
+                createHash('sha256').update(signedOption.bytes).digest('hex'),
+              open: (): Promise<Readable> =>
+                Promise.resolve(Readable.from([signedOption.bytes])),
+            }
+    ),
+  }
   const service = new ContractEvidencePackageExportService(
     contractsService as never,
     artifactService as never,
@@ -148,7 +176,8 @@ function setup(
     {
       getById: jest.fn().mockResolvedValue(options.governance ?? undefined),
     } as never,
-    eventService as never
+    eventService as never,
+    signedArtifactService as never
   )
   return {
     service,
@@ -158,6 +187,7 @@ function setup(
     open,
     records,
     eventService,
+    signedArtifactService,
   }
 }
 
@@ -814,6 +844,77 @@ describe('ContractEvidencePackageExportService (PROP-399 tasks 9.5/9.6)', () => 
       expect(manifest.categories.settlement?.present).toBe(false)
       expect(manifest.categories.ledgerEvents?.present).toBe(true)
     })
+  })
+
+  describe('PAdES signed PDF (independent-contract-verification D3)', () => {
+    const SIGNED = Buffer.from(
+      '%PDF-1.7 PAdES signed by both parties '.repeat(20)
+    )
+    const tenant = { id: 'tenant-1', roles: ['tenant'] }
+
+    it('includes the latest ready signed PDF with its SHA-256 in the manifest', async () => {
+      const ctx = setup({ signed: { bytes: SIGNED } })
+      const { entries } = await exportZip(ctx, tenant)
+      const file = entries.find(
+        e => e.name === 'contract/contract-signed-r2.pdf'
+      )
+      expect(file?.data.equals(SIGNED)).toBe(true)
+      const manifest = json(entries, 'manifest.json') as {
+        entries: Array<Record<string, unknown>>
+        categories: Record<string, unknown>
+      }
+      expect(manifest.entries).toContainEqual({
+        path: 'contract/contract-signed-r2.pdf',
+        category: 'signed-pdf',
+        mediaType: 'application/pdf',
+        byteLength: SIGNED.length,
+        sha256: createHash('sha256').update(SIGNED).digest('hex'),
+      })
+      expect(manifest.categories.signedPdf).toEqual({
+        present: true,
+        entry: 'contract/contract-signed-r2.pdf',
+      })
+      expect(
+        ctx.signedArtifactService.openLatestForExport
+      ).toHaveBeenCalledWith(CONTRACT_ID.toHexString())
+    })
+
+    it('marks the signed PDF absent and still exports when the contract has none', async () => {
+      const ctx = setup({ signed: null })
+      const { entries } = await exportZip(ctx, tenant)
+      expect(entries.some(e => e.name.includes('contract-signed'))).toBe(false)
+      const manifest = json(entries, 'manifest.json') as {
+        categories: Record<string, unknown>
+      }
+      expect(manifest.categories.signedPdf).toEqual({
+        present: false,
+        entry: null,
+      })
+    })
+
+    it.each([
+      ['cannot be read from storage', 'fail' as const],
+      [
+        'does not match its recorded hash',
+        { bytes: SIGNED, sha256: '0'.repeat(64) },
+      ],
+    ])(
+      'leaves the signed PDF out (absent) instead of failing when it %s',
+      async (_label, signed) => {
+        const ctx = setup({ signed })
+        const { entries } = await exportZip(ctx, tenant)
+        expect(entries.some(e => e.name.includes('contract-signed'))).toBe(
+          false
+        )
+        expect(
+          (
+            json(entries, 'manifest.json') as {
+              categories: Record<string, { present: boolean }>
+            }
+          ).categories.signedPdf?.present
+        ).toBe(false)
+      }
+    )
   })
 
   describe('export audit and delivery', () => {
