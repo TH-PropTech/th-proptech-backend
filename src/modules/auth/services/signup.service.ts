@@ -10,24 +10,39 @@ import {
 import { Notification } from '../../notifications/schemas/notification.schema'
 import { EmailService } from './email.service'
 
-import { IsString, IsEmail } from 'class-validator'
+import { IsString, IsEmail, Length, Matches } from 'class-validator'
+import { Transform } from 'class-transformer'
 import { Otp, EmailOtpRecord } from '../schemas/otp.schema'
 import { KindScopedOtpRepository } from '../utils/otp.repository'
+import { IsStrongPassword, IsVnPhone } from '../dto/auth-field-rules'
+import {
+  FULL_NAME_MAX_LENGTH,
+  FULL_NAME_MIN_LENGTH,
+} from '../../users/dto/update-user-profile.dto'
+
+const trimString = ({ value }: { value: unknown }): unknown =>
+  typeof value === 'string' ? value.trim() : value
 
 export class SignupDto {
+  @Transform(trimString)
   @IsEmail({}, { message: 'Email không hợp lệ' })
   email!: string
 
-  @IsString({ message: 'Số điện thoại phải là chuỗi' })
+  @IsVnPhone()
   phone!: string
 
-  @IsString({ message: 'Mật khẩu phải là chuỗi' })
+  @IsStrongPassword()
   password!: string
 
+  @Transform(trimString)
   @IsString({ message: 'Họ tên phải là chuỗi' })
+  @Length(FULL_NAME_MIN_LENGTH, FULL_NAME_MAX_LENGTH, {
+    message: `Họ tên phải dài từ ${FULL_NAME_MIN_LENGTH} đến ${FULL_NAME_MAX_LENGTH} ký tự`,
+  })
   fullName!: string
 
   @IsString({ message: 'Mã OTP phải là chuỗi' })
+  @Matches(/^\d{6}$/, { message: 'Mã OTP gồm 6 chữ số' })
   otp!: string
 }
 

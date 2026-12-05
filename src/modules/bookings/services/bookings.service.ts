@@ -3,6 +3,7 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   ForbiddenException,
 } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
@@ -13,6 +14,42 @@ import { Apartment } from '../../properties/schemas/apartment.schema'
 import { User } from '../../users/schemas/user.schema'
 import { NotificationsService } from '../../notifications/services/notifications.service'
 import { CreateBookingDto } from '../dto/create-booking.dto'
+import {
+  type ListingClosedReason,
+  listingClosedReason,
+} from '../../properties/utils/listing-availability'
+import {
+  FULL_NAME_MIN_LENGTH,
+  VN_PHONE_REGEX,
+  normalizePhone,
+} from '../../users/dto/update-user-profile.dto'
+
+/** Hai lịch cùng căn hộ cách nhau dưới khoảng này bị coi là trùng. */
+export const BOOKING_CONFLICT_WINDOW_MS = 60 * 60 * 1000
+/** Lịch còn hiệu lực: chiếm khung giờ và chặn khách đặt thêm lịch cho cùng căn hộ. */
+const ACTIVE_BOOKING_STATUSES: Booking['status'][] = ['pending', 'confirmed']
+const LISTING_CLOSED_MESSAGES: Record<ListingClosedReason, string> = {
+  rented: 'Căn hộ này đã có người thuê, không nhận lịch xem.',
+  'deposit-paid': 'Căn hộ này đã có khách đặt cọc, không nhận lịch xem mới.',
+  reserved:
+    'Căn hộ này đang được giữ chỗ cho một hồ sơ thuê đã duyệt, tạm không nhận lịch xem.',
+  expired: 'Tin đăng căn hộ này đã hết hạn, không nhận lịch xem.',
+  'not-listed': 'Căn hộ này hiện không mở nhận lịch xem.',
+}
+/** Việt Nam dùng UTC+7 quanh năm (không có giờ mùa hè). */
+const VN_UTC_OFFSET_MS = 7 * 60 * 60 * 1000
+
+/** Hiển thị giờ hẹn theo giờ Việt Nam, bất kể máy chủ chạy múi giờ nào. */
+export function formatVisitAt(date: Date): string {
+  return new Date(date).toLocaleString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  })
+}
 
 export interface BookingStatusCounts {
   pending: number
@@ -50,14 +87,16 @@ export class BookingsService {
   ) {}
 
   /**
-   * Phân tích an toàn chuỗi ngày tháng hẹn xem nhà (hỗ trợ ISO 8601, DD/MM/YYYY HH:mm, DD-MM-YYYY).
+   * Phân tích chuỗi ngày tháng hẹn xem nhà (hỗ trợ ISO 8601, DD/MM/YYYY HH:mm, DD-MM-YYYY).
+   * Chuỗi không ghi múi giờ được hiểu là giờ Việt Nam (UTC+7), không phụ thuộc múi giờ máy chủ.
+   * Trả `null` khi chuỗi rỗng hoặc không phân tích được, để nơi gọi báo lỗi thay vì đoán.
    */
-  public parseVisitAt(visitAtStr: string): Date {
-    if (!visitAtStr) return new Date()
+  public parseVisitAt(visitAtStr: string): Date | null {
+    if (!visitAtStr) return null
     const trimmed = visitAtStr.trim()
     // Pattern 1: DD/MM/YYYY HH:mm or DD-MM-YYYY HH:mm:ss
     const dmyMatch = trimmed.match(
-      /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:[T\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/
+      /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:[T\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/
     )
     if (dmyMatch) {
       const day = Number(dmyMatch[1])
@@ -66,16 +105,88 @@ export class BookingsService {
       const hour = dmyMatch[4] ? Number(dmyMatch[4]) : 9
       const minute = dmyMatch[5] ? Number(dmyMatch[5]) : 0
       const second = dmyMatch[6] ? Number(dmyMatch[6]) : 0
-      return new Date(year, month, day, hour, minute, second)
+      if (hour > 23 || minute > 59 || second > 59) return null
+      const date = new Date(
+        Date.UTC(year, month, day, hour, minute, second) - VN_UTC_OFFSET_MS
+      )
+      // Chặn ngày tràn như 31/02 (Date tự cuộn sang tháng sau)
+      const vnDate = new Date(date.getTime() + VN_UTC_OFFSET_MS)
+      if (vnDate.getUTCMonth() !== month || vnDate.getUTCDate() !== day) {
+        return null
+      }
+      return date
     }
 
-    // Pattern 2: Standard Date parsing (ISO 8601 or YYYY-MM-DD)
-    const parsed = new Date(trimmed)
-    if (!isNaN(parsed.getTime())) {
-      return parsed
+    // Pattern 2: ISO 8601. Không có `Z`/`±hh:mm` thì gắn +07:00.
+    const isoMatch = trimmed.match(
+      /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/
+    )
+    if (!isoMatch) return null
+    const [, y, m, d, hh, mm, zone] = isoMatch
+    // V8 tự cuộn ngày không tồn tại (2027-02-31 thành 03/03) nên phải tự kiểm tra
+    const calendarDay = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)))
+    if (
+      calendarDay.getUTCMonth() !== Number(m) - 1 ||
+      calendarDay.getUTCDate() !== Number(d) ||
+      Number(hh ?? 0) > 23 ||
+      Number(mm ?? 0) > 59
+    ) {
+      return null
+    }
+    const withZone = !hh
+      ? `${trimmed}T09:00:00+07:00`
+      : zone
+        ? trimmed
+        : `${trimmed}+07:00`
+    const parsed = new Date(withZone)
+    return isNaN(parsed.getTime()) ? null : parsed
+  }
+
+  /**
+   * Chặn đặt lịch trùng: căn hộ đã có lịch còn hiệu lực trong ±60 phút,
+   * hoặc cùng khách đã có lịch còn hiệu lực cho căn hộ này.
+   * Khách vãng lai được nhận diện theo số điện thoại.
+   */
+  private async assertNoScheduleConflict(
+    apartmentId: string,
+    visitAt: Date,
+    tenantId: string | null,
+    tenantPhone: string | null
+  ): Promise<void> {
+    const activeBookings = await this.bookingRepository.find({
+      where: {
+        apartmentId,
+        status: { $in: ACTIVE_BOOKING_STATUSES },
+      } as unknown as FindOptionsWhere<Booking>,
+    })
+
+    const sameTenant = activeBookings.find(b =>
+      tenantId
+        ? b.tenantId === tenantId
+        : b.tenantId === 'anonymous' &&
+          !!tenantPhone &&
+          normalizePhone(b.tenantPhone ?? '') === tenantPhone
+    )
+    if (sameTenant) {
+      const state =
+        sameTenant.status === 'confirmed'
+          ? 'đã được chủ nhà xác nhận'
+          : 'đang chờ chủ nhà xác nhận'
+      throw new ConflictException(
+        `Bạn đã có lịch xem căn hộ này lúc ${formatVisitAt(sameTenant.visitAt)} (${state}). Vui lòng hủy lịch cũ trước khi đặt lịch mới.`
+      )
     }
 
-    return new Date()
+    const slotTaken = activeBookings.some(
+      b =>
+        Math.abs(new Date(b.visitAt).getTime() - visitAt.getTime()) <
+        BOOKING_CONFLICT_WINDOW_MS
+    )
+    if (slotTaken) {
+      throw new ConflictException(
+        'Khung giờ này đã có lịch xem căn hộ khác. Vui lòng chọn thời điểm cách ít nhất 60 phút.'
+      )
+    }
   }
 
   /**
@@ -124,6 +235,12 @@ export class BookingsService {
       )
     }
 
+    // Cùng điều kiện với nộp hồ sơ thuê: còn trống, chưa hết hạn, chưa ai giữ chỗ
+    const closedReason = listingClosedReason(apartment)
+    if (closedReason) {
+      throw new ConflictException(LISTING_CLOSED_MESSAGES[closedReason])
+    }
+
     // Lấy thông tin tenant để snapshot
     let tenantName: string | null = dto.tenantName || null
     let tenantPhone: string | null = dto.tenantPhone || null
@@ -142,10 +259,42 @@ export class BookingsService {
       }
     }
 
+    // Kiểm tra cả ở service vì trợ lý AI gọi thẳng hàm này, không qua DTO
+    if (!tenantId) {
+      tenantName = tenantName?.trim() || null
+      tenantPhone = tenantPhone ? (normalizePhone(tenantPhone) as string) : null
+      if (!tenantName || tenantName.length < FULL_NAME_MIN_LENGTH) {
+        throw new BadRequestException(
+          'Vui lòng nhập họ tên (ít nhất 2 ký tự) để đặt lịch xem'
+        )
+      }
+      if (!tenantPhone || !VN_PHONE_REGEX.test(tenantPhone)) {
+        throw new BadRequestException(
+          'Vui lòng nhập số điện thoại Việt Nam hợp lệ để đặt lịch xem'
+        )
+      }
+    }
+
     const visitDate = this.parseVisitAt(dto.visitAt)
+    if (!visitDate) {
+      throw new BadRequestException('Thời điểm hẹn xem không hợp lệ')
+    }
+    if (visitDate.getTime() <= Date.now()) {
+      throw new BadRequestException(
+        'Thời điểm hẹn xem đã qua. Vui lòng chọn thời điểm trong tương lai.'
+      )
+    }
+
+    const apartmentId = String(apartment._id)
+    await this.assertNoScheduleConflict(
+      apartmentId,
+      visitDate,
+      tenantId,
+      tenantPhone
+    )
 
     const booking = this.bookingRepository.create({
-      apartmentId: dto.apartmentId,
+      apartmentId,
       apartmentTitle: apartment.title,
       landlordId: apartment.landlordId,
       tenantId: tenantId || 'anonymous',
@@ -170,9 +319,9 @@ export class BookingsService {
       await this.notificationsService.createNotification(
         apartment.landlordId,
         'Yêu cầu đặt lịch hẹn mới',
-        `Khách thuê ${tenantName ?? 'Ẩn danh'}${phoneInfo} muốn đặt lịch xem căn hộ "${apartment.title}" vào lúc ${visitDate.toLocaleString('vi-VN')}.`,
+        `Khách thuê ${tenantName ?? 'Ẩn danh'}${phoneInfo} muốn đặt lịch xem căn hộ "${apartment.title}" vào lúc ${formatVisitAt(visitDate)}.`,
         'BOOKING',
-        { bookingId: String(saved._id), apartmentId: dto.apartmentId }
+        { bookingId: String(saved._id), apartmentId }
       )
     } catch (err) {
       this.logger.warn(`Không thể gửi thông báo đặt lịch cho chủ nhà:`, err)
@@ -184,6 +333,28 @@ export class BookingsService {
   /**
    * Chủ nhà xác nhận hoặc từ chối lịch hẹn.
    */
+  /**
+   * Lịch gửi từ trước có thể đã quá giờ hẹn, hoặc căn hộ đã có người giữ chỗ/thuê
+   * trong lúc lịch còn chờ. Khi đó chủ nhà chỉ được từ chối, không được xác nhận.
+   */
+  private async assertConfirmable(booking: Booking): Promise<void> {
+    if (new Date(booking.visitAt).getTime() <= Date.now()) {
+      throw new BadRequestException(
+        'Lịch hẹn này đã quá giờ hẹn, không thể xác nhận. Vui lòng từ chối để khách đặt lịch khác.'
+      )
+    }
+    if (!ObjectId.isValid(booking.apartmentId)) return
+    const apartment = await this.apartmentRepository.findOne({
+      where: { _id: new ObjectId(booking.apartmentId) },
+    })
+    const closedReason = apartment ? listingClosedReason(apartment) : null
+    if (closedReason) {
+      throw new ConflictException(
+        `${LISTING_CLOSED_MESSAGES[closedReason]} Vui lòng từ chối lịch hẹn này.`
+      )
+    }
+  }
+
   async updateStatus(
     bookingId: string,
     landlordId: string,
@@ -221,6 +392,10 @@ export class BookingsService {
       }
     }
 
+    if (status === 'confirmed') {
+      await this.assertConfirmable(booking)
+    }
+
     booking.status = status
     booking.rejectedReason =
       status === 'rejected' ? (rejectedReason ?? null) : null
@@ -250,7 +425,7 @@ export class BookingsService {
             : 'Lịch hẹn xem nhà hoàn tất'
       const body =
         status === 'confirmed'
-          ? `Chủ nhà đã đồng ý lịch hẹn xem căn hộ "${booking.apartmentTitle}" vào lúc ${new Date(booking.visitAt).toLocaleString('vi-VN')}.`
+          ? `Chủ nhà đã đồng ý lịch hẹn xem căn hộ "${booking.apartmentTitle}" vào lúc ${formatVisitAt(booking.visitAt)}.`
           : status === 'rejected'
             ? `Chủ nhà đã từ chối lịch hẹn xem căn hộ "${booking.apartmentTitle}". Lý do: ${rejectedReason}`
             : `Lịch hẹn xem căn hộ "${booking.apartmentTitle}" của bạn đã hoàn tất.`
@@ -310,7 +485,7 @@ export class BookingsService {
       await this.notificationsService.createNotification(
         booking.landlordId,
         'Lịch hẹn xem nhà bị hủy',
-        `Khách thuê ${booking.tenantName ?? 'Ẩn danh'} đã hủy lịch hẹn xem căn hộ "${booking.apartmentTitle}" vào lúc ${new Date(booking.visitAt).toLocaleString('vi-VN')}.`,
+        `Khách thuê ${booking.tenantName ?? 'Ẩn danh'} đã hủy lịch hẹn xem căn hộ "${booking.apartmentTitle}" vào lúc ${formatVisitAt(booking.visitAt)}.`,
         'BOOKING',
         { bookingId: String(booking._id), status: 'cancelled' }
       )

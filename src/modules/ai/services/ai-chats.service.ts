@@ -24,7 +24,10 @@ import {
 } from './groq-agent.service'
 import { ApartmentsService } from '../../properties/services/apartments.service'
 import { ApartmentFilterDto } from '../../properties/dto/apartment-filter.dto'
-import { BookingsService } from '../../bookings/services/bookings.service'
+import {
+  BookingsService,
+  formatVisitAt,
+} from '../../bookings/services/bookings.service'
 import { User } from '../../users/schemas/user.schema'
 import { ObjectId } from 'mongodb'
 import { RedisService } from '../../health/services/redis.service'
@@ -629,7 +632,7 @@ export class AiChatsService {
             )
             const bookingId = booking._id ? booking._id.toString() : 'unknown'
             const formattedVisitAt = booking.visitAt
-              ? new Date(booking.visitAt).toLocaleString('vi-VN')
+              ? formatVisitAt(booking.visitAt)
               : 'unknown'
             const contactInfo = booking.tenantPhone
               ? `\n- Khách đặt: ${booking.tenantName || 'Khách vãng lai'} (${booking.tenantPhone})`
