@@ -4,8 +4,16 @@ import PDFDocument from 'pdfkit'
 import {
   embedPadesSignature,
   preparePadesSigning,
+  verifyPadesSignatures,
+  verifyProviderSignature,
   type PadesSignatureMeta,
 } from './pades.util'
+import {
+  makeCa,
+  makeSigner,
+  signHash as signWith,
+  type TestIdentity,
+} from '../../../../test/fixtures/pades-pki'
 
 const meta: PadesSignatureMeta = {
   reason: 'Ký hợp đồng thuê căn hộ',
@@ -160,5 +168,189 @@ describe('PAdES signing helpers', () => {
     expect(text).toContain('/Location')
     expect(text).toContain('/ContactInfo')
     expect(text).toContain('ETSI.CAdES.detached')
+  })
+})
+
+describe('verifyPadesSignatures', () => {
+  let ca: TestIdentity
+  let landlord: TestIdentity
+  let tenant: TestIdentity
+  let canonical: Buffer
+  let signed: Buffer
+  let lastSignatureB64: string
+
+  function signOnce(
+    pdf: Buffer,
+    signer: TestIdentity
+  ): { pdf: Buffer; signatureB64: string } {
+    const prepared = preparePadesSigning(pdf, meta, signer.certPem, [
+      ca.certPem,
+    ])
+    const signatureB64 = signWith(
+      signer.privateKey,
+      prepared.signedAttrsDigestHex
+    )
+    return {
+      pdf: embedPadesSignature(prepared, signatureB64, signer.certPem, [
+        ca.certPem,
+      ]),
+      signatureB64,
+    }
+  }
+
+  beforeAll(async () => {
+    ca = makeCa()
+    landlord = makeSigner(ca, '0a', 'Landlord')
+    tenant = makeSigner(ca, '0b', 'Tenant')
+    canonical = await makePdf()
+    const first = signOnce(canonical, landlord)
+    const second = signOnce(first.pdf, tenant)
+    signed = second.pdf
+    lastSignatureB64 = second.signatureB64
+  })
+
+  it('accepts two valid incremental signatures from a trusted CA', () => {
+    const result = verifyPadesSignatures(signed, {
+      trustedCaPems: [ca.certPem],
+      expectedSerials: ['0A', '000b'],
+    })
+
+    expect(result.status).toBe('valid')
+    expect(result.signatures).toHaveLength(2)
+    expect(result.signatures.map(s => s.valid)).toEqual([true, true])
+    expect(result.signatures.map(s => s.signerSerial)).toEqual(['a', 'b'])
+    expect(result.signatures.map(s => s.signerSubjectCN)).toEqual([
+      'Landlord',
+      'Tenant',
+    ])
+    expect(result.signatures[0]?.signingTime).toEqual(expect.any(String))
+  })
+
+  it('reports PADES_DIGEST_MISMATCH when one signed byte changes', () => {
+    const tampered = Buffer.from(signed)
+    tampered[20] = tampered[20] === 0x41 ? 0x42 : 0x41
+
+    const result = verifyPadesSignatures(tampered, {
+      trustedCaPems: [ca.certPem],
+    })
+
+    expect(result.status).toBe('invalid')
+    expect(result.signatures.map(s => s.errorCode)).toEqual([
+      'PADES_DIGEST_MISMATCH',
+      'PADES_DIGEST_MISMATCH',
+    ])
+  })
+
+  it('reports PADES_BYTERANGE_INVALID when bytes are appended after the last signature', () => {
+    const tampered = Buffer.concat([signed, Buffer.from('% unsigned')])
+
+    const result = verifyPadesSignatures(tampered, {
+      trustedCaPems: [ca.certPem],
+    })
+
+    expect(result.status).toBe('invalid')
+    expect(result.signatures[1]?.errorCode).toBe('PADES_BYTERANGE_INVALID')
+  })
+
+  it('rejects a tampered /Contents signature value', () => {
+    const text = signed.toString('latin1')
+    const sigHex = Buffer.from(lastSignatureB64, 'base64')
+      .toString('hex')
+      .toUpperCase()
+    const at = text.indexOf(sigHex) + 10
+    expect(at).toBeGreaterThan(10)
+    const tampered = Buffer.from(signed)
+    tampered[at] = tampered[at] === 0x30 ? 0x31 : 0x30
+
+    const result = verifyPadesSignatures(tampered, {
+      trustedCaPems: [ca.certPem],
+    })
+
+    expect(result.status).toBe('invalid')
+    expect(['PADES_SIGNATURE_INVALID', 'PADES_PARSE_FAILED']).toContain(
+      result.signatures[1]?.errorCode
+    )
+  })
+
+  it('reports PADES_CHAIN_UNTRUSTED for a CA outside the trust list', () => {
+    const result = verifyPadesSignatures(signed, {
+      trustedCaPems: [makeCa('Other CA').certPem],
+    })
+
+    expect(result.status).toBe('invalid')
+    expect(result.signatures.map(s => s.errorCode)).toEqual([
+      'PADES_CHAIN_UNTRUSTED',
+      'PADES_CHAIN_UNTRUSTED',
+    ])
+  })
+
+  it('fails closed with PADES_CHAIN_UNTRUSTED when no CA is configured', () => {
+    const result = verifyPadesSignatures(signed, { trustedCaPems: [] })
+
+    expect(result.status).toBe('invalid')
+    expect(result.signatures[0]?.errorCode).toBe('PADES_CHAIN_UNTRUSTED')
+  })
+
+  it('reports PADES_NO_SIGNATURE and not-available for an unsigned PDF', () => {
+    const result = verifyPadesSignatures(canonical, {
+      trustedCaPems: [ca.certPem],
+    })
+
+    expect(result.status).toBe('not-available')
+    expect(result.errorCode).toBe('PADES_NO_SIGNATURE')
+    expect(result.signatures).toEqual([])
+  })
+
+  it('reports PADES_CERT_SERIAL_MISMATCH when the signer serial is not expected', () => {
+    const result = verifyPadesSignatures(signed, {
+      trustedCaPems: [ca.certPem],
+      expectedSerials: ['0a'],
+    })
+
+    expect(result.status).toBe('invalid')
+    expect(result.signatures.map(s => s.errorCode)).toEqual([
+      undefined,
+      'PADES_CERT_SERIAL_MISMATCH',
+    ])
+  })
+})
+
+describe('verifyProviderSignature', () => {
+  it('accepts the SmartCA signature over signedAttrs and rejects forged or untrusted ones', async () => {
+    const ca = makeCa()
+    const signer = makeSigner(ca, '0c', 'Signer')
+    const prepared = preparePadesSigning(await makePdf(), meta, signer.certPem)
+    const input = {
+      signedAttrsDigestHex: prepared.signedAttrsDigestHex,
+      signerPem: signer.certPem,
+      chainPem: [ca.certPem],
+      trustedCaPems: [ca.certPem],
+    }
+
+    expect(
+      verifyProviderSignature({
+        ...input,
+        signatureBase64: signWith(
+          signer.privateKey,
+          prepared.signedAttrsDigestHex
+        ),
+      })
+    ).toBeNull()
+    expect(
+      verifyProviderSignature({
+        ...input,
+        signatureBase64: signWith(ca.privateKey, prepared.signedAttrsDigestHex),
+      })
+    ).toBe('PADES_SIGNATURE_INVALID')
+    expect(
+      verifyProviderSignature({
+        ...input,
+        trustedCaPems: [makeCa('Other').certPem],
+        signatureBase64: signWith(
+          signer.privateKey,
+          prepared.signedAttrsDigestHex
+        ),
+      })
+    ).toBe('PADES_CHAIN_UNTRUSTED')
   })
 })

@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { ForbiddenException, NotFoundException } from '@nestjs/common'
 import forge from 'node-forge'
 import { ObjectId } from 'mongodb'
@@ -7,6 +10,12 @@ import {
   SignedArtifactService,
   isPadesEnabled,
 } from './signed-artifact.service'
+import {
+  makeCa,
+  makeSigner,
+  signHash as signWith,
+  type TestIdentity,
+} from '../../../../test/fixtures/pades-pki'
 
 function makePdf(): Promise<Buffer> {
   return new Promise(resolve => {
@@ -250,6 +259,191 @@ describe('SignedArtifactService', () => {
     await expect(
       service.downloadForActor(contractId.toHexString(), 'staff-1', true)
     ).rejects.toBeInstanceOf(NotFoundException)
+  })
+})
+
+describe('SignedArtifactService PAdES verification', () => {
+  const contractId = new ObjectId()
+  const contract = {
+    _id: contractId,
+    tenantId: 'tenant-1',
+    landlordId: 'landlord-1',
+  }
+  let ca: TestIdentity
+  let landlord: TestIdentity
+  let tenant: TestIdentity
+  const previousPath = process.env['SMARTCA_TRUSTED_CA_PEM_PATH']
+
+  beforeAll(() => {
+    ca = makeCa()
+    landlord = makeSigner(ca, '0a', 'Landlord')
+    tenant = makeSigner(ca, '0b', 'Tenant')
+  })
+
+  function trust(pems: string[]): void {
+    const dir = mkdtempSync(join(tmpdir(), 'pades-ca-'))
+    const file = join(dir, 'ca.pem')
+    writeFileSync(file, pems.join('\n'))
+    process.env['SMARTCA_TRUSTED_CA_PEM_PATH'] = file
+  }
+
+  afterEach(() => {
+    if (previousPath === undefined) {
+      delete process.env['SMARTCA_TRUSTED_CA_PEM_PATH']
+    } else {
+      process.env['SMARTCA_TRUSTED_CA_PEM_PATH'] = previousPath
+    }
+  })
+
+  async function build(): Promise<{
+    service: SignedArtifactService
+    files: Map<string, Buffer>
+    rows: Record<string, unknown>[]
+  }> {
+    const canonical = await makePdf()
+    const files = new Map<string, Buffer>()
+    const rows: Record<string, unknown>[] = []
+    const storage = {
+      upload: jest.fn((bytes: Buffer) => {
+        const id = new ObjectId()
+        files.set(id.toHexString(), bytes)
+        return Promise.resolve(id)
+      }),
+      download: jest.fn((id: ObjectId) =>
+        Promise.resolve(files.get(id.toHexString()) as Buffer)
+      ),
+    }
+    const repository = {
+      create: jest.fn((value: Record<string, unknown>) => ({
+        _id: new ObjectId(),
+        ...value,
+      })),
+      save: jest.fn((value: Record<string, unknown>) => {
+        if (!rows.includes(value)) rows.push(value)
+        return Promise.resolve(value)
+      }),
+      find: jest.fn(() =>
+        Promise.resolve(rows.filter(row => row['status'] === 'ready'))
+      ),
+      findOne: jest.fn(({ where }: { where: { _id: ObjectId } }) =>
+        Promise.resolve(
+          rows.find(
+            row =>
+              (row['_id'] as ObjectId).toHexString() === where._id.toHexString()
+          ) ?? null
+        )
+      ),
+    }
+    const service = new SignedArtifactService(
+      repository as never,
+      { findOne: jest.fn().mockResolvedValue(contract) } as never,
+      storage,
+      {
+        resolveCanonicalArtifact: jest.fn().mockResolvedValue({
+          bytes: canonical,
+          reference: { artifactHash: 'c'.repeat(64) },
+        }),
+      } as never
+    )
+    return { service, files, rows }
+  }
+
+  async function prepareFor(
+    service: SignedArtifactService,
+    signer: TestIdentity,
+    role: 'tenant' | 'landlord'
+  ): Promise<{ id: string; signedAttrsDigest: string }> {
+    return service.prepare({
+      contract: contract as never,
+      signerId: `${role}-1`,
+      signerRole: role,
+      signerPem: signer.certPem,
+      chainPem: [ca.certPem],
+      signerName: role,
+      certificateSerial: 'ignored',
+    })
+  }
+
+  it('verifyProviderSignature accepts the right signature and rejects forged or untrusted ones', async () => {
+    trust([ca.certPem])
+    const { service } = await build()
+    const prepared = await prepareFor(service, tenant, 'tenant')
+
+    await expect(
+      service.verifyProviderSignature(
+        prepared.id,
+        signWith(tenant.privateKey, prepared.signedAttrsDigest)
+      )
+    ).resolves.toBeUndefined()
+    await expect(
+      service.verifyProviderSignature(
+        prepared.id,
+        signWith(landlord.privateKey, prepared.signedAttrsDigest)
+      )
+    ).rejects.toThrow('PADES_SIGNATURE_INVALID')
+
+    trust([makeCa('Other CA').certPem])
+    await expect(
+      service.verifyProviderSignature(
+        prepared.id,
+        signWith(tenant.privateKey, prepared.signedAttrsDigest)
+      )
+    ).rejects.toThrow('PADES_CHAIN_UNTRUSTED')
+  })
+
+  it('fails closed when no trusted CA is configured', async () => {
+    delete process.env['SMARTCA_TRUSTED_CA_PEM_PATH']
+    const { service } = await build()
+    const prepared = await prepareFor(service, tenant, 'tenant')
+
+    await expect(
+      service.verifyProviderSignature(
+        prepared.id,
+        signWith(tenant.privateKey, prepared.signedAttrsDigest)
+      )
+    ).rejects.toThrow('PADES_CHAIN_UNTRUSTED')
+  })
+
+  it('verifyLatest checks every embedded signature of the latest ready copy', async () => {
+    trust([ca.certPem])
+    const { service } = await build()
+
+    await expect(
+      service.verifyLatest(contractId.toHexString())
+    ).resolves.toMatchObject({ status: 'not-available', signatures: [] })
+
+    for (const [signer, role] of [
+      [landlord, 'landlord'],
+      [tenant, 'tenant'],
+    ] as const) {
+      const prepared = await prepareFor(service, signer, role)
+      await service.finalize(
+        prepared.id,
+        signWith(signer.privateKey, prepared.signedAttrsDigest)
+      )
+    }
+
+    const result = await service.verifyLatest(contractId.toHexString())
+    expect(result.status).toBe('valid')
+    expect(result.signatures.map(s => s.signerSerial)).toEqual(['a', 'b'])
+  })
+
+  it('verifyLatest reports invalid when the stored signed PDF was tampered', async () => {
+    trust([ca.certPem])
+    const { service, files, rows } = await build()
+    const prepared = await prepareFor(service, tenant, 'tenant')
+    await service.finalize(
+      prepared.id,
+      signWith(tenant.privateKey, prepared.signedAttrsDigest)
+    )
+    const fileId = (rows[0]?.['signedFileId'] as ObjectId).toHexString()
+    const bytes = Buffer.from(files.get(fileId) as Buffer)
+    bytes[20] = bytes[20] === 0x41 ? 0x42 : 0x41
+    files.set(fileId, bytes)
+
+    const result = await service.verifyLatest(contractId.toHexString())
+    expect(result.status).toBe('invalid')
+    expect(result.signatures[0]?.errorCode).toBe('PADES_DIGEST_MISMATCH')
   })
 })
 

@@ -72,6 +72,7 @@ describe('SmartCaSigningService PAdES integration', () => {
         id: 'signed-1',
         signedAttrsDigest: padesDigest,
       }),
+      verifyProviderSignature: jest.fn().mockResolvedValue(undefined),
       attachSession: jest.fn().mockResolvedValue(undefined),
       finalize: jest.fn().mockResolvedValue(true),
       markFailed: jest.fn().mockResolvedValue(undefined),
