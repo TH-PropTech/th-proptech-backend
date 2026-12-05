@@ -809,6 +809,33 @@ describe('ContractsService.terminateContract', () => {
     expect(context.apartment.isVerified).toBe(true)
   })
 
+  it.each([
+    ['pending', ['contract:507f1f77bcf86cd799439011:contract.activated']],
+    [null, ['contract:507f1f77bcf86cd799439011:contract.activated']],
+    ['confirmed', []],
+  ])(
+    'enqueues contract.terminated with the activation dependency unless the contract is confirmed (ledgerStatus=%s)',
+    async (ledgerStatus, expectedKeys) => {
+      const context = createTerminationService()
+      Reflect.set(context.contract, 'ledgerStatus', ledgerStatus)
+
+      await context.service.terminateContract(
+        context.contract._id.toHexString(),
+        'staff-1',
+        'LANDLORD_REQUEST',
+        'Tenant requested termination',
+        'term-deps'
+      )
+
+      expect(context.ledgerOutboxService.enqueue).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eventType: 'contract.terminated',
+          dependencyKeys: expectedKeys,
+        })
+      )
+    }
+  )
+
   // Khoản 2 Điều 328 BLDS 2015: cọc xử lý theo bên từ chối, không cần bàn giao nhà.
   it.each([
     [

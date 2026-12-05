@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common'
 import { User } from '../../users/schemas/user.schema'
 import { isTestSignBypassEnabled } from '../utils/test-sign-bypass'
+import { contractActivationDependency } from '../utils/contract-ledger-dependency'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import { mongoIn } from '../../../common/utils/mongo-in'
@@ -1437,6 +1438,7 @@ export class ContractsService {
       aggregateId: contract._id.toHexString(),
       eventType: 'contract.terminated',
       action: 'terminateContract',
+      dependencyKeys: contractActivationDependency(contract),
       args: [
         contract._id.toHexString(),
         reasonCode,

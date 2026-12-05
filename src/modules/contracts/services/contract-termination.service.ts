@@ -39,6 +39,7 @@ import { LedgerOutboxService } from '../../fabric/services/ledger-outbox.service
 import { NotificationsService } from '../../notifications/services/notifications.service'
 import { ContractsService } from './contracts.service'
 import { isTerminableContract } from '../utils/terminable-contract'
+import { contractActivationDependency } from '../utils/contract-ledger-dependency'
 
 export interface CreateTerminationRequestInput {
   mode: TerminationMode
@@ -725,6 +726,7 @@ export class ContractTerminationService {
         aggregateId: requestId,
         eventType,
         action: 'recordContractEvent',
+        dependencyKeys: contractActivationDependency(contract),
         args: [
           contract._id.toHexString(),
           `${requestId}.${eventType}`,

@@ -14,6 +14,7 @@ import {
   isValidOccupantList,
   isValidUtilityRates,
 } from '../utils/amendment-field-validators.util'
+import { contractActivationDependency } from '../utils/contract-ledger-dependency'
 import { Repository } from 'typeorm'
 import { ObjectId } from 'mongodb'
 import {
@@ -518,6 +519,7 @@ export class ContractAmendmentService {
         eventType: 'contract.amendment-effective',
         // Mỗi phụ lục một bản ghi riêng: recordContractAmendment chỉ nhận một bản/hợp đồng.
         action: 'recordContractEvent',
+        dependencyKeys: contractActivationDependency(contract),
         args: [
           contract._id.toHexString(),
           `${amendment._id.toHexString()}.contract.amendment-effective`,
