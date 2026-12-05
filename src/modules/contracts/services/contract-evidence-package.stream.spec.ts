@@ -109,6 +109,45 @@ describe('ContractEvidencePackageService ZIP streaming (PROP-399 tasks 9.4/9.5)'
       )
     })
 
+    it('streams the canonical and the signed PDF from their own sources and verifies both', async () => {
+      const signedPdf = Buffer.from('%PDF-1.7 PAdES signed bytes '.repeat(30))
+      const plan = planFor(smallMeta, service, {
+        signedPdf: {
+          documentId: 'signed-1',
+          revision: 2,
+          byteLength: signedPdf.length,
+          sha256: sha256(signedPdf),
+        },
+      })
+      const { sink, bytes } = collect()
+      const opened: string[] = []
+      await service.writeZip(plan, sink, {
+        openArtifact: entry => {
+          opened.push(entry.path)
+          return Promise.resolve(
+            Readable.from([
+              entry.category === 'signed-pdf' ? signedPdf : smallPdf,
+            ])
+          )
+        },
+      })
+      const zip = readZip(bytes())
+      expect(opened).toEqual([
+        'contract/contract-r2.pdf',
+        'contract/contract-signed-r2.pdf',
+      ])
+      expect(
+        zip
+          .find(e => e.name === 'contract/contract-signed-r2.pdf')
+          ?.data.equals(signedPdf)
+      ).toBe(true)
+      expect(
+        zip
+          .find(e => e.name === 'contract/contract-r2.pdf')
+          ?.data.equals(smallPdf)
+      ).toBe(true)
+    })
+
     it('supports a package with only the mandatory entries and an empty-ish ledger history', async () => {
       const plan = planFor(smallMeta, service, { ledgerEvents: [] })
       const { sink, bytes } = collect()
