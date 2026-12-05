@@ -20,9 +20,16 @@ import { ObjectId } from 'mongodb'
 import * as crypto from 'crypto'
 import {
   Contract,
+  ContractAmendment,
   ContractSignature,
   type ContractOccupant,
 } from '../schemas/contract.schema'
+import type { ContractTemplate } from '../schemas/contract-template.schema'
+import { SignedArtifactService } from '../signed-artifact/signed-artifact.service'
+import type {
+  PadesSignatureCheck,
+  PadesVerificationResult,
+} from '../signed-artifact/pades.util'
 import { ContractAmendmentStore } from './contract-amendment.store'
 import { DepositAgreement } from '../schemas/deposit-agreement.schema'
 import { PoliciesService } from '../../legal/services/policies.service'
@@ -158,6 +165,35 @@ interface IntegrityLayer {
   reason?: string | null
 }
 
+type SignatureIntegrity = 'valid' | 'invalid' | 'not-available'
+
+/**
+ * So chuỗi cũ: chữ ký hai bên phải trỏ đúng artifact canonical đã neo. Hợp đồng
+ * legacy không có artifact thì không có gì để so (`not-available`).
+ */
+function legacySignatureIntegrity(contract: Contract): SignatureIntegrity {
+  const expected = contract.artifactRef?.artifactHash
+  if (!expected || !contract.tenantSignature || !contract.landlordSignature) {
+    return 'not-available'
+  }
+  return contract.tenantSignature.artifactHash === expected &&
+    contract.landlordSignature.artifactHash === expected
+    ? 'valid'
+    : 'invalid'
+}
+
+/**
+ * Gộp PAdES với phép so chuỗi cũ. Không có PDF PAdES → `not-available` (trừ khi
+ * phép so chuỗi đã thấy sai). `null` = không đọc được PDF đã ký.
+ */
+function combineSignatureIntegrity(
+  legacy: SignatureIntegrity,
+  pades: PadesVerificationResult | null
+): SignatureIntegrity {
+  if (legacy === 'invalid' || pades?.status === 'invalid') return 'invalid'
+  return pades?.status === 'valid' ? 'valid' : 'not-available'
+}
+
 // ── Service ──
 
 export type SmartCaSignatureRecordInput = {
@@ -235,7 +271,9 @@ export class ContractsService {
     private readonly depositStatementRepository?: Repository<DepositSettlementStatement>,
     @Optional()
     @InjectRepository(PaymentAttempt)
-    private readonly paymentAttemptRepository?: Repository<PaymentAttempt>
+    private readonly paymentAttemptRepository?: Repository<PaymentAttempt>,
+    @Optional()
+    private readonly signedArtifactService?: SignedArtifactService
   ) {}
 
   private async recordTransactionEvent(input: {
@@ -1078,16 +1116,7 @@ export class ContractsService {
       contract.startDate,
       effectiveCommercial.durationMonths
     )
-    const templateRef =
-      contract.contractTemplateRef ??
-      (contract.termsRef?.key.startsWith('VN_') ? contract.termsRef : undefined)
-    const template =
-      templateRef && this.templateGovernanceService
-        ? await this.templateGovernanceService.getPublishedVersion(
-            templateRef.key,
-            templateRef.version
-          )
-        : undefined
+    const { templateRef, template } = await this.loadContractTemplate(contract)
     const layoutLegalProfile = template?.legalProfile
     const layout =
       this.layoutService && layoutLegalProfile
@@ -1864,10 +1893,17 @@ export class ContractsService {
       artifact: IntegrityLayer
       onChain: IntegrityLayer
     }
-    signatureIntegrity: 'valid' | 'invalid' | 'not-available'
+    signatureIntegrity: SignatureIntegrity
+    padesSignatures: PadesSignatureCheck[]
     amendmentChainIntegrity: 'valid' | 'invalid' | 'not-available'
   }> {
     const contract = await this.findOne(contractId)
+    const amendments = this.amendmentRepository
+      ? await this.amendmentRepository.find({
+          where: { contractId },
+          order: { sequence: 'ASC' },
+        })
+      : null
 
     // Lớp artifact trước: hợp đồng kích hoạt neo contractHash vào hash artifact canonical,
     // nên hash cần so sánh phụ thuộc lớp này.
@@ -1905,10 +1941,12 @@ export class ContractsService {
       : this.buildContractHash(contract, contract.appliedPolicies ?? {})
     const mongoMatch = currentHash === contract.contractHash
 
-    const offChainLayer: IntegrityLayer = {
-      status: mongoMatch ? 'valid' : 'mismatch',
-      hash: contract.contractHash ?? null,
-    }
+    const offChainLayer = await this.verifyOffChainLayer(
+      contract,
+      mongoMatch,
+      anchoredToArtifact,
+      amendments ?? []
+    )
 
     let onChain: ChainVerifyResult | null = null
     let verificationStatus:
@@ -1927,7 +1965,7 @@ export class ContractsService {
       hash: null,
     }
 
-    if (!mongoMatch) {
+    if (offChainLayer.status === 'mismatch') {
       verificationStatus = 'invalid'
       isValid = false
     } else if (
@@ -1973,21 +2011,32 @@ export class ContractsService {
       }
     }
 
-    if (artifactLayer.status === 'mismatch') {
+    const pades = await this.verifyPadesLayer(contractId)
+    const signatureIntegrity = combineSignatureIntegrity(
+      legacySignatureIntegrity(contract),
+      pades
+    )
+
+    // verificationStatus không bao giờ `valid` khi chữ ký PAdES sai.
+    if (
+      artifactLayer.status === 'mismatch' ||
+      signatureIntegrity === 'invalid'
+    ) {
       verificationStatus = 'invalid'
       isValid = false
-    } else if (artifactLayer.status === 'unavailable' && isValid === true) {
+    } else if (
+      (artifactLayer.status === 'unavailable' ||
+        offChainLayer.status === 'unavailable' ||
+        pades === null) &&
+      isValid === true
+    ) {
       verificationStatus = 'unavailable'
       isValid = null
     }
 
     let amendmentChainIntegrity: 'valid' | 'invalid' | 'not-available' =
       'not-available'
-    if (this.amendmentRepository) {
-      const amendments = await this.amendmentRepository.find({
-        where: { contractId },
-        order: { sequence: 'ASC' },
-      })
+    if (amendments) {
       amendmentChainIntegrity = amendments.every((amendment, index) => {
         const previous = amendments[index - 1]
         const sequenceValid = amendment.sequence === index + 1
@@ -2021,16 +2070,106 @@ export class ContractsService {
         artifact: artifactLayer,
         onChain: onChainLayer,
       },
-      signatureIntegrity:
-        contract.tenantSignature && contract.landlordSignature
-          ? contract.tenantSignature.artifactHash ===
-              contract.artifactRef?.artifactHash &&
-            contract.landlordSignature.artifactHash ===
-              contract.artifactRef?.artifactHash
-            ? 'valid'
-            : 'invalid'
-          : 'not-available',
+      signatureIntegrity,
+      padesSignatures: pades?.signatures ?? [],
       amendmentChainIntegrity,
+    }
+  }
+
+  /**
+   * Template mà hợp đồng được khóa nội dung theo (đúng key + version đã ghim),
+   * dùng chung cho lúc khóa và lúc xác minh để payload canonical tất định.
+   */
+  private async loadContractTemplate(contract: Contract): Promise<{
+    templateRef: { key: string; version: number } | undefined
+    template: ContractTemplate | undefined
+  }> {
+    const templateRef =
+      contract.contractTemplateRef ??
+      (contract.termsRef?.key.startsWith('VN_') ? contract.termsRef : undefined)
+    const template =
+      templateRef && this.templateGovernanceService
+        ? await this.templateGovernanceService.getPublishedVersion(
+            templateRef.key,
+            templateRef.version
+          )
+        : undefined
+    return { templateRef, template }
+  }
+
+  /**
+   * Lớp 1: dựng lại payload canonical từ MongoDB và so với `contentLockedHash`.
+   * Phụ lục hiệu lực chỉ phủ `effectiveCommercial`, nên khi có phụ lục thì dựng
+   * lại từ điều khoản thương mại lúc khóa (`commercialDraft`/cột gốc).
+   */
+  private async recomputeContentLockedHash(
+    contract: Contract,
+    amendments: ContractAmendment[]
+  ): Promise<string> {
+    const { templateRef, template } = await this.loadContractTemplate(contract)
+    if (templateRef && !template) {
+      throw new Error('CONTRACT_TEMPLATE_UNAVAILABLE')
+    }
+    const lockedView = amendments.some(a => a.status === 'effective')
+      ? { ...contract, effectiveCommercial: null }
+      : contract
+    return hashCanonicalContractPayload(
+      buildCanonicalContractPayload(lockedView, template)
+    )
+  }
+
+  private async verifyOffChainLayer(
+    contract: Contract,
+    legacyMatch: boolean,
+    anchoredToArtifact: boolean,
+    amendments: ContractAmendment[]
+  ): Promise<IntegrityLayer> {
+    if (!contract.contentLockedHash) {
+      return {
+        status: legacyMatch ? 'valid' : 'mismatch',
+        hash: contract.contractHash ?? null,
+        ...(anchoredToArtifact ? { reason: 'LEGACY_NO_SEMANTIC_HASH' } : {}),
+      }
+    }
+    let recomputed: string
+    try {
+      recomputed = await this.recomputeContentLockedHash(contract, amendments)
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      return { status: 'unavailable', hash: null, reason }
+    }
+    if (recomputed !== contract.contentLockedHash) {
+      return {
+        status: 'mismatch',
+        hash: recomputed,
+        reason: 'SEMANTIC_HASH_MISMATCH',
+      }
+    }
+    if (!legacyMatch) {
+      return {
+        status: 'mismatch',
+        hash: contract.contractHash ?? null,
+        reason: 'CONTRACT_HASH_MISMATCH',
+      }
+    }
+    return { status: 'valid', hash: recomputed }
+  }
+
+  /** Lớp 2b: PAdES. `null` = có bản đã ký nhưng không đọc/kiểm được lúc này. */
+  private async verifyPadesLayer(
+    contractId: string
+  ): Promise<PadesVerificationResult | null> {
+    if (!this.signedArtifactService) {
+      return { status: 'not-available', signatures: [] }
+    }
+    try {
+      return await this.signedArtifactService.verifyLatest(contractId)
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      this.logger.warn(
+        `Không kiểm được chữ ký PAdES của hợp đồng ${contractId}: ${reason}`
+      )
+      return null
     }
   }
 

@@ -9,6 +9,10 @@ import { ObjectId } from 'mongodb'
 import { ContractsService } from './contracts.service'
 import type { Contract } from '../schemas/contract.schema'
 import { RentalTransactionEventService } from '../../rental/services/rental-transaction-event.service'
+import {
+  buildCanonicalContractPayload,
+  hashCanonicalContractPayload,
+} from '../legal/contract-canonical-payload'
 import type { RentalTransactionEvent } from '../../rental/schemas/rental-transaction-event.schema'
 
 /** Minimal in-memory repository stand-in matching the finder/create/save shape
@@ -2152,7 +2156,8 @@ describe('ContractsService verifyIntegrity 4-state', () => {
     const contract = {
       _id: new ObjectId('507f1f77bcf86cd799439011'),
       contractHash: 'matching-hash',
-      contentLockedHash: 'semantic-hash',
+      // Lớp 1 ngữ nghĩa có test riêng; ở đây chỉ kiểm lớp artifact.
+      contentLockedHash: null,
       blockchainAddress: 'tx-on-chain-123',
       ledgerStatus: 'confirmed',
       appliedPolicies: {},
@@ -2233,6 +2238,266 @@ describe('ContractsService verifyIntegrity 4-state', () => {
     expect(result.verificationStatus).toBe('invalid')
     expect(result.isValid).toBe(false)
     expect(result.layers.artifact.status).toBe('mismatch')
+  })
+})
+
+describe('ContractsService verifyIntegrity semantic hash and PAdES layers', () => {
+  const artifactHash = 'f'.repeat(64)
+  const template = {
+    legalProfile: 'VN_RESIDENTIAL',
+    schemaVersion: 1,
+    clauses: [
+      {
+        id: 'article-1',
+        number: 1,
+        heading: 'Đối tượng',
+        content: 'Nội dung điều 1',
+        contentHash: '1'.repeat(64),
+        citationIds: [],
+      },
+    ],
+    annexDefinitions: [],
+    citationIds: [],
+  }
+  const validPades = {
+    status: 'valid' as const,
+    signatures: [
+      {
+        index: 0,
+        signerSerial: 'a',
+        signerSubjectCN: 'Landlord',
+        signingTime: '2030-01-01T00:00:00.000Z',
+        valid: true,
+      },
+    ],
+  }
+
+  function lockedContract(hashSchemaVersion: 2 | 3): Contract {
+    const contract = {
+      _id: new ObjectId('507f1f77bcf86cd799439011'),
+      contractCode: 'HD-1',
+      propertyId: 'property-1',
+      propertyTitle: 'Căn hộ A',
+      propertyAddress: 'Q1',
+      propertyArea: 50,
+      propertyFurniture: null,
+      landlordId: 'landlord-1',
+      tenantId: 'tenant-1',
+      monthlyRent: 10_000_000,
+      deposit: 20_000_000,
+      paymentDay: 5,
+      latePenaltyRate: 0,
+      terminationNoticeDays: 30,
+      durationMonths: 12,
+      startDate: new Date('2030-01-01T00:00:00.000Z'),
+      endDate: new Date('2031-01-01T00:00:00.000Z'),
+      effectiveCommercial: {
+        monthlyRent: 10_000_000,
+        deposit: 20_000_000,
+        paymentDay: 5,
+        latePenaltyRate: 0,
+        terminationNoticeDays: 30,
+        durationMonths: 12,
+      },
+      contractTemplateRef: {
+        key: 'VN_INDIVIDUAL_RESIDENTIAL_LEASE',
+        version: 4,
+        contentHash: 't'.repeat(64),
+      },
+      hashSchemaVersion,
+      layoutProfileRef:
+        hashSchemaVersion === 3
+          ? {
+              profileKey: 'default',
+              version: 1,
+              contentHash: 'l'.repeat(64),
+              supplementaryClauses: [],
+            }
+          : undefined,
+      contractHash: artifactHash,
+      artifactRef: { artifactHash },
+      blockchainAddress: 'tx-1',
+      ledgerStatus: 'confirmed',
+      appliedPolicies: {},
+    } as unknown as Contract
+    contract.contentLockedHash = hashCanonicalContractPayload(
+      buildCanonicalContractPayload(contract, template as never)
+    )
+    return contract
+  }
+
+  function build(
+    contract: Contract,
+    pades: unknown = validPades
+  ): {
+    service: ContractsService
+    getPublishedVersion: jest.Mock
+  } {
+    const service = Object.create(
+      ContractsService.prototype
+    ) as ContractsService
+    jest.spyOn(service, 'findOne').mockResolvedValue(contract)
+    const getPublishedVersion = jest.fn().mockResolvedValue(template)
+    Reflect.set(service, 'templateGovernanceService', { getPublishedVersion })
+    Reflect.set(service, 'fabricService', {
+      evaluateTransaction: jest.fn().mockResolvedValue({ valid: true }),
+    })
+    Reflect.set(service, 'artifactService', {
+      resolveCanonicalArtifact: jest
+        .fn()
+        .mockResolvedValue({ artifact: { artifactHash } }),
+    })
+    Reflect.set(service, 'logger', { warn: jest.fn() })
+    if (pades !== null) {
+      Reflect.set(service, 'signedArtifactService', {
+        verifyLatest: jest.fn().mockResolvedValue(pades),
+      })
+    }
+    return { service, getPublishedVersion }
+  }
+
+  it.each([2, 3] as const)(
+    'returns valid when the hash schema v%i payload still matches contentLockedHash and PAdES is valid',
+    async version => {
+      const contract = lockedContract(version)
+      const { service, getPublishedVersion } = build(contract)
+
+      const result = await service.verifyIntegrity(contract._id.toHexString())
+
+      expect(getPublishedVersion).toHaveBeenCalledWith(
+        'VN_INDIVIDUAL_RESIDENTIAL_LEASE',
+        4
+      )
+      expect(result.layers.offChain).toMatchObject({
+        status: 'valid',
+        hash: contract.contentLockedHash,
+      })
+      expect(result.signatureIntegrity).toBe('valid')
+      expect(result.padesSignatures).toEqual(validPades.signatures)
+      expect(result.verificationStatus).toBe('valid')
+      expect(result.isValid).toBe(true)
+    }
+  )
+
+  it('detects monthlyRent edited in MongoDB after content lock (A1)', async () => {
+    const contract = lockedContract(3)
+    contract.monthlyRent = 1
+    ;(contract.effectiveCommercial as { monthlyRent: number }).monthlyRent = 1
+    const { service } = build(contract)
+
+    const result = await service.verifyIntegrity(contract._id.toHexString())
+
+    expect(result.layers.offChain.status).toBe('mismatch')
+    expect(result.layers.offChain.reason).toBe('SEMANTIC_HASH_MISMATCH')
+    expect(result.layers.offChain.hash).not.toBe(contract.contentLockedHash)
+    expect(result.verificationStatus).toBe('invalid')
+    expect(result.isValid).toBe(false)
+  })
+
+  it('is invalid when the signed PDF carries an invalid PAdES signature', async () => {
+    const contract = lockedContract(2)
+    const { service } = build(contract, {
+      status: 'invalid',
+      signatures: [
+        {
+          ...validPades.signatures[0],
+          valid: false,
+          errorCode: 'PADES_DIGEST_MISMATCH',
+        },
+      ],
+    })
+
+    const result = await service.verifyIntegrity(contract._id.toHexString())
+
+    expect(result.signatureIntegrity).toBe('invalid')
+    expect(result.padesSignatures[0]?.errorCode).toBe('PADES_DIGEST_MISMATCH')
+    expect(result.verificationStatus).toBe('invalid')
+    expect(result.isValid).toBe(false)
+  })
+
+  it('reports not-available without PAdES and lets the hash layers decide', async () => {
+    const contract = lockedContract(2)
+    const { service } = build(contract, {
+      status: 'not-available',
+      signatures: [],
+    })
+
+    const result = await service.verifyIntegrity(contract._id.toHexString())
+
+    expect(result.signatureIntegrity).toBe('not-available')
+    expect(result.padesSignatures).toEqual([])
+    expect(result.verificationStatus).toBe('valid')
+  })
+
+  it('reports not-available when the signed-artifact service is not wired', async () => {
+    const contract = lockedContract(2)
+    const { service } = build(contract, null)
+
+    const result = await service.verifyIntegrity(contract._id.toHexString())
+
+    expect(result.signatureIntegrity).toBe('not-available')
+    expect(result.verificationStatus).toBe('valid')
+  })
+
+  it('downgrades valid to unavailable when the signed PDF cannot be read', async () => {
+    const contract = lockedContract(2)
+    const { service } = build(contract)
+    Reflect.set(service, 'signedArtifactService', {
+      verifyLatest: jest.fn().mockRejectedValue(new Error('GridFS down')),
+    })
+
+    const result = await service.verifyIntegrity(contract._id.toHexString())
+
+    expect(result.verificationStatus).toBe('unavailable')
+    expect(result.isValid).toBeNull()
+  })
+
+  it('marks Layer 1 LEGACY_NO_SEMANTIC_HASH for artifact contracts without contentLockedHash', async () => {
+    const contract = lockedContract(2)
+    contract.contentLockedHash = null
+    const { service } = build(contract)
+
+    const result = await service.verifyIntegrity(contract._id.toHexString())
+
+    expect(result.layers.offChain).toMatchObject({
+      status: 'valid',
+      reason: 'LEGACY_NO_SEMANTIC_HASH',
+    })
+    expect(result.verificationStatus).toBe('valid')
+  })
+
+  it('rebuilds the as-locked payload when an effective amendment overrides effectiveCommercial', async () => {
+    const contract = lockedContract(2)
+    contract.effectiveCommercial = {
+      ...(contract.effectiveCommercial as NonNullable<
+        Contract['effectiveCommercial']
+      >),
+      monthlyRent: 12_000_000,
+    }
+    const { service } = build(contract)
+    Reflect.set(service, 'amendmentRepository', {
+      find: jest
+        .fn()
+        .mockResolvedValue([
+          { _id: new ObjectId(), sequence: 1, status: 'effective' },
+        ]),
+    })
+
+    const result = await service.verifyIntegrity(contract._id.toHexString())
+
+    expect(result.layers.offChain.status).toBe('valid')
+  })
+
+  it('reports Layer 1 unavailable when the locked template cannot be loaded', async () => {
+    const contract = lockedContract(2)
+    const { service, getPublishedVersion } = build(contract)
+    getPublishedVersion.mockRejectedValue(new Error('TEMPLATE_NOT_FOUND'))
+
+    const result = await service.verifyIntegrity(contract._id.toHexString())
+
+    expect(result.layers.offChain.status).toBe('unavailable')
+    expect(result.verificationStatus).toBe('unavailable')
+    expect(result.isValid).toBeNull()
   })
 })
 

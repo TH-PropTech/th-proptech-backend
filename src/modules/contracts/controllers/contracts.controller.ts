@@ -59,6 +59,7 @@ import { ContractArtifactService } from '../services/contract-artifact.service'
 import { ContractEvidencePackageExportService } from '../services/contract-evidence-package.export.service'
 import { EvidencePackageQueryDto } from '../dto/evidence-package-query.dto'
 import { ContractRecordsPageDto } from '../dto/contract-record.dto'
+import { ContractVerificationDto } from '../dto/contract-verification.dto'
 import { ContractRecordsQueryDto } from '../dto/contract-records-query.dto'
 import { ContractRecordsService } from '../services/contract-records.service'
 import type { PublicServiceChecklist } from '../legal/public-service-checklist'
@@ -893,38 +894,15 @@ export class ContractsController {
   /** Xác minh tính toàn vẹn hợp đồng với Hyperledger Fabric */
   @Get(':id/verify')
   @Roles('admin', 'staff', 'landlord', 'tenant')
+  @ApiOperation({
+    summary:
+      'Xác minh toàn vẹn: hash ngữ nghĩa MongoDB, artifact canonical, sổ cái Fabric và chữ ký PAdES',
+  })
+  @ApiOkResponse({ type: ContractVerificationDto })
   async verify(
     @Param('id') id: string,
     @CurrentUser() user: UserPayload
-  ): Promise<{
-    isValid: boolean | null
-    verificationStatus: 'valid' | 'invalid' | 'not-recorded' | 'unavailable'
-    currentHash: string
-    storedHash: string | null
-    blockchainAddress: string | null
-    onChain: unknown
-    semanticHash: string | null
-    artifactHash: string | null
-    layers: {
-      offChain: {
-        status: 'valid' | 'mismatch' | 'not-recorded' | 'unavailable'
-        hash: string | null
-        reason?: string | null
-      }
-      artifact: {
-        status: 'valid' | 'mismatch' | 'not-recorded' | 'unavailable'
-        hash: string | null
-        reason?: string | null
-      }
-      onChain: {
-        status: 'valid' | 'mismatch' | 'not-recorded' | 'unavailable'
-        hash: string | null
-        reason?: string | null
-      }
-    }
-    signatureIntegrity: 'valid' | 'invalid' | 'not-available'
-    amendmentChainIntegrity: 'valid' | 'invalid' | 'not-available'
-  }> {
+  ): Promise<ContractVerificationDto> {
     const isStaff =
       user.roles?.some(role => ['staff', 'admin'].includes(role)) ?? false
     return this.contractsService.verifyIntegrityForUser(
