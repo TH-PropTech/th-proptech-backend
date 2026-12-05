@@ -14,6 +14,7 @@ import type { UserPayload } from '../../auth/interfaces/auth.interface'
 import type {
   NotificationCreatedEvent,
   NotificationsPublisher,
+  RealtimePublisher,
 } from './notifications.publisher'
 
 const AUTH_TIMEOUT_MS = 5_000
@@ -36,10 +37,13 @@ export class NotificationsGateway
     OnGatewayDisconnect,
     OnGatewayInit,
     OnApplicationShutdown,
-    NotificationsPublisher
+    NotificationsPublisher,
+    RealtimePublisher
 {
   private readonly logger = new Logger(NotificationsGateway.name)
   private readonly clients = new Map<WebSocket, ClientSession>()
+  /** Chỉ mục userId -> kết nối đã xác thực, để fan-out không duyệt mọi client. */
+  private readonly byUser = new Map<string, Set<WebSocket>>()
   private heartbeat: ReturnType<typeof setInterval> | undefined
 
   constructor(private readonly jwtService: JwtService) {}
@@ -65,7 +69,10 @@ export class NotificationsGateway
 
   handleDisconnect(client: WebSocket): void {
     const session = this.clients.get(client)
-    if (session) clearTimeout(session.authTimeout)
+    if (session) {
+      clearTimeout(session.authTimeout)
+      if (session.userId) this.unindex(session.userId, client)
+    }
     this.clients.delete(client)
   }
 
@@ -87,7 +94,9 @@ export class NotificationsGateway
         return
       }
       clearTimeout(session.authTimeout)
+      if (session.userId) this.unindex(session.userId, client)
       session.userId = payload._id
+      this.index(payload._id, client)
     } catch {
       // Không ghi token hay nội dung lỗi vì có thể chứa phần của token.
       this.logger.warn('Rejected invalid notification realtime authentication')
@@ -96,17 +105,24 @@ export class NotificationsGateway
   }
 
   publish(event: NotificationCreatedEvent): Promise<void> {
-    const message = JSON.stringify({
-      event: 'notification.created',
-      data: {
-        notification: event.notification,
-        unreadCount: event.unreadCount,
-      },
+    this.pushToUsers([event.userId], 'notification.created', {
+      notification: event.notification,
+      unreadCount: event.unreadCount,
     })
-    for (const [client, session] of this.clients) {
-      if (session.userId === event.userId) this.send(client, message)
-    }
     return Promise.resolve()
+  }
+
+  pushToUsers(userIds: readonly string[], event: string, data: unknown): void {
+    const message = JSON.stringify({ event, data })
+    for (const userId of new Set(userIds)) {
+      for (const client of this.byUser.get(userId) ?? []) {
+        this.send(client, message)
+      }
+    }
+  }
+
+  isOnline(userId: string): boolean {
+    return (this.byUser.get(userId)?.size ?? 0) > 0
   }
 
   onApplicationShutdown(): void {
@@ -117,6 +133,7 @@ export class NotificationsGateway
       client.terminate()
     }
     this.clients.clear()
+    this.byUser.clear()
   }
 
   private runHeartbeat(): void {
@@ -129,6 +146,19 @@ export class NotificationsGateway
       session.isAlive = false
       client.ping()
     }
+  }
+
+  private index(userId: string, client: WebSocket): void {
+    const sockets = this.byUser.get(userId) ?? new Set<WebSocket>()
+    sockets.add(client)
+    this.byUser.set(userId, sockets)
+  }
+
+  private unindex(userId: string, client: WebSocket): void {
+    const sockets = this.byUser.get(userId)
+    if (!sockets) return
+    sockets.delete(client)
+    if (sockets.size === 0) this.byUser.delete(userId)
   }
 
   private closeUnauthorized(client: WebSocket): void {

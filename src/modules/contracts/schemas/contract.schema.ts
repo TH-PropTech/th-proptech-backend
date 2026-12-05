@@ -16,6 +16,24 @@ import type { RentalExecutionPolicyRef } from '../../rental/utils/rental-executi
 /** Trần số phụ lục nhúng mỗi hợp đồng (G-AMD). Vượt trần thì trả 409, không cắt dữ liệu. */
 export const MAX_CONTRACT_AMENDMENTS = 100
 
+/** Trần số yêu cầu bảo trì nhúng mỗi hợp đồng. Vượt trần thì trả 409. */
+export const MAX_CONTRACT_MAINTENANCE_REQUESTS = 100
+/** Số ảnh tối đa của một yêu cầu bảo trì. */
+export const MAX_MAINTENANCE_REQUEST_IMAGES = 5
+
+export type MaintenanceRequestStatus = 'pending' | 'resolved'
+
+/** Yêu cầu bảo trì nhúng trong hợp đồng: khách thuê gửi, chủ nhà đánh dấu đã xử lý. */
+export interface ContractMaintenanceRequest {
+  _id: ObjectId
+  description: string
+  images: string[]
+  status: MaintenanceRequestStatus
+  resolutionNote: string | null
+  createdAt: Date
+  resolvedAt: Date | null
+}
+
 export type ContractSignature = {
   signerId: string
   role: 'tenant' | 'landlord'
@@ -485,6 +503,14 @@ export class Contract {
   @Column('array', { nullable: true })
   amendments?: EmbeddedContractAmendment[]
 
+  /**
+   * Yêu cầu bảo trì nhúng. Chỉ ghi bằng `updateOne` (`$push` có trần, `$set` vị trí)
+   * trong `ContractMaintenanceService`; `stripMaintenanceRequests` bỏ mảng khỏi entity
+   * vừa nạp để `save(contract)` không đè mảng.
+   */
+  @Column('array', { nullable: true })
+  maintenanceRequests?: ContractMaintenanceRequest[]
+
   // ── Timestamps ──
 
   @CreateDateColumn()
@@ -497,6 +523,11 @@ export class Contract {
   // Tùy chọn (`?`) để literal/spread kiểu `Contract` không phải khai báo hook này.
   stripAmendments?(): void {
     delete this.amendments
+  }
+
+  @AfterLoad()
+  stripMaintenanceRequests?(): void {
+    delete this.maintenanceRequests
   }
 }
 

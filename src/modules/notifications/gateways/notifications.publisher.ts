@@ -20,3 +20,14 @@ export type NotificationCreatedEvent = Readonly<{
 export interface NotificationsPublisher {
   publish(event: NotificationCreatedEvent): Promise<void>
 }
+
+export const REALTIME_PUBLISHER = Symbol('REALTIME_PUBLISHER')
+
+/**
+ * Đẩy sự kiện theo tên (`chat:message`, ...) tới mọi kết nối đang mở của các
+ * user nhận trên kênh `/ws/notifications`. Không ném lỗi: realtime là kênh phụ.
+ */
+export interface RealtimePublisher {
+  pushToUsers(userIds: readonly string[], event: string, data: unknown): void
+  isOnline(userId: string): boolean
+}

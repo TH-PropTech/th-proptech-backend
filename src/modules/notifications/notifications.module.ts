@@ -9,7 +9,10 @@ import { PushTokensService } from './services/push-tokens.service'
 import { EXPO_CLIENT, PushService } from './services/push.service'
 import { NotificationsController } from './controllers/notifications.controller'
 import { NotificationsGateway } from './gateways/notifications.gateway'
-import { NOTIFICATIONS_PUBLISHER } from './gateways/notifications.publisher'
+import {
+  NOTIFICATIONS_PUBLISHER,
+  REALTIME_PUBLISHER,
+} from './gateways/notifications.publisher'
 
 @Module({
   imports: [TypeOrmModule.forFeature([Notification, PushToken, User])],
@@ -20,8 +23,14 @@ import { NOTIFICATIONS_PUBLISHER } from './gateways/notifications.publisher'
     { provide: EXPO_CLIENT, useFactory: (): Expo => new Expo() },
     NotificationsGateway,
     { provide: NOTIFICATIONS_PUBLISHER, useExisting: NotificationsGateway },
+    { provide: REALTIME_PUBLISHER, useExisting: NotificationsGateway },
   ],
   controllers: [NotificationsController],
-  exports: [TypeOrmModule, NotificationsService],
+  exports: [
+    TypeOrmModule,
+    NotificationsService,
+    PushService,
+    REALTIME_PUBLISHER,
+  ],
 })
 export class NotificationsModule {}

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { ContractMaintenanceService } from './contract-maintenance.service'
 import type { Readable, Writable } from 'node:stream'
 import {
   ConflictException,
@@ -80,7 +81,9 @@ export class ContractEvidencePackageExportService {
     @Optional()
     private readonly transactionEventService?: RentalTransactionEventService,
     @Optional()
-    private readonly signedArtifactService?: SignedArtifactService
+    private readonly signedArtifactService?: SignedArtifactService,
+    @Optional()
+    private readonly maintenanceService?: ContractMaintenanceService
   ) {}
 
   /**
@@ -328,6 +331,7 @@ export class ContractEvidencePackageExportService {
       moveOutHandover,
       depositStatement,
       terminationRequest,
+      maintenanceRequests,
     ] = await Promise.all([
       this.ledgerEvidenceQueryService
         .getContractLedgerEvidence(contractId, contract)
@@ -350,6 +354,7 @@ export class ContractEvidencePackageExportService {
               order: { createdAt: 'DESC' },
             })
         : null,
+      this.maintenanceService?.findRequests(contractId) ?? [],
     ])
 
     const mode = this.fabricService.getStatus().mode
@@ -401,6 +406,15 @@ export class ContractEvidencePackageExportService {
           ledgerStatus: amendment.ledgerStatus ?? null,
           ledgerTxHash: amendment.ledgerTxHash ?? null,
         })),
+      maintenanceRequests: maintenanceRequests.map(item => ({
+        requestId: item._id.toHexString(),
+        description: item.description,
+        images: item.images,
+        status: item.status,
+        resolutionNote: item.resolutionNote,
+        createdAt: item.createdAt,
+        resolvedAt: item.resolvedAt,
+      })),
       termination:
         contract.terminatedAt || terminationRequest
           ? {
