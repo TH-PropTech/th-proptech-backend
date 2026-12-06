@@ -48,12 +48,20 @@ function buildController(): {
 }
 
 describe('ApartmentsController listing posting', () => {
-  it('lets landlord, staff and admin create, edit and upload', () => {
+  it('lets landlord, staff and admin create and edit', () => {
     const expected = ['landlord', 'staff', 'admin']
 
     expect(rolesOf('create')).toEqual(expected)
     expect(rolesOf('update')).toEqual(expected)
-    expect(rolesOf('uploadImages')).toEqual(expected)
+  })
+
+  it('also lets tenants upload evidence photos', () => {
+    expect(rolesOf('uploadImages')).toEqual([
+      'tenant',
+      'landlord',
+      'staff',
+      'admin',
+    ])
   })
 
   it('keeps approve, reject and pending queue staff/admin only', () => {
