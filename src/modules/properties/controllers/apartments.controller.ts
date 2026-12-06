@@ -309,9 +309,10 @@ export class ApartmentsController {
     return ApartmentResponseMapper.toStaffJson(updated)
   }
 
+  // Khách thuê cũng tải ảnh: ảnh hiện trạng của phiếu bảo trì và ảnh chứng từ trả phòng.
   @Post('upload')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('landlord', 'staff', 'admin')
+  @Roles('tenant', 'landlord', 'staff', 'admin')
   @UseInterceptors(
     FilesInterceptor('images', APARTMENT_IMAGE_MAX_COUNT, {
       fileFilter: apartmentImageFilter,
