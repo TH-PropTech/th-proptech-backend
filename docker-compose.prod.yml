@@ -21,6 +21,8 @@ services:
       - ./.data:/app/.data
       # Cert và key Fabric (writer, reader, operator, peer-tls-ca.crt); không commit
       - ./fabric:/app/fabric:ro
+      # CA tin cậy của VNPT SmartCA (SMARTCA_TRUSTED_CA_PEM_PATH=/app/certs/...); không commit
+      - ./certs:/app/certs:ro
     mem_limit: 768m
     healthcheck:
       test:
