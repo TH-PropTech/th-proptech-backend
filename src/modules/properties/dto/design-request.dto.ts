@@ -134,10 +134,12 @@ export class MyDesignRequestsQueryDto {
   @IsString()
   apartmentId?: string
 
-  @ApiPropertyOptional({ enum: DESIGN_REQUEST_STATUSES })
+  @ApiPropertyOptional({
+    description: 'Một hoặc nhiều trạng thái phân cách bằng dấu phẩy',
+  })
   @IsOptional()
-  @IsIn(DESIGN_REQUEST_STATUSES as readonly string[])
-  status?: DesignRequestStatus
+  @Validate(DesignRequestStatusListConstraint)
+  status?: string
 
   @ApiPropertyOptional({ minimum: 1, default: 1 })
   @IsOptional()

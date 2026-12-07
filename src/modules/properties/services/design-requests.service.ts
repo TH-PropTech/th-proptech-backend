@@ -224,7 +224,9 @@ export class DesignRequestsService {
     const { page, limit } = clampPaging(query.page, query.limit)
     const where: Record<string, unknown> = { landlordId }
     if (query.apartmentId) where.apartmentId = query.apartmentId
-    if (query.status) where.status = query.status
+    const statuses = parseDesignRequestStatuses(query.status)
+    if (statuses === null) throw new BadRequestException('INVALID_STATUS')
+    if (statuses.length > 0) where.status = { $in: statuses }
     const [rows, total] = await this.requestRepository.findAndCount({
       where: where as never,
       order: { createdAt: 'DESC' },
