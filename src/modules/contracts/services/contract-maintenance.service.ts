@@ -81,6 +81,12 @@ export class ContractMaintenanceService {
       createdAt: new Date(),
       resolvedAt: null,
     }
+    // Hợp đồng ghi qua save() mang `maintenanceRequests: null`; $push vào null làm Mongo lỗi (500).
+    // Chuẩn hóa về mảng rỗng trước (filter `null` khớp cả null lẫn thiếu trường, không đụng mảng đã có).
+    await this.contracts.updateOne(
+      { _id: contract._id, maintenanceRequests: null },
+      { $set: { maintenanceRequests: [] } }
+    )
     const result = await this.contracts.updateOne(
       {
         _id: contract._id,

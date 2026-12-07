@@ -49,7 +49,11 @@ describe('ContractMaintenanceService', () => {
     )
 
     expect(result.status).toBe('pending')
-    const [filter, update] = contracts.updateOne.mock.calls[0] as unknown as [
+    const [normalizeFilter, normalizeUpdate] = contracts.updateOne.mock
+      .calls[0] as unknown as [Record<string, unknown>, Record<string, unknown>]
+    expect(normalizeFilter.maintenanceRequests).toBeNull()
+    expect(normalizeUpdate).toEqual({ $set: { maintenanceRequests: [] } })
+    const [filter, update] = contracts.updateOne.mock.calls[1] as unknown as [
       Record<string, unknown>,
       { $push: { maintenanceRequests: { description: string } } },
     ]
