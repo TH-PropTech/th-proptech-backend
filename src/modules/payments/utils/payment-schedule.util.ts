@@ -106,8 +106,9 @@ export function generatePaymentSchedule(
     items.push(buildItem(offset, span))
   }
 
-  if (prepaid === 0) {
-    // chỉ cọc: kỳ đầu không thu khi nhận nhà nên hạn là ngày thanh toán đầu tiên không trước ngày bắt đầu thuê
+  if (prepaid === undefined || prepaid === 0) {
+    // chỉ cọc hoặc lịch cũ: kỳ đầu không thu khi nhận nhà nên hạn là ngày thanh toán đầu tiên không trước ngày bắt đầu thuê
+    // (nếu không, hợp đồng bắt đầu giữa tháng sẽ bị tính lãi chậm trả ngay khi kích hoạt)
     const first = items[0]
     if (first) {
       const startDay = Date.UTC(

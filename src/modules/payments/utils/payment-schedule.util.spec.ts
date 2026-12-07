@@ -202,6 +202,16 @@ describe('payment schedule with prepaid rent', () => {
     expect(sameMonth[0]?.dueDate.toISOString().slice(0, 10)).toBe('2030-01-05')
   })
 
+  it('without a prepayment policy the first rent is not due before the lease starts', () => {
+    const schedule = generatePaymentSchedule({
+      ...base,
+      startDate: new Date('2030-01-15T00:00:00.000Z'),
+      paymentDay: 1,
+    })
+    expect(schedule[0]?.dueDate.toISOString().slice(0, 10)).toBe('2030-02-01')
+    expect(schedule[0]?.periodKey).toBe('2030-01')
+  })
+
   it('rejects a prepayment longer than the contract', () => {
     expect(() =>
       generatePaymentSchedule({ ...base, prepaidMonths: 13 })
