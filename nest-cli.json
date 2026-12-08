@@ -11,6 +11,10 @@
       {
         "include": "modules/contracts/fonts/*.ttf",
         "outDir": "dist"
+      },
+      {
+        "include": "modules/contracts/assets/*.png",
+        "outDir": "dist"
       }
     ]
   }

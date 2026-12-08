@@ -42,6 +42,16 @@ function loadFonts(): { regular: Buffer; bold: Buffer } {
   return cachedFonts
 }
 
+/** Logo VNPT SmartCA (PNG có alpha) vẽ bên trái khung chữ ký, kích thước gốc 448×352. */
+const LOGO_ASPECT = 448 / 352
+let cachedLogo: Buffer | null = null
+function loadLogo(): Buffer {
+  cachedLogo ??= fs.readFileSync(
+    path.join(__dirname, '..', 'assets', 'vnpt-smartca-logo.png')
+  )
+  return cachedLogo
+}
+
 type TextMetrics = {
   /** Chuỗi hex glyph (Identity-H) để đưa vào toán tử Tj. */
   hex: (text: string) => string
@@ -132,6 +142,7 @@ export async function buildSignableBase(
   const fonts = loadFonts()
   const regularFont = await pdf.embedFont(fonts.regular, { subset: false })
   const boldFont = await pdf.embedFont(fonts.bold, { subset: false })
+  const logo = await pdf.embedPng(loadLogo())
   const regular = metricsFor(fonts.regular)
   const page = pdf.getPage(boxes.page)
   const pageRef = pdf.context.getObjectRef(page.node) as PDFRef
@@ -166,6 +177,7 @@ export async function buildSignableBase(
       // Khóa riêng của TH-PropTech: font dùng lại khi dựng khung "đã ký".
       THFont: regularFont.ref,
       THFontBold: boldFont.ref,
+      THLogo: logo.ref,
     })
     const widgetRef = pdf.context.register(widget)
     page.node.addAnnot(widgetRef)
@@ -255,77 +267,82 @@ function fit(text: string, max: number, size: number, m: TextMetrics): string {
 }
 
 function formatStampTime(date: Date): string {
-  const parts = new Intl.DateTimeFormat('vi-VN', {
+  const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Ho_Chi_Minh',
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-  }).format(date)
-  return parts
+    second: '2-digit',
+    hour12: false,
+  }).formatToParts(date)
+  const get = (type: string): string =>
+    parts.find(part => part.type === type)?.value ?? ''
+  return `${get('day')}/${get('month')}/${get('year')} ${get('hour')}:${get('minute')}:${get('second')}`
 }
 
+const STAMP_ISSUER = 'VNPT Certification Authority'
+const STAMP_MAX_FONT = 8.6
+const STAMP_MIN_FONT = 5.5
+
+/** Giảm cỡ chữ cho vừa bề ngang khung; chỉ cắt bằng "…" khi đã chạm cỡ tối thiểu. */
+function fitLine(
+  text: string,
+  max: number,
+  m: TextMetrics
+): { text: string; size: number } {
+  let size = STAMP_MAX_FONT
+  while (size > STAMP_MIN_FONT && m.width(text, size) > max) size -= 0.2
+  return { text: fit(text, max, size, m), size }
+}
+
+/** Khung hiển thị theo mẫu VNPT SmartCA (TEXT_WITH_LOGO_LEFT); không có `hasLogo` thì chỉ vẽ chữ (bản nền dựng trước khi có logo). */
 function stampStream(
   box: { w: number; h: number },
   input: VisibleSignatureInput,
   regular: TextMetrics,
-  bold: TextMetrics
+  hasLogo: boolean
 ): string {
-  const pad = 5
-  const inner = box.w - pad * 2
-  const lines: Array<{
-    text: string
-    size: number
-    font: 'F1' | 'F2'
-    color: string
-  }> = [
-    {
-      text: 'ĐÃ XÁC THỰC SMARTCA',
-      size: 8.6,
-      font: 'F2',
-      color: '0.05 0.45 0.2',
-    },
-    {
-      text: fit(input.signerName, inner, 8.6, bold),
-      size: 8.6,
-      font: 'F2',
-      color: '0 g',
-    },
-    {
-      text: fit(`Serial: ${input.certificateSerial}`, inner, 6.6, regular),
-      size: 6.6,
-      font: 'F1',
-      color: '0.25 g',
-    },
-    {
-      text: `Ký ngày ${formatStampTime(input.signingTime)}`,
-      size: 6.6,
-      font: 'F1',
-      color: '0.25 g',
-    },
-  ]
+  const pad = 6
+  const logoH = box.h - pad * 2
+  const logoW = hasLogo ? logoH * LOGO_ASPECT : 0
+  const textX = hasLogo ? pad + logoW + pad : pad
+  const inner = box.w - textX - pad
+  const lines = [
+    `Ký bởi: ${input.signerName}`,
+    `Ngày ký: ${formatStampTime(input.signingTime)}`,
+    'Tổ chức xác thực:',
+    STAMP_ISSUER,
+  ].map(line => fitLine(line, inner, regular))
+  const lineGap = 2.5
+  const textHeight =
+    lines.reduce((sum, line) => sum + line.size, 0) +
+    lineGap * (lines.length - 1)
   const parts = [
     'q 0.05 0.45 0.2 RG 1 w',
     `0.5 0.5 ${box.w - 1} ${box.h - 1} re S Q`,
     'q 0.94 0.98 0.95 rg',
     `1.5 1.5 ${box.w - 3} ${box.h - 3} re f Q`,
   ]
-  let y = box.h - 15
-  for (const line of lines) {
-    const metrics = line.font === 'F2' ? bold : regular
-    const x = (box.w - metrics.width(line.text, line.size)) / 2
+  if (hasLogo) {
     parts.push(
-      `BT /${line.font} ${line.size} Tf ${line.color.includes('g') ? line.color : `${line.color} rg`} 1 0 0 1 ${x.toFixed(2)} ${y.toFixed(2)} Tm <${metrics.hex(line.text)}> Tj ET`
+      `q ${logoW.toFixed(2)} 0 0 ${logoH.toFixed(2)} ${pad} ${pad} cm /Im1 Do Q`
     )
-    y -= line === lines[0] ? 15 : line.size > 7 ? 14 : 11
+  }
+  let y = (box.h + textHeight) / 2 - lines[0]!.size * 0.8
+  for (const line of lines) {
+    parts.push(
+      `BT /F1 ${line.size.toFixed(1)} Tf 0 g 1 0 0 1 ${textX.toFixed(2)} ${y.toFixed(2)} Tm <${regular.hex(line.text)}> Tj ET`
+    )
+    y -= line.size + lineGap
   }
   return parts.join('\n')
 }
 
 /**
  * Nối thêm từ điển chữ ký (còn placeholder /ByteRange, /Contents) và gắn vào trường chữ ký của `role`,
- * kèm khung "Đã xác thực SmartCA" hiển thị đúng ô chữ ký. Không sửa byte nào đã có.
+ * kèm khung hiển thị theo mẫu VNPT SmartCA (Ký bởi / Ngày ký / Tổ chức xác thực) đúng ô chữ ký. Không sửa byte nào đã có.
  */
 export function appendVisibleSignature(
   pdf: Buffer,
@@ -342,6 +359,8 @@ export function appendVisibleSignature(
     )
   const fontRef = /\/THFont\s+(\d+)\s+0\s+R/.exec(widget.body)?.[1]
   const boldRef = /\/THFontBold\s+(\d+)\s+0\s+R/.exec(widget.body)?.[1]
+  // Bản nền dựng trước khi có logo không có THLogo: vẫn ký được, chỉ không vẽ logo.
+  const logoRef = /\/THLogo\s+(\d+)\s+0\s+R/.exec(widget.body)?.[1]
   if (!rect || !fontRef || !boldRef) {
     throw new Error('PADES_SIGNATURE_FIELD_INVALID')
   }
@@ -355,14 +374,14 @@ export function appendVisibleSignature(
     box,
     input,
     metricsFor(fonts.regular),
-    metricsFor(fonts.bold)
+    Boolean(logoRef)
   )
   const stampNum = trailer.size
   const sigNum = trailer.size + 1
   const contentLatin1 = Buffer.from(content, 'latin1')
 
   const stampObj = Buffer.from(
-    `${stampNum} 0 obj\n<< /Type /XObject /Subtype /Form /BBox [0 0 ${box.w} ${box.h}] /Resources << /Font << /F1 ${fontRef} 0 R /F2 ${boldRef} 0 R >> >> /Length ${contentLatin1.length} >>\nstream\n`,
+    `${stampNum} 0 obj\n<< /Type /XObject /Subtype /Form /BBox [0 0 ${box.w} ${box.h}] /Resources << /Font << /F1 ${fontRef} 0 R /F2 ${boldRef} 0 R >>${logoRef ? ` /XObject << /Im1 ${logoRef} 0 R >>` : ''} >> /Length ${contentLatin1.length} >>\nstream\n`,
     'latin1'
   )
   const stampTail = Buffer.from('\nendstream\nendobj\n', 'latin1')
