@@ -69,7 +69,11 @@ describe('PaymentProviderRegistry', () => {
     const listed = registry.listProviders()
 
     expect(listed).toEqual([
-      { provider: 'mock-bank', label: 'Mock Bank (sandbox)', simulation: true },
+      {
+        provider: 'mock-bank',
+        label: 'Ngân hàng (thử nghiệm)',
+        simulation: true,
+      },
       {
         provider: 'momo',
         label: 'MoMo',
@@ -121,7 +125,7 @@ describe('PaymentProviderRegistry', () => {
     expect(listed).toEqual([
       {
         provider: 'mocbank',
-        label: 'Ví Mộc (sandbox)',
+        label: 'Ví Mộc (thử nghiệm)',
         simulation: false,
         brands: [
           { brand: 'mocbank', label: 'Ví Mộc' },
@@ -129,7 +133,11 @@ describe('PaymentProviderRegistry', () => {
           { brand: 'zalopay', label: 'ZaloPay (mô phỏng)' },
         ],
       },
-      { provider: 'mock-bank', label: 'Mock Bank (sandbox)', simulation: true },
+      {
+        provider: 'mock-bank',
+        label: 'Ngân hàng (thử nghiệm)',
+        simulation: true,
+      },
     ])
     expect(registry.get('mocbank').name).toBe('mocbank')
     const json = JSON.stringify(listed)

@@ -68,6 +68,12 @@ function isExternalProvider(
   return provider !== undefined && EXTERNAL_GATEWAY_PROVIDERS.includes(provider)
 }
 
+/** `2026-12` thành `Tiền thuê tháng 12/2026`; thiếu hoặc sai dạng thì chỉ ghi `Tiền thuê`. */
+function rentPeriodLabel(periodKey: string | undefined): string {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(periodKey ?? '')
+  return match ? `Tiền thuê tháng ${match[2]}/${match[1]}` : 'Tiền thuê'
+}
+
 @Injectable()
 export class PayoutsService {
   private readonly logger = new Logger(PayoutsService.name)
@@ -554,7 +560,7 @@ export class PayoutsService {
       items.push({
         kind: 'RENT',
         ref: payment._id.toHexString(),
-        label: payment.periodKey ? `Kỳ thuê ${payment.periodKey}` : 'Kỳ thuê',
+        label: rentPeriodLabel(payment.periodKey),
         dueAt: payment.dueDate ? new Date(payment.dueDate).toISOString() : null,
         sentAmount: payout?.sentAmount ?? payment.amount,
         receivedAmount: payout?.receivedAmount ?? payment.amount,

@@ -42,10 +42,10 @@ const MOCBANK_BRAND_OPTIONS: Array<{ brand: WalletBrand; label: string }> = [
 ]
 
 const PROVIDER_LABELS: Record<SelectablePaymentProvider, string> = {
-  'mock-bank': 'Mock Bank (sandbox)',
+  'mock-bank': 'Ngân hàng (thử nghiệm)',
   momo: 'MoMo',
   zalopay: 'ZaloPay',
-  mocbank: 'Ví Mộc (sandbox)',
+  mocbank: 'Ví Mộc (thử nghiệm)',
 }
 
 @Injectable()
