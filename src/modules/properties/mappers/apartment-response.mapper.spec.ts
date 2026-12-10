@@ -157,7 +157,7 @@ describe('ApartmentResponseMapper rental pricing', () => {
     expect(response.pricingRevision).toBe(0)
     expect(response.rentalPackages).toEqual([])
     expect(response.rentalAvailabilityStatus).toBe('available')
-    expect(response.rentalAvailabilityLabel).toBe('Đang trống')
+    expect(response.rentalAvailabilityLabel).toBe('Còn trống')
   })
 
   it('projects reservation and deposit tags without changing listing moderation status', () => {

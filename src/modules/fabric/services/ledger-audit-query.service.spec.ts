@@ -98,7 +98,7 @@ describe('LedgerAuditQueryService', () => {
     expect(events[1]!.id).toBe(`log-${logId.toString()}`)
     expect(events[1]!.networkMode).toBe('simulation')
     expect(events[1]!.blockNumber).toBeNull() // block 0 in simulation mapped to null
-    expect(events[1]!.description).toContain('Chế độ mô phỏng')
+    expect(events[1]!.description).toContain('Chế độ thử nghiệm')
   })
 
   it('should return empty list if no logs or outbox exist for contract', async () => {
@@ -154,7 +154,7 @@ describe('LedgerAuditQueryService', () => {
     const events = await service.getContractEvents('contract-failed')
 
     expect(events[0]!.retryable).toBe(false)
-    expect(events[0]!.description).toContain('retry thủ công')
+    expect(events[0]!.description).toContain('thử lại thủ công')
     expect(events[0]!.description).not.toContain('tự động thử lại')
   })
 })

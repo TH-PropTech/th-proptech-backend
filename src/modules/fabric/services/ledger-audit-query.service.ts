@@ -651,49 +651,49 @@ export class LedgerAuditQueryService {
     switch (outbox.status) {
       case 'pending':
         if (outbox.errorCode === 'DEPENDENCY_PENDING') {
-          return 'Đang chờ bằng chứng tiền đề được ghi nhận lên sổ cái trước khi đồng bộ'
+          return 'Đang chờ bằng chứng trước đó được ghi nhận an toàn trước khi đồng bộ'
         }
         if (outbox.errorCode === 'CHAINCODE_UPGRADE_REQUIRED') {
-          return 'Đang chờ chaincode trên mạng Fabric được nâng cấp để hỗ trợ bản ghi này'
+          return 'Đang chờ hệ thống lưu trữ được nâng cấp để hỗ trợ bản ghi này'
         }
-        return 'Giao dịch đang chờ hàng đợi xử lý ghi nhận lên sổ cái'
+        return 'Giao dịch đang chờ hàng đợi xử lý ghi nhận lưu trữ an toàn'
       case 'processing':
-        return 'Hệ thống đang thực hiện đồng bộ dữ liệu vào mạng lưới Hyperledger Fabric'
+        return 'Hệ thống đang thực hiện đồng bộ dữ liệu lưu trữ an toàn'
       case 'confirmed':
-        return 'Giao dịch đã được đồng bộ thành công vào sổ cái Blockchain'
+        return 'Giao dịch đã được ghi nhận lưu trữ an toàn'
       case 'failed':
-        return 'Đồng bộ sổ cái thất bại vĩnh viễn; cần nhân viên hoặc quản trị viên xử lý hoặc retry thủ công'
+        return 'Đồng bộ lưu trữ thất bại; cần nhân viên hoặc quản trị viên xử lý hoặc thử lại thủ công'
       default:
-        return 'Đang theo dõi tiến trình đồng bộ sổ cái'
+        return 'Đang theo dõi tiến trình đồng bộ lưu trữ'
     }
   }
 
   private getLogDescription(log: BlockchainLog): string {
     const isSim = log.networkMode === 'simulation'
-    const suffix = isSim ? ' (Chế độ mô phỏng)' : ''
+    const suffix = isSim ? ' (Chế độ thử nghiệm)' : ''
     switch (log.action) {
       case 'createContract':
-        return `Khởi tạo và neo mã băm hợp đồng trên sổ cái Fabric${suffix}`
+        return `Khởi tạo và lưu trữ mã xác thực hợp đồng an toàn${suffix}`
       case 'recordDeposit':
-        return `Ghi nhận xác nhận đặt cọc bảo đảm lên sổ cái${suffix}`
+        return `Ghi nhận xác nhận đặt cọc bảo đảm an toàn${suffix}`
       case 'terminateContract':
-        return `Ghi nhận thanh lý/chấm dứt hợp đồng trên sổ cái${suffix}`
+        return `Ghi nhận thanh lý/chấm dứt hợp đồng an toàn${suffix}`
       case 'recordMoveInSettlement':
-        return `Ghi nhận quyết toán nhận nhà (đã thanh toán đủ) trên sổ cái${suffix}`
+        return `Ghi nhận quyết toán nhận nhà (đã thanh toán đủ) an toàn${suffix}`
       case 'recordPenalty':
-        return `Ghi nhận khoản lãi chậm trả tiền thuê (đã kiểm khoản gốc, tỷ lệ và công thức) trên sổ cái${suffix}`
+        return `Ghi nhận khoản lãi chậm trả tiền thuê (đã kiểm khoản gốc, tỷ lệ và công thức) an toàn${suffix}`
       case 'recordHandover':
-        return `Ghi nhận biên bản bàn giao nhận nhà đã hoàn tất trên sổ cái${suffix}`
+        return `Ghi nhận biên bản bàn giao nhận nhà đã hoàn tất an toàn${suffix}`
       case 'recordDepositStatement':
-        return `Ghi nhận bảng khấu trừ cọc cuối hợp đồng trên sổ cái${suffix}`
+        return `Ghi nhận bảng khấu trừ cọc cuối hợp đồng an toàn${suffix}`
       case 'recordDepositRefund':
-        return `Ghi nhận khoản hoàn cọc cuối hợp đồng trên sổ cái${suffix}`
+        return `Ghi nhận khoản hoàn cọc cuối hợp đồng an toàn${suffix}`
       case 'recordMoveOutHandover':
-        return `Ghi nhận biên bản trả nhà đã hoàn tất trên sổ cái${suffix}`
+        return `Ghi nhận biên bản trả nhà đã hoàn tất an toàn${suffix}`
       case 'publishGovernanceSnapshot':
-        return `Neo phiên bản cấu hình pháp lý và quản trị áp dụng cho hợp đồng lên sổ cái${suffix}`
+        return `Lưu trữ phiên bản cấu hình pháp lý áp dụng cho hợp đồng an toàn${suffix}`
       default:
-        return `Giao dịch ${log.action} được ghi nhận trên sổ cái${suffix}`
+        return `Sự kiện hợp đồng đã được ghi nhận an toàn${suffix}`
     }
   }
 }
