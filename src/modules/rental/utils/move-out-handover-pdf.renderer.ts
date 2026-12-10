@@ -165,7 +165,7 @@ export function renderMoveOutHandoverPdf(
           .font(FONT_ITALIC)
           .fontSize(BODY_SIZE - 1)
           .fillColor('#777777')
-          .text('Không có dòng nào.', MARGIN, pdf.y, { width })
+          .text('Chưa có thiết bị nào.', MARGIN, pdf.y, { width })
         pdf.fillColor('#000000')
         pdf.moveDown(1)
       }

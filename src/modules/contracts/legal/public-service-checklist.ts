@@ -76,7 +76,7 @@ export function buildPublicServiceChecklist(
     disclaimer:
       executionMethod === 'POC_ECONSENT'
         ? 'Ký xác nhận ở chế độ thử nghiệm không phải chữ ký số có chứng thư và không thay thế công chứng/chứng thực.'
-        : 'Hệ thống chỉ xuất checklist và bằng chứng hiện có; không tự nộp hoặc xác nhận thủ tục bên ngoài.',
+        : 'Hệ thống chỉ xuất danh sách kiểm tra và giấy tờ hiện có; không tự nộp hay xác nhận thủ tục bên ngoài.',
     items: [
       {
         id: 'locked-contract-copy',

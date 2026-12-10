@@ -323,7 +323,7 @@ export class ApartmentResponseMapper {
     if (reservation?.applicationId) {
       return { status: 'reserved', label: 'Có người giữ chỗ' }
     }
-    return { status: 'available', label: 'Đang trống' }
+    return { status: 'available', label: 'Còn trống' }
   }
 
   // Map to Next.js Web Frontend (ApartmentItem type)
