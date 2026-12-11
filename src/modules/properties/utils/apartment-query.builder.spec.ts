@@ -99,4 +99,22 @@ describe('buildApartmentQuery OR and AND grouping', () => {
     const queryUndefined = buildApartmentQuery(undefined)
     expect(queryUndefined.status).toEqual({ $in: ['available', 'rented'] })
   })
+
+  it('onlyAvailable keeps only vacant apartments without reservation, application or deposit', () => {
+    const query = buildApartmentQuery({ onlyAvailable: true })
+
+    expect(query.status).toBe('available')
+    expect(query['rentalReservation.contractId']).toEqual({ $in: [null, ''] })
+    expect(query['rentalReservation.applicationId']).toEqual({
+      $in: [null, ''],
+    })
+    expect(query['rentalReservation.mode']).toEqual({ $ne: 'deposit-paid' })
+  })
+
+  it('does not restrict availability when onlyAvailable is false or missing', () => {
+    const query = buildApartmentQuery({ onlyAvailable: false })
+
+    expect(query.status).toEqual({ $in: ['available', 'rented'] })
+    expect(query['rentalReservation.contractId']).toBeUndefined()
+  })
 })
