@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger'
 import { IsOptional, IsString, IsNumber, IsBoolean } from 'class-validator'
-import { Type } from 'class-transformer'
+import { Transform, Type } from 'class-transformer'
 
 export class ApartmentFilterDto {
   @ApiPropertyOptional({
@@ -124,6 +124,15 @@ export class ApartmentFilterDto {
   @IsOptional()
   @Type(() => Boolean)
   hasMedia?: boolean
+
+  @ApiPropertyOptional({
+    description:
+      'Chỉ hiển thị căn còn trống: không đang thuê, không có người giữ chỗ hoặc đặt cọc',
+  })
+  @IsBoolean()
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  onlyAvailable?: boolean
 
   @ApiPropertyOptional({
     description: 'Danh sách tiện ích (ngăn cách bằng dấu phẩy)',

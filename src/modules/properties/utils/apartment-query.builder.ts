@@ -161,6 +161,7 @@ export function buildApartmentQuery(
       internet,
       isVerified,
       hasMedia,
+      onlyAvailable,
       amenities,
     } = filters
 
@@ -276,6 +277,15 @@ export function buildApartmentQuery(
         { 'images360.0': { $exists: true } },
         { vrUrl: { $ne: '' } },
       ])
+    }
+
+    // 13b. Chỉ căn còn trống: khớp với mapRentalAvailability (status available,
+    // chưa có hợp đồng, chưa có người giữ chỗ, chưa đặt cọc)
+    if (onlyAvailable === true) {
+      query.status = 'available'
+      query['rentalReservation.contractId'] = { $in: [null, ''] }
+      query['rentalReservation.applicationId'] = { $in: [null, ''] }
+      query['rentalReservation.mode'] = { $ne: 'deposit-paid' }
     }
 
     // 14. Tiện ích (Phải chứa tất cả các tiện ích được chọn)
