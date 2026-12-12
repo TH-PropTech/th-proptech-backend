@@ -69,7 +69,7 @@ function isExternalProvider(
 }
 
 /** `2026-12` thành `Tiền thuê tháng 12/2026`; thiếu hoặc sai dạng thì chỉ ghi `Tiền thuê`. */
-function rentPeriodLabel(periodKey: string | undefined): string {
+function rentPeriodLabel(periodKey: string | null | undefined): string {
   const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(periodKey ?? '')
   return match ? `Tiền thuê tháng ${match[2]}/${match[1]}` : 'Tiền thuê'
 }
