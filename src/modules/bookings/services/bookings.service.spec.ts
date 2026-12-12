@@ -998,4 +998,69 @@ describe('BookingsService', () => {
       expect(errors.length).toBe(0)
     })
   })
+
+  describe('Personal Bookings statusCounts & enrichment', () => {
+    it('returns statusCounts and enriched landlord info for findByTenant', async () => {
+      const landlordOid = new ObjectId()
+      const tenantBooking: Booking = {
+        ...mockBooking,
+        landlordId: landlordOid.toString(),
+      }
+      bookingRepo.find.mockResolvedValue([tenantBooking])
+      bookingRepo.countBy
+        .mockResolvedValueOnce(2)
+        .mockResolvedValueOnce(3)
+        .mockResolvedValueOnce(1)
+        .mockResolvedValueOnce(0)
+        .mockResolvedValueOnce(4)
+      userRepo.find.mockResolvedValue([
+        {
+          _id: landlordOid,
+          fullName: 'Chủ nhà Test',
+          phone: '0909888777',
+        },
+      ])
+
+      const result = await service.findByTenant('tenant-456', {
+        status: 'pending',
+        page: 1,
+        limit: 20,
+      })
+
+      expect(result.statusCounts).toEqual({
+        pending: 2,
+        confirmed: 3,
+        rejected: 1,
+        cancelled: 0,
+        completed: 4,
+      })
+      expect(result.items[0]).toMatchObject({
+        landlordName: 'Chủ nhà Test',
+        landlordPhone: '0909888777',
+      })
+    })
+
+    it('returns statusCounts for findByLandlord', async () => {
+      bookingRepo.find.mockResolvedValue([mockBooking])
+      bookingRepo.countBy
+        .mockResolvedValueOnce(1)
+        .mockResolvedValueOnce(2)
+        .mockResolvedValueOnce(0)
+        .mockResolvedValueOnce(1)
+        .mockResolvedValueOnce(5)
+
+      const result = await service.findByLandlord('landlord-123', {
+        page: 1,
+        limit: 20,
+      })
+
+      expect(result.statusCounts).toEqual({
+        pending: 1,
+        confirmed: 2,
+        rejected: 0,
+        cancelled: 1,
+        completed: 5,
+      })
+    })
+  })
 })
