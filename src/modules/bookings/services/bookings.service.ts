@@ -62,8 +62,8 @@ export interface BookingStatusCounts {
 
 export interface BookingListResult {
   items: (Booking & {
-    landlordName?: string
-    landlordPhone?: string
+    landlordName?: string | null
+    landlordPhone?: string | null
     tenantEmail?: string
   })[]
   total: number
@@ -500,6 +500,46 @@ export class BookingsService {
     return saved
   }
 
+  private async computeStatusCounts(
+    baseWhere: Record<string, unknown>
+  ): Promise<BookingStatusCounts> {
+    const [pending, confirmed, rejected, cancelled, completed] =
+      await Promise.all([
+        this.bookingRepository.countBy({
+          ...baseWhere,
+          status: 'pending',
+        }),
+        this.bookingRepository.countBy({
+          ...baseWhere,
+          status: 'confirmed',
+        }),
+        this.bookingRepository.countBy({
+          ...baseWhere,
+          status: 'rejected',
+        }),
+        this.bookingRepository.countBy({
+          ...baseWhere,
+          status: 'cancelled',
+        }),
+        this.bookingRepository.countBy({
+          ...baseWhere,
+          status: 'completed',
+        }),
+      ])
+
+    return {
+      pending: pending ?? 0,
+      confirmed: confirmed ?? 0,
+      rejected: rejected ?? 0,
+      cancelled: cancelled ?? 0,
+      completed: completed ?? 0,
+    }
+  }
+
+  private isValidObjectId(id: string): boolean {
+    return Boolean(id && /^[a-f\d]{24}$/i.test(id))
+  }
+
   /**
    * Lấy danh sách booking của Landlord (các yêu cầu xem nhà gửi đến chủ nhà).
    */
@@ -520,17 +560,30 @@ export class BookingsService {
     if (query.status) where.status = query.status
     if (query.apartmentId) where.apartmentId = query.apartmentId
 
-    const allRecords = await this.bookingRepository.find({
-      where: where as FindOptionsWhere<Booking>,
-      order: { createdAt: 'DESC' },
-    })
+    const countBase: Record<string, unknown> = { landlordId }
+    if (query.apartmentId) countBase.apartmentId = query.apartmentId
+
+    const [allRecords, statusCounts] = await Promise.all([
+      this.bookingRepository.find({
+        where: where as FindOptionsWhere<Booking>,
+        order: { createdAt: 'DESC' },
+      }),
+      this.computeStatusCounts(countBase),
+    ])
 
     const total = allRecords.length
     const totalPages = Math.ceil(total / query.limit)
     const skip = (query.page - 1) * query.limit
     const items = allRecords.slice(skip, skip + query.limit)
 
-    return { items, total, page: query.page, limit: query.limit, totalPages }
+    return {
+      items,
+      total,
+      page: query.page,
+      limit: query.limit,
+      totalPages,
+      statusCounts,
+    }
   }
 
   /**
@@ -547,17 +600,52 @@ export class BookingsService {
     const where: Record<string, unknown> = { tenantId }
     if (query.status) where.status = query.status
 
-    const allRecords = await this.bookingRepository.find({
-      where: where as FindOptionsWhere<Booking>,
-      order: { createdAt: 'DESC' },
-    })
+    const [allRecords, statusCounts] = await Promise.all([
+      this.bookingRepository.find({
+        where: where as FindOptionsWhere<Booking>,
+        order: { createdAt: 'DESC' },
+      }),
+      this.computeStatusCounts({ tenantId }),
+    ])
 
     const total = allRecords.length
     const totalPages = Math.ceil(total / query.limit)
     const skip = (query.page - 1) * query.limit
-    const items = allRecords.slice(skip, skip + query.limit)
+    const pageItems = allRecords.slice(skip, skip + query.limit)
 
-    return { items, total, page: query.page, limit: query.limit, totalPages }
+    const landlordIds = [
+      ...new Set(
+        pageItems.map(r => r.landlordId).filter(id => this.isValidObjectId(id))
+      ),
+    ]
+    const landlords =
+      landlordIds.length > 0
+        ? await this.userRepository.find({
+            where: {
+              _id: { $in: landlordIds.map(id => new ObjectId(id)) },
+            } as unknown as FindOptionsWhere<User>,
+          })
+        : []
+    const landlordMap = new Map(landlords.map(u => [u._id.toString(), u]))
+
+    const items = pageItems.map(record => {
+      const landlord = landlordMap.get(record.landlordId)
+      if (!landlord) return record
+      return {
+        ...record,
+        landlordName: landlord.fullName ?? null,
+        landlordPhone: landlord.phone ?? null,
+      }
+    })
+
+    return {
+      items,
+      total,
+      page: query.page,
+      limit: query.limit,
+      totalPages,
+      statusCounts,
+    }
   }
 
   /**
