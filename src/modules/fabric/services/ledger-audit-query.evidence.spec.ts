@@ -60,7 +60,7 @@ describe('LedgerAuditQueryService PROP-399 evidence families (task 5.5)', () => 
     ]).getContractEvents('contract-1')
     expect(simEvent?.blockNumber).toBeNull()
     expect(simEvent?.networkMode).toBe('simulation')
-    expect(simEvent?.description).toContain('Chế độ mô phỏng')
+    expect(simEvent?.description).toContain('Chế độ thử nghiệm')
   })
 
   it('describes outbox items that wait for a prerequisite or a chaincode upgrade', async () => {
@@ -81,7 +81,7 @@ describe('LedgerAuditQueryService PROP-399 evidence families (task 5.5)', () => 
       [],
       [outbox('DEPENDENCY_PENDING')]
     ).getContractEvents('contract-1')
-    expect(waiting?.description).toMatch(/tiền đề/i)
+    expect(waiting?.description).toMatch(/chờ bằng chứng trước đó/i)
     const [upgrade] = await build(
       [],
       [outbox('CHAINCODE_UPGRADE_REQUIRED')]
