@@ -44,7 +44,7 @@ describe('PaymentsService', () => {
     findOne: jest.fn(),
     save: jest.fn(),
   }
-  const contractRepository = { findOne: jest.fn() }
+  const contractRepository = { findOne: jest.fn(), find: jest.fn() }
   const ledgerOutboxService = { enqueue: jest.fn().mockResolvedValue({}) }
   const service = new PaymentsService(
     paymentRepository as unknown as Repository<Payment>,
@@ -226,6 +226,74 @@ describe('PaymentsService', () => {
     await expect(
       service.getByContract('507f1f77bcf86cd799439011', 'tenant-1', false)
     ).resolves.toEqual([])
+  })
+
+  describe('getByContracts', () => {
+    const idA = '507f1f77bcf86cd799439011'
+    const idB = '507f1f77bcf86cd799439012'
+    const contractA = {
+      _id: new ObjectId(idA),
+      tenantId: 'tenant-1',
+      landlordId: 'landlord-1',
+    }
+    const contractB = {
+      _id: new ObjectId(idB),
+      tenantId: 'tenant-1',
+      landlordId: 'landlord-2',
+    }
+
+    it('reads every contract and all payments in one query each', async () => {
+      contractRepository.find.mockResolvedValue([contractA, contractB])
+      paymentRepository.find.mockResolvedValue([
+        {
+          contractId: idA,
+          type: 'rent',
+          status: 'pending',
+          tenantId: 'tenant-1',
+        },
+        {
+          contractId: idB,
+          type: 'rent',
+          status: 'pending',
+          tenantId: 'tenant-1',
+        },
+        { contractId: idB, type: 'platform-fee', payerId: 'landlord-2' },
+      ])
+
+      const result = await service.getByContracts([idA, idB], 'tenant-1', false)
+
+      expect(contractRepository.find).toHaveBeenCalledTimes(1)
+      expect(paymentRepository.find).toHaveBeenCalledTimes(1)
+      expect(paymentRepository.find).toHaveBeenCalledWith({
+        where: { contractId: { $in: [idA, idB] } },
+        order: { contractId: 'ASC', dueDate: 'ASC' },
+      })
+      // platform-fee của chủ nhà bị lọc như luồng một hợp đồng
+      expect(result.map(p => p.contractId)).toEqual([idA, idB])
+      expect(result[0]).toMatchObject({
+        payerRole: 'tenant',
+        payeeRole: 'landlord',
+        daysLate: null,
+      })
+    })
+
+    it('rejects the whole request when one contract is not the caller', async () => {
+      contractRepository.find.mockResolvedValue([contractA, contractB])
+      await expect(
+        service.getByContracts([idA, idB], 'landlord-1', false)
+      ).rejects.toThrow('PAYMENT_ACCESS_DENIED')
+      expect(paymentRepository.find).not.toHaveBeenCalled()
+    })
+
+    it('returns CONTRACT_NOT_FOUND for a missing or malformed id', async () => {
+      contractRepository.find.mockResolvedValue([contractA])
+      await expect(
+        service.getByContracts([idA, idB], 'tenant-1', false)
+      ).rejects.toThrow(NotFoundException)
+      await expect(
+        service.getByContracts(['not-an-id'], 'tenant-1', false)
+      ).rejects.toThrow('CONTRACT_NOT_FOUND')
+    })
   })
 
   describe('provisional late interest on getByContract', () => {

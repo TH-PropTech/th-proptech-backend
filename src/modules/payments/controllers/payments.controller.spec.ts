@@ -6,6 +6,7 @@ import type { PaymentsService } from '../services/payments.service'
 describe('PaymentsController', () => {
   const service = {
     getByContract: jest.fn(),
+    getByContracts: jest.fn(),
     confirmPayment: jest.fn(),
     waivePenalty: jest.fn(),
   }
@@ -17,7 +18,7 @@ describe('PaymentsController', () => {
 
   it('passes the JWT identity and staff relationship to schedule reads', async () => {
     service.getByContract.mockResolvedValue([])
-    await controller.getByContract('contract-1', {
+    await controller.getByContract('contract-1', undefined, {
       _id: 'staff-1',
       roles: ['staff'],
     })
@@ -30,7 +31,48 @@ describe('PaymentsController', () => {
   })
 
   it('requires a contract id and authenticated identity', () => {
-    expect(() => controller.getByContract('', {})).toThrow(BadRequestException)
+    expect(() => controller.getByContract('', undefined, {})).toThrow(
+      BadRequestException
+    )
+  })
+
+  describe('contractIds batch', () => {
+    const tenant = { _id: 'tenant-1', roles: ['tenant'] }
+
+    it('trims, dedupes and delegates to getByContracts', async () => {
+      service.getByContracts.mockResolvedValue([])
+      await controller.getByContract(undefined, ' a , b,a,, ', tenant)
+      expect(service.getByContracts).toHaveBeenCalledWith(
+        ['a', 'b'],
+        'tenant-1',
+        false
+      )
+      expect(service.getByContract).not.toHaveBeenCalled()
+    })
+
+    it('keeps the single contractId flow when both are given', async () => {
+      service.getByContract.mockResolvedValue([])
+      await controller.getByContract('c-1', 'a,b', tenant)
+      expect(service.getByContract).toHaveBeenCalledWith(
+        'c-1',
+        'tenant-1',
+        false
+      )
+      expect(service.getByContracts).not.toHaveBeenCalled()
+    })
+
+    it('rejects an empty list with CONTRACT_ID_REQUIRED', () => {
+      expect(() => controller.getByContract(undefined, ' , ', tenant)).toThrow(
+        'CONTRACT_ID_REQUIRED'
+      )
+    })
+
+    it('rejects more than 50 unique ids with CONTRACT_IDS_TOO_MANY', () => {
+      const ids = Array.from({ length: 51 }, (_, i) => `id-${i}`).join(',')
+      expect(() => controller.getByContract(undefined, ids, tenant)).toThrow(
+        'CONTRACT_IDS_TOO_MANY'
+      )
+    })
   })
 
   it('delegates manual confirmation to the service', async () => {

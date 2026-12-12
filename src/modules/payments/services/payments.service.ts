@@ -372,8 +372,56 @@ export class PaymentsService {
       where: { contractId },
       order: { dueDate: 'ASC' },
     })
-    const ratePerYear = resolveLatePenaltyRate(contract)
+    return this.toPaymentViews(payments, contract, actorId, isStaff, new Date())
+  }
+
+  /** Hóa đơn của nhiều hợp đồng trong 2 query; một hợp đồng không có quyền -> 403 cả request. */
+  async getByContracts(
+    contractIds: string[],
+    actorId: string,
+    isStaff: boolean
+  ): Promise<PaymentView[]> {
+    if (contractIds.some(id => !ObjectId.isValid(id))) {
+      throw new NotFoundException('CONTRACT_NOT_FOUND')
+    }
+    const contracts = await this.contractRepository.find({
+      where: {
+        _id: { $in: contractIds.map(id => new ObjectId(id)) },
+      } as unknown as FindOptionsWhere<Contract>,
+    })
+    const byId = new Map(contracts.map(c => [c._id.toHexString(), c]))
+    for (const id of contractIds) {
+      const contract = byId.get(id)
+      if (!contract) throw new NotFoundException('CONTRACT_NOT_FOUND')
+      const canAccess =
+        isStaff ||
+        contract.tenantId === actorId ||
+        contract.landlordId === actorId
+      if (!canAccess) throw new ForbiddenException('PAYMENT_ACCESS_DENIED')
+    }
+    const payments = await this.paymentRepository.find({
+      where: {
+        contractId: { $in: contractIds },
+      } as unknown as FindOptionsWhere<Payment>,
+      order: { contractId: 'ASC', dueDate: 'ASC' },
+    })
     const now = new Date()
+    return payments.flatMap(payment => {
+      const contract = byId.get(payment.contractId)
+      return contract
+        ? this.toPaymentViews([payment], contract, actorId, isStaff, now)
+        : []
+    })
+  }
+
+  private toPaymentViews(
+    payments: Payment[],
+    contract: Contract,
+    actorId: string,
+    isStaff: boolean,
+    now: Date
+  ): PaymentView[] {
+    const ratePerYear = resolveLatePenaltyRate(contract)
     return payments
       .filter(
         payment =>
