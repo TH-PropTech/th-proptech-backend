@@ -516,4 +516,75 @@ describe('NaiveBayesEngine', () => {
       expect(weights.parking).toBe(0.25)
     })
   })
+  describe('Địa chỉ 2 cấp mới (Tỉnh/Thành + Phường)', () => {
+    const base = {
+      min_income: 20_000_000,
+      target_age_min: 20,
+      target_age_max: 40,
+      rooms: 2,
+      has_gym: 0,
+      has_parking: 0,
+      image_url: '',
+      district: '',
+      rent_price: 8_000_000,
+    }
+    const newAddressApartments: ApartmentRecord[] = [
+      {
+        ...base,
+        id: 'hcm-td',
+        name: 'A',
+        city: 'Thành phố Hồ Chí Minh',
+        ward: 'Phường Thảo Điền',
+      },
+      {
+        ...base,
+        id: 'hcm-al',
+        name: 'B',
+        city: 'Hồ Chí Minh',
+        ward: 'Phường An Lạc',
+      },
+      {
+        ...base,
+        id: 'hn-bd',
+        name: 'C',
+        city: 'Thành phố Hà Nội',
+        ward: 'Phường Ba Đình',
+      },
+    ]
+    const profile = (ward: string, city: string): UserProfile => ({
+      age: 28,
+      income: 40_000_000,
+      preferred_district: ward,
+      preferred_city: city,
+      rooms: 2,
+      has_gym: false,
+      has_parking: false,
+    })
+
+    it('loại căn khác Tỉnh/Thành và gộp hai cách ghi "Hồ Chí Minh"', () => {
+      engine.train(newAddressApartments, [])
+      const ids = engine
+        .recommend(profile('', 'Thành phố Hồ Chí Minh'), 5)
+        .map(r => r.id)
+      expect(ids.sort()).toEqual(['hcm-al', 'hcm-td'])
+    })
+
+    it('ưu tiên đúng phường đã chọn và trả nhãn khu vực đọc được', () => {
+      engine.train(newAddressApartments, [])
+      const results = engine.recommend(
+        profile('Phường Thảo Điền', 'Thành phố Hồ Chí Minh'),
+        5
+      )
+      expect(results[0]?.id).toBe('hcm-td')
+      expect(results[0]?.contributions.location).toBe(100)
+      expect(results[0]?.district).toBe('Phường Thảo Điền, TP. Hồ Chí Minh')
+      expect(results[1]?.contributions.location).toBe(40)
+    })
+
+    it('không chọn phường thì mọi phường cùng Tỉnh/Thành đạt điểm vị trí tối đa', () => {
+      engine.train(newAddressApartments, [])
+      const results = engine.recommend(profile('', 'Hồ Chí Minh'), 5)
+      expect(results.every(r => r.contributions.location === 100)).toBe(true)
+    })
+  })
 })

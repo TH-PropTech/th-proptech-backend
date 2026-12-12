@@ -8,7 +8,10 @@ export interface RecommendationContribution {
 export interface RecommendationResult {
   id: string
   name: string
+  /** Nhãn khu vực hiển thị: Phường (hoặc quận cũ), Tỉnh/Thành. */
   district: string
+  city: string
+  ward: string
   rent_price: number
   rooms: number
   has_gym: boolean
@@ -30,4 +33,10 @@ export interface SyncResponse {
   status: string
   message: string
   apartments_loaded: number
+}
+
+export interface RecommendationLocation {
+  city: string
+  count: number
+  wards: Array<{ name: string; count: number }>
 }
