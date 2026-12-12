@@ -8,7 +8,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common'
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger'
+import { ApiBearerAuth, ApiQuery, ApiTags } from '@nestjs/swagger'
 import { CurrentUser } from '../../../common/decorators/current-user.decorator'
 import { Roles } from '../../../common/decorators/roles.decorator'
 import { RolesGuard } from '../../../common/guards/roles.guard'
@@ -17,6 +17,8 @@ import type { UserPayload } from '../../auth/interfaces/auth.interface'
 import { Payment } from '../schemas/payment.schema'
 import { PaymentsService, type PaymentView } from '../services/payments.service'
 import { WaivePenaltyDto } from '../dto/waive-penalty.dto'
+
+const MAX_CONTRACT_IDS = 50
 
 @ApiTags('payments')
 @ApiBearerAuth()
@@ -27,16 +29,36 @@ export class PaymentsController {
 
   @Get()
   @Roles('tenant', 'landlord', 'staff', 'admin')
+  @ApiQuery({ name: 'contractId', required: false })
+  @ApiQuery({
+    name: 'contractIds',
+    required: false,
+    description: `CSV, tối đa ${MAX_CONTRACT_IDS} id. 400 CONTRACT_IDS_TOO_MANY khi vượt; 403 PAYMENT_ACCESS_DENIED khi có hợp đồng không thuộc người gọi.`,
+  })
   getByContract(
-    @Query('contractId') contractId: string,
+    @Query('contractId') contractId: string | undefined,
+    @Query('contractIds') contractIds: string | undefined,
     @CurrentUser() user: UserPayload
   ): Promise<PaymentView[]> {
-    if (!contractId || !user?._id) {
-      throw new BadRequestException('CONTRACT_ID_REQUIRED')
-    }
+    if (!user?._id) throw new BadRequestException('CONTRACT_ID_REQUIRED')
     const isStaff =
       user.roles?.some(role => ['staff', 'admin'].includes(role)) ?? false
-    return this.paymentsService.getByContract(contractId, user._id, isStaff)
+    if (contractId) {
+      return this.paymentsService.getByContract(contractId, user._id, isStaff)
+    }
+    const ids = [
+      ...new Set(
+        (typeof contractIds === 'string' ? contractIds : '')
+          .split(',')
+          .map(id => id.trim())
+          .filter(Boolean)
+      ),
+    ]
+    if (ids.length === 0) throw new BadRequestException('CONTRACT_ID_REQUIRED')
+    if (ids.length > MAX_CONTRACT_IDS) {
+      throw new BadRequestException('CONTRACT_IDS_TOO_MANY')
+    }
+    return this.paymentsService.getByContracts(ids, user._id, isStaff)
   }
 
   @Get('overdue')
