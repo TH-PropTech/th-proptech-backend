@@ -588,6 +588,7 @@ export class ContractViewService {
         endDate: previewEndDate ? new Date(previewEndDate).toISOString() : '',
         executionMethod: contract.executionMethod || 'POC_ECONSENT',
         notarizationStatus: contract.notarizationStatus || 'not-requested',
+        applicationId: contract.rentalApplicationId ?? null,
         terminationRequestId: contract.terminationRequestId ?? null,
         terminationEffectiveAt: contract.terminationEffectiveAt
           ? new Date(contract.terminationEffectiveAt).toISOString()

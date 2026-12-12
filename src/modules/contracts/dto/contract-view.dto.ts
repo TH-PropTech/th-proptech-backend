@@ -487,6 +487,9 @@ export class ContractOverviewSnapshotDto {
   notarizationStatus!: string
 
   @ApiPropertyOptional({ nullable: true })
+  applicationId?: string | null
+
+  @ApiPropertyOptional({ nullable: true })
   terminationRequestId?: string | null
 
   @ApiPropertyOptional({ nullable: true })
