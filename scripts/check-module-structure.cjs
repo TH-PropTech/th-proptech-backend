@@ -25,6 +25,7 @@ const ALLOWED = new Set([
 // Feature folders of large modules, documented exceptions: module -> allowed folders.
 const EXCEPTIONS = {
   contracts: [
+    'assets',
     'commercial',
     'flow',
     'fonts',
