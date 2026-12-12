@@ -108,7 +108,9 @@ export function renderTerminationNoticePdf(
     const theme: BlockTheme = {
       left: MARGIN,
       width: contentWidth,
-      bottom: pdf.page.height - MARGIN,
+      // drawLabelRows/drawSummaryBox tính ngưỡng ngắt trang là page.height - bottom,
+      // nên bottom là lề dưới, không phải tọa độ y.
+      bottom: MARGIN,
       regular: FONT_REGULAR,
       bold: FONT_BOLD,
       italic: FONT_ITALIC,
@@ -272,50 +274,6 @@ export function renderTerminationNoticePdf(
         .text(note, { align: 'justify', lineGap: 2 })
       pdf.moveDown(0.3)
     }
-
-    pdf.moveDown(1.5)
-
-    // Ô ký xác nhận
-    const signBoxWidth = (contentWidth - 20) / 2
-    const signY = pdf.y
-
-    pdf.font(FONT_BOLD).fontSize(11).text('BÊN KHỞI TẠO', MARGIN, signY, {
-      width: signBoxWidth,
-      align: 'center',
-    })
-    pdf
-      .font(FONT_ITALIC)
-      .fontSize(9)
-      .fillColor('#64748b')
-      .text('(Đã xác nhận điện tử)', MARGIN, signY + 14, {
-        width: signBoxWidth,
-        align: 'center',
-      })
-      .fillColor('#0f172a')
-
-    pdf
-      .font(FONT_BOLD)
-      .fontSize(11)
-      .text('BÊN NHẬN', MARGIN + signBoxWidth + 20, signY, {
-        width: signBoxWidth,
-        align: 'center',
-      })
-    pdf
-      .font(FONT_ITALIC)
-      .fontSize(9)
-      .fillColor('#64748b')
-      .text(
-        request.response
-          ? '(Đã xác nhận điện tử)'
-          : '(Gửi qua tài khoản hệ thống)',
-        MARGIN + signBoxWidth + 20,
-        signY + 14,
-        {
-          width: signBoxWidth,
-          align: 'center',
-        }
-      )
-      .fillColor('#0f172a')
 
     pdf.end()
   })

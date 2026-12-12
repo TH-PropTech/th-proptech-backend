@@ -1,5 +1,8 @@
 import { renderTerminationNoticePdf } from './termination-notice-pdf.renderer'
 
+const countPages = (pdf: Buffer): number =>
+  (pdf.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length
+
 describe('renderTerminationNoticePdf', () => {
   const mockContract = {
     contractCode: 'HD-2026-TEST',
@@ -55,6 +58,8 @@ describe('renderTerminationNoticePdf', () => {
     expect(buffer).toBeInstanceOf(Buffer)
     expect(buffer.subarray(0, 5).toString('ascii')).toBe('%PDF-')
     expect(buffer.length).toBeGreaterThan(1000)
+    // Nội dung ngắn phải gọn trong 1 trang, không bị ngắt trang giữa các dòng.
+    expect(countPages(buffer)).toBe(1)
   })
 
   it('renders a valid PDF with objection response', async () => {
