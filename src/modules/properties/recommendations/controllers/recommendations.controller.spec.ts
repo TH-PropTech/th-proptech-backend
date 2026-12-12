@@ -22,6 +22,8 @@ describe('RecommendationsController', () => {
       id: 'apt1',
       name: 'Vinhomes Central Park',
       district: 'Bình Thạnh',
+      city: 'Thành phố Hồ Chí Minh',
+      ward: 'Phường Thạnh Mỹ Tây',
       rent_price: 18_000_000,
       rooms: 2,
       has_gym: true,

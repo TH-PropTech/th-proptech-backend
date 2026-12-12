@@ -124,6 +124,30 @@ export class NaiveBayesEngine {
   }
 
   /**
+   * Chuẩn hóa tên địa danh để so khớp: bỏ dấu cách thừa, chữ hoa và tiền tố
+   * hành chính ("Thành phố", "TP.", "Tỉnh") vì dữ liệu căn hộ lưu lẫn
+   * "Hồ Chí Minh" và "Thành phố Hồ Chí Minh".
+   */
+  public static normalizePlace(value?: string): string {
+    if (!value) return ''
+    return value
+      .normalize('NFC')
+      .trim()
+      .toLowerCase()
+      .replace(/^(thành phố|tp\.?|tỉnh)\s+/u, '')
+      .replace(/\s+/g, ' ')
+  }
+
+  /** Nhãn khu vực hiển thị: "Phường X, TP. Hồ Chí Minh" (bỏ phần trống). */
+  public static locationLabel(b: ApartmentRecord): string {
+    const area = b.ward || b.district
+    const city = b.city
+      ? b.city.replace(/^Thành phố\s+/u, 'TP. ').replace(/^Tỉnh\s+/u, '')
+      : ''
+    return [area, city].filter(Boolean).join(', ') || 'Chưa rõ khu vực'
+  }
+
+  /**
    * Infers demographic targets (min income, age range) from a monthly rent price.
    *
    * @remarks
@@ -467,7 +491,8 @@ export class NaiveBayesEngine {
     const {
       age: userAge,
       income: userIncome,
-      preferred_district: prefDistrict,
+      preferred_district: prefDistrictRaw,
+      preferred_city: prefCity,
       rooms: prefRooms,
       has_gym: userHasGym,
       has_parking: userHasParking,
@@ -475,11 +500,19 @@ export class NaiveBayesEngine {
 
     const prefGym = userHasGym ? 1 : 0
     const prefParking = userHasParking ? 1 : 0
+    const prefDistrict = (prefDistrictRaw || '').trim()
+    const prefAreaN = NaiveBayesEngine.normalizePlace(prefDistrict)
+    const prefCityN = NaiveBayesEngine.normalizePlace(prefCity)
+    // Khóa khu vực cho NB: phường nếu có, không thì Tỉnh/Thành (khớp cách lưu feedback)
+    const nbAreaKey = prefDistrict || (prefCity || '').trim()
 
-    // Filter apartments exceeding 50% monthly income
+    // Lọc cứng: vượt 50% thu nhập, hoặc khác Tỉnh/Thành đã chọn
     const validApartments = this.apartments.filter(b => {
       const rent = Number(b.rent_price)
       if (rent > userIncome * 0.5) return false
+      if (prefCityN && NaiveBayesEngine.normalizePlace(b.city) !== prefCityN) {
+        return false
+      }
       return b.id in this.apartmentParams
     })
 
@@ -530,7 +563,7 @@ export class NaiveBayesEngine {
       // Categorical
       const cat = params.categorical
       const pDist = this.categoricalProbability(
-        prefDistrict,
+        nbAreaKey,
         cat.district,
         this.districtVocabSize
       )
@@ -626,9 +659,18 @@ export class NaiveBayesEngine {
       // Note: district probability is already captured in the NB log-likelihood
       // (nbPercentage). Adding it here again would double-count the district feature.
       let locationScore = 0.0
-      const isExact =
-        b.district.trim().toLowerCase() === prefDistrict.trim().toLowerCase()
-      const isNeigh = this.isNeighbor(prefDistrict, b.district)
+      const label = NaiveBayesEngine.locationLabel(b)
+      const aptAreas = [b.ward, b.district]
+        .map(a => NaiveBayesEngine.normalizePlace(a))
+        .filter(Boolean)
+      const isSameCity =
+        prefCityN !== '' &&
+        NaiveBayesEngine.normalizePlace(b.city) === prefCityN
+      const isExact = prefAreaN !== '' && aptAreas.includes(prefAreaN)
+      const isNeigh =
+        !isExact &&
+        prefAreaN !== '' &&
+        this.isNeighbor(prefDistrict, b.district)
 
       if (isExact) {
         locationScore += 30
@@ -636,8 +678,15 @@ export class NaiveBayesEngine {
       } else if (isNeigh) {
         locationScore += 18
         reasons.push(`Giáp ranh ${prefDistrict} (thuộc ${b.district})`)
+      } else if (isSameCity && prefAreaN === '') {
+        // Không chọn phường cụ thể: mọi phường trong Tỉnh/Thành đều đúng ý
+        locationScore += 30
+        reasons.push(`Nằm tại ${label}`)
+      } else if (isSameCity) {
+        locationScore += 12
+        reasons.push(`Cùng Tỉnh/Thành, khác phường (${label})`)
       } else {
-        reasons.push(`Khu vực ${b.district}`)
+        reasons.push(`Khu vực ${label}`)
       }
 
       // 3. Demographics Pillar (max score: 20)
@@ -720,7 +769,7 @@ export class NaiveBayesEngine {
           : rentRatio < 0.15
             ? 25
             : 10) +
-        (isExact ? 30 : isNeigh ? 18 : 0) +
+        locationScore +
         (Number(b.rooms) === Number(prefRooms)
           ? 15
           : Math.max(
@@ -768,7 +817,9 @@ export class NaiveBayesEngine {
       recommendations.push({
         id: bId,
         name: b.name,
-        district: b.district,
+        district: label,
+        city: b.city || '',
+        ward: b.ward || '',
         rent_price: rent,
         rooms: Number(b.rooms),
         has_gym: Number(b.has_gym) === 1,

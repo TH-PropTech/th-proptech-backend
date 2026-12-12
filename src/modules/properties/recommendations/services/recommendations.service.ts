@@ -9,6 +9,7 @@ import {
   RecommendationResult,
   FeedbackResponse,
   SyncResponse,
+  RecommendationLocation,
 } from '../interfaces/recommendation.interface'
 import { NaiveBayesEngine } from '../engine/naive-bayes.engine'
 import type { RecommendationHistory } from '../../../activity-log/schemas/activity-log.schema'
@@ -87,7 +88,9 @@ export class RecommendationsService implements OnApplicationBootstrap {
     return {
       id: aptId,
       name: title,
-      district: apt.district || 'TP.HCM',
+      district: (apt.district || '').trim(),
+      city: (apt.city || '').trim(),
+      ward: (apt.ward || '').trim(),
       rent_price: price,
       min_income: demo.minIncome,
       target_age_min: demo.targetAgeMin,
@@ -178,6 +181,7 @@ export class RecommendationsService implements OnApplicationBootstrap {
       age: dto.age,
       income: dto.income,
       preferred_district: dto.preferred_district,
+      preferred_city: dto.preferred_city ?? '',
       rooms: dto.rooms,
       has_gym: Boolean(dto.has_gym),
       has_parking: Boolean(dto.has_parking),
@@ -189,6 +193,8 @@ export class RecommendationsService implements OnApplicationBootstrap {
       id: rec.id,
       name: rec.name,
       district: rec.district,
+      city: rec.city,
+      ward: rec.ward,
       rent_price: rec.rent_price,
       rooms: rec.rooms,
       has_gym: rec.has_gym,
@@ -209,7 +215,8 @@ export class RecommendationsService implements OnApplicationBootstrap {
       const historyEntity = this.historyRepository.create({
         userAge: dto.age,
         userIncome: dto.income,
-        preferredDistrict: dto.preferred_district,
+        // Cùng khóa khu vực với engine: phường nếu có, không thì Tỉnh/Thành
+        preferredDistrict: dto.preferred_district || dto.preferred_city || '',
         preferredBedrooms: dto.rooms,
         requiresGym: dto.has_gym ? 1 : 0,
         requiresParking: dto.has_parking ? 1 : 0,
@@ -234,6 +241,40 @@ export class RecommendationsService implements OnApplicationBootstrap {
       message: "Feedback 'dislike' recorded successfully.",
       history_records: currentCount,
     }
+  }
+
+  /**
+   * Danh sách Tỉnh/Thành và Phường đang có căn hộ trống, để khảo sát chỉ
+   * hiện các lựa chọn thực sự có dữ liệu (địa chỉ 2 cấp mới).
+   */
+  async getLocations(): Promise<RecommendationLocation[]> {
+    const all = await this.apartmentsService.findAll()
+    const groups = new Map<
+      string,
+      { city: string; count: number; wards: Map<string, number> }
+    >()
+    for (const apt of all) {
+      if (apt.status !== 'available') continue
+      const city = (apt.city || '').trim()
+      if (!city) continue
+      const key = NaiveBayesEngine.normalizePlace(city)
+      const group = groups.get(key) ?? { city, count: 0, wards: new Map() }
+      // Ưu tiên nhãn đầy đủ "Thành phố …" khi dữ liệu lẫn hai cách ghi
+      if (city.length > group.city.length) group.city = city
+      group.count += 1
+      const ward = (apt.ward || apt.district || '').trim()
+      if (ward) group.wards.set(ward, (group.wards.get(ward) ?? 0) + 1)
+      groups.set(key, group)
+    }
+    return [...groups.values()]
+      .sort((a, b) => b.count - a.count || a.city.localeCompare(b.city, 'vi'))
+      .map(g => ({
+        city: g.city,
+        count: g.count,
+        wards: [...g.wards.entries()]
+          .sort((a, b) => a[0].localeCompare(b[0], 'vi'))
+          .map(([name, count]) => ({ name, count })),
+      }))
   }
 
   /**

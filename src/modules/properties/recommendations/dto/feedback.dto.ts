@@ -33,9 +33,22 @@ export class FeedbackDto {
   @Min(0)
   income!: number
 
-  @ApiProperty({ example: 'Quận 7', description: 'Quận mong muốn' })
+  @ApiProperty({
+    example: 'Phường Thảo Điền',
+    description:
+      'Phường (hoặc quận cũ) mong muốn; rỗng nghĩa là bất kỳ phường nào',
+  })
   @IsString()
   preferred_district!: string
+
+  @ApiProperty({
+    example: 'Thành phố Hồ Chí Minh',
+    required: false,
+    description: 'Tỉnh/Thành mong muốn thuê (địa chỉ 2 cấp mới)',
+  })
+  @IsString()
+  @IsOptional()
+  preferred_city?: string
 
   @ApiProperty({ example: 2, description: 'Số phòng ngủ mong muốn' })
   @IsNumber()

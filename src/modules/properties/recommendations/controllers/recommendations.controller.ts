@@ -28,6 +28,7 @@ import {
   RecommendationResult,
   FeedbackResponse,
   SyncResponse,
+  RecommendationLocation,
 } from '../interfaces/recommendation.interface'
 import type { RecommendationConfigView } from '../../mappers/recommendation-config.mapper'
 
@@ -49,6 +50,16 @@ export class RecommendationsController {
   })
   async recommend(@Body() dto: RecommendDto): Promise<RecommendationResult[]> {
     return this.recommendationsService.recommend(dto)
+  }
+
+  @Get('locations')
+  @Public()
+  @ApiOperation({
+    summary: 'Danh sách Tỉnh/Thành và Phường đang có căn hộ trống cho khảo sát',
+  })
+  @ApiResponse({ status: 200, description: 'Trả về Tỉnh/Thành kèm Phường' })
+  async locations(): Promise<RecommendationLocation[]> {
+    return this.recommendationsService.getLocations()
   }
 
   @Post('feedback')

@@ -18,7 +18,12 @@ export interface EngineConfig {
 export interface ApartmentRecord {
   id: string
   name: string
+  /** Quận cũ (có thể rỗng với địa chỉ 2 cấp mới). */
   district: string
+  /** Tỉnh/Thành (địa chỉ 2 cấp mới). */
+  city?: string
+  /** Phường/Xã/Đặc khu (địa chỉ 2 cấp mới). */
+  ward?: string
   rent_price: number
   min_income: number
   target_age_min: number
@@ -71,7 +76,10 @@ export interface ApartmentModelParams {
 export interface UserProfile {
   age: number
   income: number
+  /** Phường (hoặc quận cũ) mong muốn; rỗng = bất kỳ phường nào. */
   preferred_district: string
+  /** Tỉnh/Thành mong muốn; khi có, căn hộ khác Tỉnh/Thành bị loại. */
+  preferred_city?: string
   rooms: number
   has_gym: boolean
   has_parking: boolean
@@ -89,7 +97,10 @@ export interface RecommendationContributions {
 export interface RecommendationOutput {
   id: string
   name: string
+  /** Nhãn khu vực hiển thị: Phường (hoặc quận cũ), Tỉnh/Thành. */
   district: string
+  city: string
+  ward: string
   rent_price: number
   rooms: number
   has_gym: boolean
