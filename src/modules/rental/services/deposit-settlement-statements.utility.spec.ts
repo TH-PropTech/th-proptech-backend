@@ -20,6 +20,8 @@ function setup(
     utilityRates?: Contract['utilityRates']
     moveOutStatus?: MoveOutHandover['status'] | null
     moveInMeter?: { electricity: number; water: number } | null
+    contract?: Partial<Contract>
+    handedBackAt?: Date
   } = {}
 ): DepositSettlementStatementsService {
   const contract = {
@@ -36,6 +38,8 @@ function setup(
             serviceFeeMonthly: 200000,
           }
         : options.utilityRates,
+    monthlyRent: 6_000_000,
+    ...options.contract,
   } as unknown as Contract
   const handoverRepo = createMemoryRepo<MoveOutHandover>(
     options.moveOutStatus === null
@@ -44,6 +48,8 @@ function setup(
           {
             contractId: CID,
             status: options.moveOutStatus ?? 'completed',
+            handedBackAt:
+              options.handedBackAt ?? new Date('2030-03-11T02:00:00.000Z'),
             meterReadings: { electricity: 1450, water: 46 },
             meterPhotos: {
               electricity: [photo('out-e')],
@@ -153,5 +159,80 @@ describe('DepositSettlementStatementsService utility suggestions', () => {
     ])
     expect(saved.lines[0]!.source).toBe('meter-suggestion')
     expect('source' in saved.lines[1]!).toBe(false)
+  })
+
+  it('persists an overstay suggestion but still caps the total at the deposit', async () => {
+    const service = new DepositSettlementStatementsService(
+      createMemoryRepo() as never,
+      {
+        findOne: jest.fn().mockResolvedValue({
+          _id: CONTRACT_ID,
+          tenantId: 'tenant',
+          landlordId: 'landlord',
+          deposit: 3_000_000,
+          packageSnapshot: { moveOutPolicy: { responseDays: 4 } },
+        }),
+      } as never,
+      createMemoryRepo([
+        { contractId: CID, status: 'completed' },
+      ] as unknown as MoveOutHandover[]) as never,
+      createSupportMock(true) as never,
+      createStorage(true)
+    )
+    const overstay = {
+      reason: 'Tiền thuê thời gian chậm trả nhà (10 ngày)',
+      amount: 2_000_000,
+      source: 'overstay-rent-suggestion' as const,
+    }
+    await expect(
+      service.saveDraft(CID, 'landlord', [
+        overstay,
+        { reason: 'Sơn tường', amount: 1_500_000 },
+      ])
+    ).rejects.toThrow('STATEMENT_DEDUCTION_EXCEEDS_DEPOSIT')
+    const saved = await service.saveDraft(CID, 'landlord', [overstay])
+    expect(saved.lines[0]!.source).toBe('overstay-rent-suggestion')
+  })
+
+  describe('overstay rent', () => {
+    const TERMINATED = {
+      status: 'terminated',
+      terminationRequestId: 'req-1',
+      terminationEffectiveAt: new Date('2030-02-28T17:00:00.000Z'),
+    } as const
+
+    it('adds a late-return line for a contract terminated through a request', async () => {
+      const result = await setup({ contract: TERMINATED }).suggestUtilityLines(
+        CID,
+        'landlord'
+      )
+      expect(result.lines.at(-1)).toMatchObject({
+        kind: 'overstay-rent',
+        amount: 2_000_000,
+        source: 'overstay-rent-suggestion',
+      })
+    })
+
+    it('adds it even when the contract has no utility rates', async () => {
+      const result = await setup({
+        contract: TERMINATED,
+        utilityRates: null,
+      }).suggestUtilityLines(CID, 'landlord')
+      expect(result.lines.map(line => line.kind)).toEqual(['overstay-rent'])
+      expect(result.notes).toEqual(['NO_RATES'])
+    })
+
+    it('adds nothing when the apartment was returned on time', async () => {
+      const result = await setup({
+        contract: TERMINATED,
+        handedBackAt: new Date('2030-03-01T03:00:00.000Z'),
+      }).suggestUtilityLines(CID, 'landlord')
+      expect(result.lines.map(line => line.kind)).not.toContain('overstay-rent')
+    })
+
+    it('adds nothing for a contract that was not terminated', async () => {
+      const result = await setup().suggestUtilityLines(CID, 'landlord')
+      expect(result.lines.map(line => line.kind)).not.toContain('overstay-rent')
+    })
   })
 })

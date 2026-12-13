@@ -15,6 +15,7 @@ import { Contract } from '../../contracts/schemas/contract.schema'
 import { resolveEffectiveCommercial } from '../../contracts/commercial/resolve-effective-commercial'
 import { MoveInSettlement } from '../schemas/move-in-settlement.schema'
 import {
+  buildOverstayRentSuggestion,
   buildUtilityChargeSuggestions,
   type UtilityChargeNote,
   type UtilityChargeSuggestion,
@@ -61,7 +62,7 @@ export type StatementLineInput = {
   reason: string
   amount: number
   evidenceUrls?: string[]
-  source?: 'manual' | 'meter-suggestion'
+  source?: 'manual' | 'meter-suggestion' | 'overstay-rent-suggestion'
 }
 export type UtilitySuggestionView = {
   lines: UtilityChargeSuggestion[]
@@ -238,7 +239,7 @@ export class DepositSettlementStatementsService {
     })
   }
 
-  /** Gợi ý khoản điện, nước, dịch vụ từ chỉ số công tơ; chỉ tính, không ghi. */
+  /** Gợi ý khoản điện, nước, dịch vụ và tiền chậm trả nhà; chỉ tính, không ghi. */
   async suggestUtilityLines(
     contractId: string,
     actorId: string,
@@ -253,14 +254,29 @@ export class DepositSettlementStatementsService {
     const settlement = await this.settlementRepo?.findOne({
       where: { contractId },
     })
-    return buildUtilityChargeSuggestions({
-      rates: resolveEffectiveCommercial(contract).utilityRates,
+    const commercial = resolveEffectiveCommercial(contract)
+    const utility = buildUtilityChargeSuggestions({
+      rates: commercial.utilityRates,
       moveIn: settlement?.handover?.meterReadings,
       moveOut: moveOut.meterReadings,
       moveInPhotos: settlement?.handover?.meterPhotos,
       moveOutPhotos: moveOut.meterPhotos,
       unpaidServiceMonths,
     })
+    // Chỉ khi chấm dứt qua yêu cầu chấm dứt: hạn trả nhà là ngày hiệu lực (Điều 9 khoản 7).
+    const overstay =
+      contract.status === 'terminated' &&
+      contract.terminationRequestId &&
+      contract.terminationEffectiveAt
+        ? buildOverstayRentSuggestion({
+            monthlyRent: commercial.monthlyRent,
+            effectiveAt: contract.terminationEffectiveAt,
+            handedBackAt: moveOut.handedBackAt,
+          })
+        : null
+    return overstay
+      ? { ...utility, lines: [...utility.lines, overstay] }
+      : utility
   }
 
   /** Chốt bảng: gửi cho khách, bắt đầu hạn phản hồi. Bảng không dòng thì coi như đã chấp nhận. */
@@ -692,7 +708,9 @@ export class DepositSettlementStatementsService {
       amount: line.amount,
       evidenceUrls: line.evidenceUrls ?? [],
       // Chỉ ghi khi là gợi ý để bảng cũ và dòng nhập tay giữ nguyên dạng.
-      ...(line.source === 'meter-suggestion' ? { source: line.source } : {}),
+      ...(line.source && line.source !== 'manual'
+        ? { source: line.source }
+        : {}),
       tenantResponse: null,
     }))
   }

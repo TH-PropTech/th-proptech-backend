@@ -95,11 +95,23 @@ export interface TwoFactorInfo {
 
 export interface UserPreferences {
   fontSize: 'compact' | 'default' | 'large'
-  monthlyIncome?: number
-  preferredDistricts?: string[]
-  preferredRooms?: number
-  requiresGym?: boolean
-  requiresParking?: boolean
+}
+
+/**
+ * Nhu cầu thuê nhà người dùng khai trong hồ sơ, dùng cho gợi ý căn hộ.
+ * Mỗi người dùng tối đa một bản; lưu lần mới thay nguyên object.
+ */
+export interface RentalNeeds {
+  /** Ngân sách thuê mỗi tháng (VND). */
+  monthlyBudget: number
+  /** Tỉnh/Thành mong muốn (địa chỉ 2 cấp mới). */
+  city: string
+  /** Phường mong muốn; chuỗi rỗng = bất kỳ phường nào. */
+  ward: string
+  bedrooms: number
+  needsGym: boolean
+  needsParking: boolean
+  updatedAt: Date
 }
 
 export interface NotificationPreferences {
@@ -261,6 +273,9 @@ export class User {
 
   @Column({ type: 'json', nullable: true })
   notificationPreferences?: NotificationPreferences
+
+  @Column({ type: 'json', nullable: true, default: null })
+  rentalNeeds?: RentalNeeds | null
 
   @Column({ type: 'json', nullable: true, default: null })
   metadata?: Record<string, unknown>

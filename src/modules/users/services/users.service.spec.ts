@@ -210,6 +210,71 @@ describe('UsersService', () => {
     })
   })
 
+  describe('rental needs [uc_search_apartment]', () => {
+    const input = {
+      monthlyBudget: 5000000,
+      city: 'Thành phố Hà Nội',
+      ward: '',
+      bedrooms: 1,
+      needsGym: false,
+      needsParking: true,
+    }
+
+    it('getRentalNeeds returns null when never saved', async () => {
+      const userId = new ObjectId()
+      mockUserRepo.findOne.mockResolvedValueOnce({ _id: userId })
+      await expect(
+        service.getRentalNeeds(userId.toString())
+      ).resolves.toBeNull()
+    })
+
+    it('getRentalNeeds returns saved needs with ISO updatedAt', async () => {
+      const userId = new ObjectId()
+      const updatedAt = new Date('2026-12-13T08:00:00.000Z')
+      mockUserRepo.findOne.mockResolvedValueOnce({
+        _id: userId,
+        rentalNeeds: { ...input, updatedAt },
+      })
+      await expect(service.getRentalNeeds(userId.toString())).resolves.toEqual({
+        ...input,
+        updatedAt: '2026-12-13T08:00:00.000Z',
+      })
+    })
+
+    it('updateRentalNeeds replaces the whole object and only that column', async () => {
+      const userId = new ObjectId()
+      mockUserRepo.findOne.mockResolvedValueOnce({
+        _id: userId,
+        preferences: { fontSize: 'large' },
+        rentalNeeds: {
+          ...input,
+          ward: 'Phường Bến Nghé',
+          needsGym: true,
+          updatedAt: new Date('2026-01-01'),
+        },
+      })
+
+      const saved = await service.updateRentalNeeds(userId.toString(), input)
+
+      expect(saved).toMatchObject({ ...input })
+      const [, patch] = mockUserRepo.update.mock.calls[0] as [
+        ObjectId,
+        Record<string, unknown>,
+      ]
+      expect(Object.keys(patch).sort()).toEqual(['rentalNeeds', 'updatedAt'])
+      expect(patch.rentalNeeds).toEqual({
+        ...input,
+        updatedAt: expect.any(Date),
+      })
+    })
+
+    it('throws NotFound for an invalid user id', async () => {
+      await expect(service.getRentalNeeds('not-an-id')).rejects.toBeInstanceOf(
+        NotFoundException
+      )
+    })
+  })
+
   describe('sessions management', () => {
     it('getUserSessions masks IP and sets isCurrent for active session', async () => {
       const userId = new ObjectId()

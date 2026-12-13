@@ -13,9 +13,13 @@ import { NotificationsService } from '../../notifications/services/notifications
 import { startOfDayVietnam } from '../../contracts/utils/termination-dates'
 import { isTerminableContract } from '../../contracts/utils/terminable-contract'
 import {
+  notifyMoveOutOverdue,
   notifyTerminationEffective,
   waiveRentAfter,
 } from '../../contracts/utils/termination-effective'
+import { MoveOutHandover } from '../../rental/schemas/move-out-handover.schema'
+import { MoveInSettlement } from '../../rental/schemas/move-in-settlement.schema'
+import { isTerminatedBeforeMoveIn } from '../../rental/utils/move-out.util'
 
 @Injectable()
 export class ContractTerminationJob extends BaseJob {
@@ -32,7 +36,13 @@ export class ContractTerminationJob extends BaseJob {
     @InjectRepository(Payment)
     private readonly paymentRepo: Repository<Payment>,
     private readonly contractsService: ContractsService,
-    @Optional() private readonly notificationsService?: NotificationsService
+    @Optional() private readonly notificationsService?: NotificationsService,
+    @Optional()
+    @InjectRepository(MoveOutHandover)
+    private readonly moveOutRepo?: Repository<MoveOutHandover>,
+    @Optional()
+    @InjectRepository(MoveInSettlement)
+    private readonly moveInRepo?: Repository<MoveInSettlement>
   ) {
     super()
   }
@@ -64,7 +74,58 @@ export class ContractTerminationJob extends BaseJob {
       }
     }
 
+    await this.notifyMoveOutOverdue(today)
     return processedCount
+  }
+
+  /**
+   * Hạn trả nhà là ngày hiệu lực. Qua ngày đó mà chưa có biên bản trả nhà và khách chưa
+   * báo đã trả nhà thì báo hai bên một lần; không tự mở lại căn.
+   */
+  private async notifyMoveOutOverdue(today: Date): Promise<void> {
+    if (!this.moveOutRepo) return
+    // shortcut: quét mọi yêu cầu effective chưa báo rồi lọc trong bộ nhớ; thêm index nếu số yêu cầu lớn.
+    const effective = await this.requestRepo.find({
+      // `null` khớp cả bản ghi chưa có field này (yêu cầu cũ).
+      where: { status: 'effective', moveOutOverdueNotifiedAt: null } as never,
+    })
+    for (const request of effective) {
+      if (
+        request.moveOutOverdueNotifiedAt ||
+        startOfDayVietnam(request.effectiveDate).getTime() >= today.getTime()
+      )
+        continue
+      try {
+        await this.notifyOneOverdue(request)
+      } catch (err) {
+        this.logger.error(
+          `Move-out overdue notice failed for request ${request._id.toHexString()}: ${String(err)}`
+        )
+      }
+    }
+  }
+
+  private async notifyOneOverdue(
+    request: ContractTerminationRequest
+  ): Promise<void> {
+    if (!ObjectId.isValid(request.contractId)) return
+    const contract = await this.contractRepo.findOne({
+      where: { _id: new ObjectId(request.contractId) },
+    })
+    if (
+      !contract ||
+      contract.status !== 'terminated' ||
+      contract.terminationRequestId !== request._id.toHexString() ||
+      contract.moveOutReturnNotice
+    )
+      return
+    const contractId = request.contractId
+    if (await this.moveOutRepo?.findOne({ where: { contractId } })) return
+    const moveIn = await this.moveInRepo?.findOne({ where: { contractId } })
+    if (isTerminatedBeforeMoveIn(contract.status, moveIn)) return
+    await notifyMoveOutOverdue(this.notificationsService, request, contract)
+    request.moveOutOverdueNotifiedAt = new Date()
+    await this.requestRepo.save(request)
   }
 
   /** Trả về true khi yêu cầu được áp dụng (chuyển `effective`). */

@@ -34,6 +34,7 @@ import {
   createProfileValidationPipe,
 } from '../dto/update-user-profile.dto'
 import { NotificationPreferencesDto } from '../dto/notification-preferences.dto'
+import { RentalNeedsDto, UpdateRentalNeedsDto } from '../dto/rental-needs.dto'
 import { SessionListResponseDto } from '../dto/session-response.dto'
 import { CreateStaffUserDto } from '../dto/create-staff-user.dto'
 import { UpdateUserStatusDto } from '../dto/update-user-status.dto'
@@ -166,6 +167,35 @@ export class UsersController {
       req.user._id,
       dto
     )
+  }
+
+  /**
+   * Lấy nhu cầu thuê nhà đã lưu (null khi chưa lưu) [uc_search_apartment]
+   */
+  @ApiOperation({ summary: 'Lấy nhu cầu thuê nhà đã lưu' })
+  @ApiResponse({ status: 200, type: RentalNeedsDto })
+  @Get('me/rental-needs')
+  @UseGuards(JwtAuthGuard)
+  async getRentalNeeds(
+    @Request() req: { user: { _id: string } }
+  ): Promise<RentalNeedsDto | null> {
+    return this.getEffectiveUsersService().getRentalNeeds(req.user._id)
+  }
+
+  /**
+   * Lưu nhu cầu thuê nhà, ghi đè bản cũ [uc_search_apartment]
+   */
+  @ApiOperation({ summary: 'Lưu nhu cầu thuê nhà (ghi đè bản cũ)' })
+  @ApiResponse({ status: 200, type: RentalNeedsDto })
+  @ApiResponse({ status: 400, description: 'Dữ liệu nhu cầu không hợp lệ' })
+  @Put('me/rental-needs')
+  @UseGuards(JwtAuthGuard)
+  @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
+  async updateRentalNeeds(
+    @Request() req: { user: { _id: string } },
+    @Body() dto: UpdateRentalNeedsDto
+  ): Promise<RentalNeedsDto> {
+    return this.getEffectiveUsersService().updateRentalNeeds(req.user._id, dto)
   }
 
   /**

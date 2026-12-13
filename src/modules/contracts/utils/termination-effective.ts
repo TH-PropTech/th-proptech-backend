@@ -53,3 +53,29 @@ export async function notifyTerminationEffective(
     }
   }
 }
+
+/** Báo hai bên quá hạn trả nhà (Điều 9 khoản 7): khách phải trả tiền thuê cho thời gian chậm trả. */
+export async function notifyMoveOutOverdue(
+  notificationsService: NotificationsService | undefined,
+  request: ContractTerminationRequest,
+  contract: Contract
+): Promise<void> {
+  if (!notificationsService) return
+  const effective = new Date(request.effectiveDate).toLocaleDateString(
+    'vi-VN',
+    { timeZone: 'Asia/Ho_Chi_Minh' }
+  )
+  for (const recipientId of [contract.tenantId, contract.landlordId]) {
+    try {
+      await notificationsService.createNotification(
+        recipientId,
+        'Quá hạn trả nhà',
+        `Hợp đồng ${contract.contractCode || ''} đã chấm dứt từ ngày ${effective} nhưng chưa có biên bản trả nhà. Khách thuê phải trả tiền thuê cho thời gian chậm trả nhà; khoản này được khấu trừ qua bảng khấu trừ cọc.`,
+        'CONTRACT_TERMINATION_EFFECTIVE',
+        { contractId: request.contractId, requestId: request._id.toHexString() }
+      )
+    } catch (err) {
+      logger.warn(`Could not send notification: ${String(err)}`)
+    }
+  }
+}

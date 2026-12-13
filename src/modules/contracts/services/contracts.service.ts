@@ -94,6 +94,7 @@ import {
   isSignedUnpaid,
   isTerminableContract,
 } from '../utils/terminable-contract'
+import { releasesOnMoveOutRecorded } from '../utils/move-out-release-policy'
 import { PaymentAttempt } from '../../payments/schemas/payment-attempt.schema'
 import { ContractLayoutService } from '../layout/contract-layout.service'
 import { RentalTransactionEventService } from '../../rental/services/rental-transaction-event.service'
@@ -1263,7 +1264,7 @@ export class ContractsService {
 
   /**
    * D5/D6: Áp dụng chấm dứt hợp đồng (đặt status = terminated, ghi nhận ledger).
-   * Không nhả căn hộ ngay; căn hộ chỉ được nhả khi biên bản trả nhà hoàn tất,
+   * Không nhả căn hộ ngay; căn hộ chỉ được nhả khi có biên bản trả nhà (xem releasesOnMoveOutRecorded),
    * trừ khi khách chưa nhận nhà (nhả ngay, không có bước trả nhà).
    */
   async applyTermination(
@@ -1334,9 +1335,12 @@ export class ContractsService {
     const moveIn = await this.moveInSettlementsService?.findByContract(
       contract._id.toHexString()
     )
-    // Trả nhà xong trước khi chấm dứt: biên bản đã hoàn tất nên không còn bước nào nhả căn, nhả ở đây.
+    // Trả nhà xong trước khi chấm dứt: không còn bước nào nhả căn, nhả ở đây.
+    // Mẫu mới chỉ cần biên bản đã ghi; mẫu cũ cần biên bản hoàn tất.
     const moveOutDone = await this.moveOutHandoverRepository?.findOne({
-      where: { contractId: contract._id.toHexString(), status: 'completed' },
+      where: releasesOnMoveOutRecorded(contract)
+        ? { contractId: contract._id.toHexString() }
+        : { contractId: contract._id.toHexString(), status: 'completed' },
     })
     if (
       wasSignedUnpaid ||
@@ -2239,6 +2243,9 @@ export class ContractsService {
         contentHash: template.contentHash,
         schemaVersion: template.schemaVersion,
         legalProfile: template.legalProfile,
+        ...(template.moveOutReleaseOnRecord
+          ? { moveOutReleaseOnRecord: true }
+          : {}),
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)

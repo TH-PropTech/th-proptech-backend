@@ -329,6 +329,12 @@ export class RecommendationHistory {
 
   satisfactionScore?: number
 
+  /** Người dùng phát sinh mẫu (tín hiệu ngầm); mẫu seed/feedback cũ không có. */
+  userId?: string
+
+  /** Hành vi tạo mẫu: 'favorite' | 'booking' | 'application'. */
+  action?: string
+
   createdAt!: Date
 }
 

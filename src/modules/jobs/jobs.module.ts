@@ -25,6 +25,8 @@ import { SystemConfig } from '../properties/schemas/system-config.schema'
 import { ActivityLog } from '../activity-log/schemas/activity-log.schema'
 import { Contract } from '../contracts/schemas/contract.schema'
 import { ContractTerminationRequest } from '../contracts/schemas/contract-termination-request.schema'
+import { MoveOutHandover } from '../rental/schemas/move-out-handover.schema'
+import { MoveInSettlement } from '../rental/schemas/move-in-settlement.schema'
 import { Payment } from '../payments/schemas/payment.schema'
 import { JOBS, JobManagerService } from './services/job-manager.service'
 
@@ -54,6 +56,8 @@ const JOB_CLASSES = [
       Contract,
       ContractTerminationRequest,
       Payment,
+      MoveOutHandover,
+      MoveInSettlement,
     ]),
     PropertiesModule,
     RentalModule,

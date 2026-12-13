@@ -4,6 +4,7 @@ import {
   Get,
   Put,
   Body,
+  Query,
   UseGuards,
   HttpCode,
   HttpStatus,
@@ -19,6 +20,11 @@ import { RecommendationConfigService } from '../services/recommendation-config.s
 import { RecommendDto } from '../dto/recommend.dto'
 import { FeedbackDto } from '../dto/feedback.dto'
 import { UpdateEngineConfigDto } from '../dto/update-engine-config.dto'
+import {
+  MY_RECOMMENDATIONS_DEFAULT_LIMIT,
+  MyRecommendationsQueryDto,
+  PersonalRecommendationsDto,
+} from '../dto/my-recommendations.dto'
 import { JwtAuthGuard } from '../../../auth/guards/jwt-auth.guard'
 import { RolesGuard } from '../../../../common/guards/roles.guard'
 import { Public } from '../../../../common/decorators/public.decorator'
@@ -29,6 +35,7 @@ import {
   FeedbackResponse,
   SyncResponse,
   RecommendationLocation,
+  PersonalRecommendations,
 } from '../interfaces/recommendation.interface'
 import type { RecommendationConfigView } from '../../mappers/recommendation-config.mapper'
 
@@ -40,10 +47,32 @@ export class RecommendationsController {
     private readonly configService: RecommendationConfigService
   ) {}
 
+  @Get('me')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Gợi ý căn hộ theo nhu cầu thuê đã lưu của người dùng',
+  })
+  @ApiResponse({ status: 200, type: PersonalRecommendationsDto })
+  @ApiResponse({ status: 400, description: 'limit ngoài khoảng 1..12' })
+  async myRecommendations(
+    @CurrentUser('id') userId: string,
+    @Query() query: MyRecommendationsQueryDto
+  ): Promise<PersonalRecommendations> {
+    return this.recommendationsService.recommendForUser(
+      String(userId),
+      query.limit ?? MY_RECOMMENDATIONS_DEFAULT_LIMIT
+    )
+  }
+
   @Post('recommend')
   @Public()
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Lấy danh sách gợi ý căn hộ dựa trên khảo sát' })
+  @ApiOperation({
+    summary:
+      'Lấy danh sách gợi ý căn hộ dựa trên khảo sát (deprecated: dùng GET /recommendations/me)',
+    deprecated: true,
+  })
   @ApiResponse({
     status: 200,
     description: 'Trả về top 5 căn hộ gợi ý kèm match score',
@@ -66,7 +95,11 @@ export class RecommendationsController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Gửi phản hồi yêu thích/không thích căn hộ' })
+  @ApiOperation({
+    summary:
+      'Gửi phản hồi yêu thích/không thích căn hộ (deprecated: hệ thống tự học từ yêu thích, đặt lịch, nộp hồ sơ)',
+    deprecated: true,
+  })
   @ApiResponse({
     status: 200,
     description: 'Ghi nhận phản hồi thành công và cập nhật mô hình',

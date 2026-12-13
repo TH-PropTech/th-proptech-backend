@@ -8,7 +8,16 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common'
-import { ApiBearerAuth, ApiProduces, ApiTags } from '@nestjs/swagger'
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiConflictResponse,
+  ApiForbiddenResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiProduces,
+  ApiTags,
+} from '@nestjs/swagger'
 import type { Response } from 'express'
 import { CurrentUser } from '../../../common/decorators/current-user.decorator'
 import { Roles } from '../../../common/decorators/roles.decorator'
@@ -19,6 +28,7 @@ import {
   ConfirmMoveOutHandoverDto,
   DisputeNoteDto,
   MoveOutDiscrepancyDto,
+  MoveOutReturnNoticeDto,
   RecordMoveOutHandoverDto,
 } from '../dto/move-out-handover.dto'
 import { MoveOutHandoversService } from '../services/move-out-handovers.service'
@@ -91,6 +101,31 @@ export class MoveOutHandoversController {
       body.handoverHash,
       body.note
     )
+  }
+
+  @Post('contract/:contractId/returned-notice')
+  @Roles('tenant')
+  @ApiOperation({
+    summary: 'Khách thuê báo đã trả nhà',
+    description:
+      'Ghi nhận khách đã trả nhà và đặt hạn cho chủ nhà ghi biên bản trả nhà. Không mở lại căn hộ. Gọi lại trả về bản đã lưu.',
+  })
+  @ApiOkResponse({
+    description: '{ returnedAt, note, recordDueAt }',
+  })
+  @ApiForbiddenResponse({ description: 'MOVE_OUT_ACCESS_DENIED' })
+  @ApiConflictResponse({
+    description: 'MOVE_OUT_HANDOVER_EXISTS | MOVE_OUT_CONTRACT_STATE_INVALID',
+  })
+  @ApiBadRequestResponse({
+    description: 'MOVE_OUT_DATE_IN_FUTURE | MOVE_OUT_DATE_BEFORE_MOVE_IN',
+  })
+  reportReturned(
+    @Param('contractId') contractId: string,
+    @Body() body: MoveOutReturnNoticeDto,
+    @CurrentUser() user: UserPayload
+  ): ReturnType<MoveOutHandoversService['reportReturned']> {
+    return this.service.reportReturned(contractId, actorIdOf(user), body)
   }
 
   @Post('contract/:contractId/dispute')

@@ -1,4 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing'
+import { BadRequestException, ValidationPipe } from '@nestjs/common'
+import { MyRecommendationsQueryDto } from '../dto/my-recommendations.dto'
 import { RecommendationsController } from './recommendations.controller'
 import { RecommendationsService } from '../services/recommendations.service'
 import { RecommendationConfigService } from '../services/recommendation-config.service'
@@ -77,6 +79,11 @@ describe('RecommendationsController', () => {
       status: 'success',
       message: 'Apartment data synced and model retrained successfully',
       apartments_loaded: 25,
+    }),
+    recommendForUser: jest.fn().mockResolvedValue({
+      hasNeeds: true,
+      relaxed: false,
+      items: [],
     }),
     retrainModel: jest.fn().mockResolvedValue({
       apartmentCount: 25,
@@ -170,5 +177,41 @@ describe('RecommendationsController', () => {
     )
     expect(mockService.retrainModel).toHaveBeenCalled()
     expect(result.strategy).toBe('map')
+  })
+
+  describe('GET /recommendations/me [uc_search_apartment]', () => {
+    it('passes the user id and default limit 6 to the service', async () => {
+      const res = await controller.myRecommendations('u1', {})
+      expect(mockService.recommendForUser).toHaveBeenCalledWith('u1', 6)
+      expect(res).toEqual({ hasNeeds: true, relaxed: false, items: [] })
+    })
+
+    it('passes an explicit limit', async () => {
+      await controller.myRecommendations('u1', { limit: 3 })
+      expect(mockService.recommendForUser).toHaveBeenCalledWith('u1', 3)
+    })
+
+    it('requires JwtAuthGuard', () => {
+      const guards = Reflect.getMetadata(
+        '__guards__',
+        // eslint-disable-next-line @typescript-eslint/unbound-method -- chỉ đọc metadata decorator
+        RecommendationsController.prototype.myRecommendations
+      ) as unknown[]
+      expect(guards).toContain(JwtAuthGuard)
+    })
+
+    it.each([0, 13, 50])('rejects limit=%s', async limit => {
+      const pipe = new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      })
+      await expect(
+        pipe.transform(
+          { limit: String(limit) },
+          { type: 'query', metatype: MyRecommendationsQueryDto }
+        )
+      ).rejects.toBeInstanceOf(BadRequestException)
+    })
   })
 })
