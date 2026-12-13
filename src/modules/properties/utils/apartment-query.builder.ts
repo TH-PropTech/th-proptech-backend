@@ -43,6 +43,10 @@ function normalizeCity(city?: string): string {
   return norm
 }
 
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
 function buildVietnameseRegex(str: string): string {
   const search = str.toLowerCase()
   const map: Record<string, string> = {
@@ -123,7 +127,7 @@ function buildVietnameseRegex(str: string): string {
   }
   return search
     .split('')
-    .map(char => map[char] || char)
+    .map(char => map[char] || escapeRegex(char))
     .join('')
 }
 
@@ -172,6 +176,8 @@ export function buildApartmentQuery(
         { title: regexVal },
         { description: regexVal },
         { location: regexVal },
+        { projectName: regexVal },
+        { district: regexVal },
       ])
     }
 
@@ -183,22 +189,22 @@ export function buildApartmentQuery(
       } else if (cityNorm === 'hn') {
         query.city = { $regex: 'Hà Nội|HN', $options: 'i' }
       } else {
-        query.city = { $regex: city, $options: 'i' }
+        query.city = { $regex: escapeRegex(city), $options: 'i' }
       }
     }
 
     // 3. Quận, Phường, Đường phố, Dự án, Tòa nhà
     if (district && district.trim() !== '') {
-      query.district = { $regex: district, $options: 'i' }
+      query.district = { $regex: escapeRegex(district), $options: 'i' }
     }
     if (ward && ward.trim() !== '') {
-      query.ward = { $regex: ward, $options: 'i' }
+      query.ward = { $regex: escapeRegex(ward), $options: 'i' }
     }
     if (street && street.trim() !== '') {
-      query.street = { $regex: street, $options: 'i' }
+      query.street = { $regex: escapeRegex(street), $options: 'i' }
     }
     if (projectName && projectName.trim() !== '') {
-      query.projectName = { $regex: projectName, $options: 'i' }
+      query.projectName = { $regex: escapeRegex(projectName), $options: 'i' }
     }
 
     // 4. Phân loại căn hộ
@@ -246,7 +252,7 @@ export function buildApartmentQuery(
 
     // 9. Nội thất (So khớp fuzzy chứa)
     if (furniture && furniture !== 'all') {
-      query.furniture = { $regex: furniture, $options: 'i' }
+      query.furniture = { $regex: escapeRegex(furniture), $options: 'i' }
     }
 
     // 10. Thời gian dọn vào

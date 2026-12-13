@@ -4,7 +4,7 @@ import { Transform, Type } from 'class-transformer'
 
 export class ApartmentFilterDto {
   @ApiPropertyOptional({
-    description: 'Từ khóa tìm kiếm (tiêu đề, mô tả, địa chỉ)',
+    description: 'Từ khóa tìm kiếm (tiêu đề, mô tả, địa chỉ, dự án, quận)',
   })
   @IsString()
   @IsOptional()
