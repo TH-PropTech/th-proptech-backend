@@ -75,6 +75,8 @@ export class SafetyReportsService {
       `User ${reporterId} creating safety report for ${dto.targetType}:${dto.targetId}`
     )
 
+    await this.assertNotReportingSelf(reporterId, dto)
+
     const riskLevel: RiskLevel = CATEGORY_RISK_MAP[dto.category] ?? 'medium'
 
     const report = this.reportRepository.create({
@@ -108,6 +110,24 @@ export class SafetyReportsService {
     )
 
     return toSafetyReport(saved)
+  }
+
+  /** Không cho tự báo cáo chính mình hoặc tin đăng của chính mình. */
+  private async assertNotReportingSelf(
+    reporterId: string,
+    dto: CreateSafetyReportDto
+  ): Promise<void> {
+    if (dto.targetType === 'user' && dto.targetId === reporterId) {
+      throw new BadRequestException('Bạn không thể báo cáo chính mình')
+    }
+    if (dto.targetType === 'listing') {
+      const apartment = await this.apartmentsService.findOne(dto.targetId)
+      if (apartment.landlordId === reporterId) {
+        throw new BadRequestException(
+          'Bạn không thể báo cáo tin đăng của chính mình'
+        )
+      }
+    }
   }
 
   /**
