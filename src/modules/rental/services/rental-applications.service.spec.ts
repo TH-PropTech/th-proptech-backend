@@ -183,6 +183,34 @@ describe('RentalApplicationsService', () => {
     )
   })
 
+  it('records an application signal for recommendations without waiting [uc_search_apartment]', async () => {
+    const signals = {
+      record: jest.fn().mockReturnValue(new Promise(() => undefined)),
+    }
+    const withSignals = new RentalApplicationsService(
+      repository as unknown as Repository<RentalApplication>,
+      apartments as unknown as ApartmentsService,
+      ...(Array(11).fill(undefined) as []),
+      signals as never
+    )
+    apartments.findOne.mockResolvedValue(apartment)
+    repository.create.mockImplementation(
+      (value: unknown) =>
+        ({ _id: new ObjectId(), ...(value as object) }) as RentalApplication
+    )
+    repository.save.mockImplementation((value: unknown) =>
+      Promise.resolve(value as RentalApplication)
+    )
+
+    const dto = input({ occupants: 1, occupation: 'Engineer' })
+    await expect(withSignals.create('tenant-1', dto)).resolves.toBeDefined()
+    expect(signals.record).toHaveBeenCalledWith(
+      'tenant-1',
+      dto.apartmentId,
+      'application'
+    )
+  })
+
   it('rejects stale tenant fee quotes and requires tenant acknowledgement', async () => {
     const feeSnapshot = {
       scheduleId: 'fee-v1',

@@ -9,6 +9,7 @@ import { Booking } from '../schemas/booking.schema'
 import { Apartment } from '../../properties/schemas/apartment.schema'
 import { User } from '../../users/schemas/user.schema'
 import { NotificationsService } from '../../notifications/services/notifications.service'
+import { RecommendationSignalService } from '../../properties/recommendations/services/recommendation-signal.service'
 import { BookingQueryDto } from '../dto/booking-query.dto'
 import { CreateBookingDto } from '../dto/create-booking.dto'
 
@@ -47,6 +48,7 @@ describe('BookingsService', () => {
     updateBookingNotificationStatus: jest.fn(),
   }
   const notificationsService = mockNotificationsService
+  const mockSignals = { record: jest.fn().mockResolvedValue(undefined) }
 
   const validObjectIdStr = '507f1f77bcf86cd799439011'
   const mockApartmentId = new ObjectId().toString()
@@ -132,6 +134,10 @@ describe('BookingsService', () => {
           provide: NotificationsService,
           useValue: mockNotificationsService,
         },
+        {
+          provide: RecommendationSignalService,
+          useValue: mockSignals,
+        },
       ],
     }).compile()
 
@@ -167,6 +173,35 @@ describe('BookingsService', () => {
         'BOOKING',
         expect.any(Object)
       )
+    })
+
+    it('ghi tín hiệu đặt lịch cho gợi ý căn hộ và không chờ nó [uc_search_apartment]', async () => {
+      mockSignals.record.mockClear()
+      mockSignals.record.mockReturnValueOnce(new Promise(() => undefined))
+      await expect(
+        service.create(mockTenantId, {
+          apartmentId: mockApartmentId,
+          visitAt: FUTURE_VISIT_AT,
+          method: 'onsite',
+        })
+      ).resolves.toBeDefined()
+      expect(mockSignals.record).toHaveBeenCalledWith(
+        mockTenantId,
+        mockApartmentId,
+        'booking'
+      )
+    })
+
+    it('khách vãng lai không tạo tín hiệu gợi ý', async () => {
+      mockSignals.record.mockClear()
+      await service.create(null, {
+        apartmentId: mockApartmentId,
+        visitAt: FUTURE_VISIT_AT,
+        method: 'video',
+        tenantName: 'Khách Vãng Lai B',
+        tenantPhone: '0987654321',
+      })
+      expect(mockSignals.record).not.toHaveBeenCalled()
     })
 
     it('Guest flow: Khách vãng lai chưa đăng nhập có cung cấp Tên và SĐT', async () => {

@@ -28,6 +28,7 @@ import { ApartmentInsightsController } from './insights/controllers/apartment-in
 import { Contract } from '../contracts/schemas/contract.schema'
 import { SafetyReportsService } from './insights/services/safety-reports.service'
 import { RecommendationsService } from './recommendations/services/recommendations.service'
+import { RecommendationSignalService } from './recommendations/services/recommendation-signal.service'
 import { RecommendationConfigService } from './recommendations/services/recommendation-config.service'
 import { NaiveBayesEngine } from './recommendations/engine/naive-bayes.engine'
 import { ApartmentsController } from './controllers/apartments.controller'
@@ -74,6 +75,7 @@ import { ApartmentReviewsController } from './controllers/apartment-reviews.cont
     ApartmentInsightsService,
     SafetyReportsService,
     RecommendationsService,
+    RecommendationSignalService,
     NaiveBayesEngine,
     RecommendationConfigService,
   ],
@@ -101,6 +103,7 @@ import { ApartmentReviewsController } from './controllers/apartment-reviews.cont
     ApartmentInsightsService,
     SafetyReportsService,
     RecommendationsService,
+    RecommendationSignalService,
     NaiveBayesEngine,
     RecommendationConfigService,
   ],

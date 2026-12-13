@@ -56,6 +56,8 @@ export const LEGACY_LOG_FIELDS: Record<ActivityLogKind, readonly string[]> = {
     'requiresParking',
     'rentedApartmentId',
     'satisfactionScore',
+    'userId',
+    'action',
     'createdAt',
   ],
   blockchain: [

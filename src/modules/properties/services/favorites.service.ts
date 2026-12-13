@@ -5,6 +5,7 @@ import { ObjectId } from 'mongodb'
 import { FavoriteApartment } from '../schemas/favorite-apartment.schema'
 import { Apartment } from '../schemas/apartment.schema'
 import { PaginationQueryDto } from '../../../common/dto/pagination-query.dto'
+import { RecommendationSignalService } from '../recommendations/services/recommendation-signal.service'
 
 export interface SyncFavoritesResult {
   syncedCount: number
@@ -19,7 +20,8 @@ export class FavoritesService {
     @InjectRepository(FavoriteApartment)
     private readonly favoriteRepository: Repository<FavoriteApartment>,
     @InjectRepository(Apartment)
-    private readonly apartmentRepository: Repository<Apartment>
+    private readonly apartmentRepository: Repository<Apartment>,
+    private readonly recommendationSignals: RecommendationSignalService
   ) {}
 
   /**
@@ -141,6 +143,8 @@ export class FavoritesService {
           apartmentId,
         })
         await this.favoriteRepository.save(favorite)
+        // Tín hiệu ngầm cho gợi ý căn hộ; không chặn luồng chính
+        void this.recommendationSignals.record(userId, apartmentId, 'favorite')
       } catch (error: unknown) {
         const err = error as { code?: number; message?: string }
         if (err?.code !== 11000 && !err?.message?.includes?.('11000')) {

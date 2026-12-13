@@ -13,6 +13,7 @@ import { Booking } from '../schemas/booking.schema'
 import { Apartment } from '../../properties/schemas/apartment.schema'
 import { User } from '../../users/schemas/user.schema'
 import { NotificationsService } from '../../notifications/services/notifications.service'
+import { RecommendationSignalService } from '../../properties/recommendations/services/recommendation-signal.service'
 import { CreateBookingDto } from '../dto/create-booking.dto'
 import {
   type ListingClosedReason,
@@ -84,7 +85,8 @@ export class BookingsService {
     private readonly apartmentRepository: Repository<Apartment>,
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
-    private readonly notificationsService: NotificationsService
+    private readonly notificationsService: NotificationsService,
+    private readonly recommendationSignals: RecommendationSignalService
   ) {}
 
   /**
@@ -316,6 +318,10 @@ export class BookingsService {
     this.logger.log(
       `Booking created: ${String(saved._id)} for apartment ${dto.apartmentId}`
     )
+    // Tín hiệu ngầm cho gợi ý căn hộ; không chặn luồng chính
+    if (tenantId) {
+      void this.recommendationSignals.record(tenantId, apartmentId, 'booking')
+    }
 
     // Gửi thông báo đến chủ nhà
     try {

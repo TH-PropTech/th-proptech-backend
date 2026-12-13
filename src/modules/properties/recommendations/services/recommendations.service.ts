@@ -1,4 +1,9 @@
-import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common'
+import {
+  Injectable,
+  Logger,
+  OnApplicationBootstrap,
+  OnModuleDestroy,
+} from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import { ApartmentsService } from '../../services/apartments.service'
@@ -10,6 +15,8 @@ import {
   FeedbackResponse,
   SyncResponse,
   RecommendationLocation,
+  PersonalRecommendations,
+  PersonalRecommendationItem,
 } from '../interfaces/recommendation.interface'
 import { NaiveBayesEngine } from '../engine/naive-bayes.engine'
 import type { RecommendationHistory } from '../../../activity-log/schemas/activity-log.schema'
@@ -21,13 +28,39 @@ import {
   TrainingRecord,
   UserProfile,
   EngineConfig,
+  RecommendationOutput,
 } from '../engine/naive-bayes.types'
 import { RecommendationConfigService } from './recommendation-config.service'
+import { User, type RentalNeeds } from '../../../users/schemas/user.schema'
+import { ObjectId } from 'mongodb'
+
+/** Giả định tiền thuê chiếm 30% thu nhập: thu nhập ước tính = ngân sách / 0,3. */
+export const BUDGET_TO_INCOME_RATIO = 0.3
+/** Trần giá thuê ở lần gợi ý đầu, theo bội số ngân sách. */
+export const RENT_CAP_STRICT = 1.2
+/** Trần giá thuê khi nới điều kiện. */
+export const RENT_CAP_RELAXED = 1.5
+const MAX_REASON_TAGS = 2
+/** Cửa sổ gộp các lần huấn luyện lại do tín hiệu ngầm. */
+export const RETRAIN_DEBOUNCE_MS = 30_000
+
+/** Tuổi tròn năm tính đến ngày `now`. */
+export function ageFromBirthDate(birth: Date, now: Date = new Date()): number {
+  let age = now.getFullYear() - birth.getFullYear()
+  const beforeBirthday =
+    now.getMonth() < birth.getMonth() ||
+    (now.getMonth() === birth.getMonth() && now.getDate() < birth.getDate())
+  if (beforeBirthday) age -= 1
+  return age
+}
 
 @Injectable()
-export class RecommendationsService implements OnApplicationBootstrap {
+export class RecommendationsService
+  implements OnApplicationBootstrap, OnModuleDestroy
+{
   private readonly logger = new Logger(RecommendationsService.name)
   private isModelTrained = false
+  private retrainTimer: ReturnType<typeof setTimeout> | null = null
 
   /** Tập huấn luyện: facade trên `activity_logs` với kind 'recommendation' (không lẫn log khác). */
   private readonly historyRepository: KindScopedActivityLogRepository<RecommendationHistory>
@@ -37,7 +70,9 @@ export class RecommendationsService implements OnApplicationBootstrap {
     activityLogRepository: Repository<ActivityLog>,
     private readonly apartmentsService: ApartmentsService,
     private readonly nbEngine: NaiveBayesEngine,
-    private readonly configService: RecommendationConfigService
+    private readonly configService: RecommendationConfigService,
+    @InjectRepository(User)
+    private readonly userRepository: Repository<User>
   ) {
     this.historyRepository = new KindScopedActivityLogRepository(
       activityLogRepository,
@@ -56,6 +91,27 @@ export class RecommendationsService implements OnApplicationBootstrap {
         `Failed to initialize recommendation model on bootstrap: ${msg}`
       )
     }
+  }
+
+  onModuleDestroy(): void {
+    if (this.retrainTimer) clearTimeout(this.retrainTimer)
+    this.retrainTimer = null
+  }
+
+  /**
+   * Hẹn huấn luyện lại sau RETRAIN_DEBOUNCE_MS. Các lần gọi trong lúc đang chờ
+   * gộp vào cùng một lần, nên mô hình train lại tối đa một lần mỗi cửa sổ.
+   */
+  scheduleRetrain(): void {
+    if (this.retrainTimer) return
+    this.retrainTimer = setTimeout(() => {
+      this.retrainTimer = null
+      this.retrainModel().catch((error: unknown) => {
+        const msg = error instanceof Error ? error.message : String(error)
+        this.logger.warn(`Scheduled retrain failed: ${msg}`)
+      })
+    }, RETRAIN_DEBOUNCE_MS)
+    this.retrainTimer.unref?.()
   }
 
   /**
@@ -100,6 +156,7 @@ export class RecommendationsService implements OnApplicationBootstrap {
       has_parking: hasParking,
       image_url:
         (apt.gallery && apt.gallery.length > 0 ? apt.gallery[0] : '') || '',
+      ...(apt.landlordId ? { landlord_id: String(apt.landlordId) } : {}),
     }
   }
 
@@ -208,6 +265,71 @@ export class RecommendationsService implements OnApplicationBootstrap {
   }
 
   /**
+   * Gợi ý cá nhân theo nhu cầu thuê đã lưu của người dùng [uc_search_apartment].
+   * Lần đầu lọc theo trần ngân sách x RENT_CAP_STRICT; không có căn nào thì nới
+   * lên RENT_CAP_RELAXED (relaxed = true). Không gợi ý căn do chính người dùng đăng.
+   */
+  async recommendForUser(
+    userId: string,
+    limit = 6
+  ): Promise<PersonalRecommendations> {
+    const user = ObjectId.isValid(userId)
+      ? await this.userRepository.findOne({
+          where: { _id: new ObjectId(userId) },
+        })
+      : null
+    const needs = user?.rentalNeeds
+    if (!needs) return { hasNeeds: false, relaxed: false, items: [] }
+
+    if (!this.isModelTrained) {
+      await this.retrainModel()
+    }
+
+    const age = user.dateOfBirth
+      ? ageFromBirthDate(new Date(user.dateOfBirth))
+      : this.nbEngine.getDefaultAge()
+    const profile: UserProfile = {
+      age,
+      income: Math.round(needs.monthlyBudget / BUDGET_TO_INCOME_RATIO),
+      preferred_district: needs.ward,
+      preferred_city: needs.city,
+      rooms: needs.bedrooms,
+      has_gym: needs.needsGym,
+      has_parking: needs.needsParking,
+    }
+    const run = (cap: number): RecommendationOutput[] =>
+      this.nbEngine.recommend(profile, limit, {
+        maxRent: needs.monthlyBudget * cap,
+        excludeLandlordId: userId,
+      })
+
+    let relaxed = false
+    let results = run(RENT_CAP_STRICT)
+    if (results.length === 0) {
+      relaxed = true
+      results = run(RENT_CAP_RELAXED)
+    }
+
+    return {
+      hasNeeds: true,
+      relaxed,
+      items: results.map(
+        (rec): PersonalRecommendationItem => ({
+          id: rec.id,
+          name: rec.name,
+          district: rec.district,
+          city: rec.city,
+          ward: rec.ward,
+          rent_price: rec.rent_price,
+          rooms: rec.rooms,
+          ...(rec.image_url ? { image_url: rec.image_url } : {}),
+          reasons: toReasonTags(rec, needs),
+        })
+      ),
+    }
+  }
+
+  /**
    * Records user feedback and performs online learning.
    */
   async feedback(dto: FeedbackDto): Promise<FeedbackResponse> {
@@ -288,4 +410,39 @@ export class RecommendationsService implements OnApplicationBootstrap {
       apartments_loaded: apartmentCount,
     }
   }
+}
+
+/**
+ * Lý do gợi ý bằng ngôn ngữ thường, tính từ dữ liệu căn và nhu cầu đã lưu.
+ * Lấy tối đa 2 nhãn theo thứ tự ưu tiên cố định.
+ */
+export function toReasonTags(
+  rec: {
+    rent_price: number
+    rooms: number
+    ward: string
+    district: string
+    has_gym: boolean
+    has_parking: boolean
+  },
+  needs: Pick<
+    RentalNeeds,
+    'monthlyBudget' | 'ward' | 'bedrooms' | 'needsGym' | 'needsParking'
+  >
+): string[] {
+  const wantedWard = NaiveBayesEngine.normalizePlace(needs.ward)
+  const aptArea = NaiveBayesEngine.normalizePlace(
+    rec.ward || rec.district.split(',')[0]
+  )
+  const candidates: Array<[boolean, string]> = [
+    [rec.rent_price <= needs.monthlyBudget, 'Trong ngân sách'],
+    [wantedWard !== '' && wantedWard === aptArea, 'Đúng khu vực'],
+    [rec.rooms >= needs.bedrooms, 'Đủ số phòng'],
+    [needs.needsParking && rec.has_parking, 'Có chỗ đỗ xe'],
+    [needs.needsGym && rec.has_gym, 'Có phòng gym'],
+  ]
+  return candidates
+    .filter(([ok]) => ok)
+    .map(([, label]) => label)
+    .slice(0, MAX_REASON_TAGS)
 }

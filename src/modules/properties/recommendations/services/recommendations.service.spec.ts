@@ -1,6 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
-import { RecommendationsService } from './recommendations.service'
+import {
+  RecommendationsService,
+  ageFromBirthDate,
+  toReasonTags,
+} from './recommendations.service'
+import { User, type RentalNeeds } from '../../../users/schemas/user.schema'
 import { NaiveBayesEngine } from '../engine/naive-bayes.engine'
 import { ApartmentsService } from '../../services/apartments.service'
 import { RecommendationHistory } from '../../../activity-log/schemas/activity-log.schema'
@@ -28,6 +33,7 @@ describe('RecommendationsService', () => {
     updateConfig: jest.Mock
   }
   let nbEngine: NaiveBayesEngine
+  let mockUserRepo: { findOne: jest.Mock }
 
   const mockApartments: Apartment[] = [
     {
@@ -148,6 +154,7 @@ describe('RecommendationsService', () => {
     }
 
     nbEngine = new NaiveBayesEngine()
+    mockUserRepo = { findOne: jest.fn().mockResolvedValue(null) }
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -167,6 +174,10 @@ describe('RecommendationsService', () => {
         {
           provide: RecommendationConfigService,
           useValue: mockConfigService,
+        },
+        {
+          provide: getRepositoryToken(User),
+          useValue: mockUserRepo,
         },
       ],
     }).compile()
@@ -314,6 +325,149 @@ describe('RecommendationsService', () => {
       expect(nbEngine.getConfig().alpha).toBe(1.0)
       expect(nbEngine.getConfig().nbWeight).toBe(0.5)
       expect(nbEngine.getConfig().ruleWeight).toBe(0.5)
+    })
+  })
+
+  describe('recommendForUser [uc_search_apartment]', () => {
+    const userId = new ObjectId().toString()
+    const needs = (monthlyBudget: number): RentalNeeds => ({
+      monthlyBudget,
+      city: 'TP.HCM',
+      ward: '',
+      bedrooms: 2,
+      needsGym: false,
+      needsParking: true,
+      updatedAt: new Date(),
+    })
+    const withUser = (user: Partial<User>): jest.Mock =>
+      mockUserRepo.findOne.mockResolvedValue({
+        _id: new ObjectId(userId),
+        ...user,
+      })
+
+    it('returns hasNeeds=false when the user has not saved needs', async () => {
+      withUser({})
+      await expect(service.recommendForUser(userId)).resolves.toEqual({
+        hasNeeds: false,
+        relaxed: false,
+        items: [],
+      })
+    })
+
+    it('returns hasNeeds=false for an unknown user id', async () => {
+      await expect(service.recommendForUser('bad-id')).resolves.toEqual({
+        hasNeeds: false,
+        relaxed: false,
+        items: [],
+      })
+    })
+
+    it('filters by budget x1.2 first and maps items without score fields', async () => {
+      withUser({ rentalNeeds: needs(14_000_000) })
+      const res = await service.recommendForUser(userId)
+      expect(res.hasNeeds).toBe(true)
+      expect(res.relaxed).toBe(false)
+      expect(res.items.map(i => i.id)).toEqual(['60d5ec4b8f72a43b64f78e42'])
+      const item = res.items[0] as unknown as Record<string, unknown>
+      expect(item).not.toHaveProperty('match_score')
+      expect(item).not.toHaveProperty('confidence')
+      expect(item).not.toHaveProperty('contributions')
+      expect(item.reasons).toEqual(['Đủ số phòng', 'Có chỗ đỗ xe'])
+    })
+
+    it('relaxes the cap to budget x1.5 when nothing matches', async () => {
+      withUser({ rentalNeeds: needs(12_000_000) })
+      const res = await service.recommendForUser(userId)
+      expect(res.relaxed).toBe(true)
+      expect(res.items).toHaveLength(2)
+    })
+
+    it('returns empty items with relaxed=true when nothing matches even after relaxing', async () => {
+      withUser({ rentalNeeds: needs(5_000_000) })
+      await expect(service.recommendForUser(userId)).resolves.toEqual({
+        hasNeeds: true,
+        relaxed: true,
+        items: [],
+      })
+    })
+
+    it('never recommends listings owned by the user', async () => {
+      mockApartmentsService.findAll.mockResolvedValue(
+        mockApartments.map(a =>
+          String(a._id) === '60d5ec4b8f72a43b64f78e42'
+            ? { ...a, landlordId: userId }
+            : a
+        )
+      )
+      withUser({ rentalNeeds: needs(20_000_000) })
+      const res = await service.recommendForUser(userId)
+      expect(res.items.map(i => i.id)).toEqual(['60d5ec4b8f72a43b64f78e41'])
+    })
+
+    it('uses age from dateOfBirth and the trained default age otherwise', async () => {
+      const spy = jest.spyOn(nbEngine, 'recommend')
+      withUser({
+        rentalNeeds: needs(20_000_000),
+        dateOfBirth: new Date('1996-01-01'),
+      })
+      await service.recommendForUser(userId)
+      const ageWithDob = (spy.mock.calls[0]?.[0] as { age: number }).age
+      expect(ageWithDob).toBe(ageFromBirthDate(new Date('1996-01-01')))
+
+      spy.mockClear()
+      withUser({ rentalNeeds: needs(20_000_000) })
+      await service.recommendForUser(userId)
+      const call = spy.mock.calls[0] as unknown as [
+        { age: number; income: number },
+        number,
+        { maxRent: number; excludeLandlordId: string },
+      ]
+      expect(call[0].age).toBe(28)
+      expect(call[0].income).toBe(Math.round(20_000_000 / 0.3))
+      expect(call[2]).toEqual({
+        maxRent: 24_000_000,
+        excludeLandlordId: userId,
+      })
+    })
+  })
+
+  describe('reason tags & age helpers', () => {
+    const base = {
+      rent_price: 5_000_000,
+      rooms: 1,
+      ward: 'Phường Bến Nghé',
+      district: 'Phường Bến Nghé, TP.HCM',
+      has_gym: false,
+      has_parking: false,
+    }
+    const wants = {
+      monthlyBudget: 6_000_000,
+      ward: 'Phường Bến Nghé',
+      bedrooms: 2,
+      needsGym: false,
+      needsParking: false,
+    }
+
+    it('prioritises budget then area', () => {
+      expect(toReasonTags(base, wants)).toEqual([
+        'Trong ngân sách',
+        'Đúng khu vực',
+      ])
+    })
+
+    it('returns no tags when nothing applies', () => {
+      expect(
+        toReasonTags(
+          { ...base, rent_price: 9_000_000, ward: 'Phường Khác' },
+          wants
+        )
+      ).toEqual([])
+    })
+
+    it('computes age before and after the birthday', () => {
+      const now = new Date('2026-12-13')
+      expect(ageFromBirthDate(new Date('2000-05-01'), now)).toBe(26)
+      expect(ageFromBirthDate(new Date('2000-12-20'), now)).toBe(25)
     })
   })
 })

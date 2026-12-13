@@ -99,6 +99,29 @@ describe('legacy log mappers', () => {
     })
   })
 
+  it('keeps userId and action of implicit recommendation signals', () => {
+    const row = {
+      _id: id,
+      kind: 'recommendation',
+      userAge: 26,
+      userIncome: 20_000_000,
+      preferredDistrict: 'Phường Bến Nghé',
+      preferredBedrooms: 1,
+      requiresGym: 0,
+      requiresParking: 1,
+      rentedApartmentId: 'a-2',
+      userId: 'u-1',
+      action: 'favorite',
+      createdAt: new Date(12),
+    } as unknown as ActivityLog
+
+    expect(toRecommendationHistory(row)).toMatchObject({
+      userId: 'u-1',
+      action: 'favorite',
+      rentedApartmentId: 'a-2',
+    })
+  })
+
   it('keeps ai-consultation fields and a null userId', () => {
     const row = {
       ...base,
