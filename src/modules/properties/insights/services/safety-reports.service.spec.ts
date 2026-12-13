@@ -77,6 +77,7 @@ describe('SafetyReportsService', () => {
   }
   const apartmentsService = {
     updateStatus: jest.fn().mockResolvedValue(undefined),
+    findOne: jest.fn().mockResolvedValue({ landlordId: 'landlord-1' }),
   }
   let service: SafetyReportsService
 
@@ -95,6 +96,30 @@ describe('SafetyReportsService', () => {
       notificationsService as unknown as NotificationsService,
       apartmentsService as unknown as ApartmentsService
     )
+  })
+
+  it('rejects a landlord reporting their own listing', async () => {
+    await expect(
+      service.createReport('landlord-1', 'landlord', {
+        targetType: 'listing',
+        targetId: new ObjectId().toString(),
+        category: 'fake_listing',
+        description: 'Reporting my own listing by mistake.',
+      })
+    ).rejects.toThrow('Bạn không thể báo cáo tin đăng của chính mình')
+    expect(repository.save).not.toHaveBeenCalled()
+  })
+
+  it('rejects a user reporting themselves', async () => {
+    await expect(
+      service.createReport('tenant-1', 'tenant', {
+        targetType: 'user',
+        targetId: 'tenant-1',
+        category: 'harassment',
+        description: 'Reporting my own account.',
+      })
+    ).rejects.toThrow('Bạn không thể báo cáo chính mình')
+    expect(repository.save).not.toHaveBeenCalled()
   })
 
   it('assigns category risk, persists the report, and notifies staff', async () => {
