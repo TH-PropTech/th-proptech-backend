@@ -127,15 +127,13 @@ async function main() {
       if (res.modifiedCount !== 1) continue
       cancelled++
       if (!ObjectId.isValid(c.propertyId)) continue
-      await db
-        .collection('apartments')
-        .updateOne(
-          {
-            _id: new ObjectId(c.propertyId),
-            'rentalReservation.contractId': id,
-          },
-          { $set: { rentalReservation: null } }
-        )
+      await db.collection('apartments').updateOne(
+        {
+          _id: new ObjectId(c.propertyId),
+          'rentalReservation.contractId': id,
+        },
+        { $set: { rentalReservation: null } }
+      )
     }
     if (!TITLE && !IDS?.length)
       console.log('\nChọn hợp đồng bằng --title=<regex> hoặc --ids=<id,...>.')
