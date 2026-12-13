@@ -16,6 +16,7 @@ import { BookingsService } from '../../bookings/services/bookings.service'
 import { PlatformFeesService } from '../../payments/services/platform-fees.service'
 import { UnprocessableEntityException } from '@nestjs/common'
 import { ApartmentsService } from '../../properties/services/apartments.service'
+import { RecommendationSignalService } from '../../properties/recommendations/services/recommendation-signal.service'
 import { assertWithinApartmentOccupantLimit } from '../utils/occupant-limit.util'
 import type { RentalPackageRecord } from '../../properties/utils/rental-package.util'
 import { ContractsService } from '../../contracts/services/contracts.service'
@@ -95,7 +96,9 @@ export class RentalApplicationsService {
     private readonly transactionEventService?: RentalTransactionEventService,
     @Optional()
     @InjectRepository(User)
-    private readonly userRepository?: Repository<User>
+    private readonly userRepository?: Repository<User>,
+    @Optional()
+    private readonly recommendationSignals?: RecommendationSignalService
   ) {}
 
   private resolvePlatformFeesService(): PlatformFeesService | undefined {
@@ -515,6 +518,12 @@ export class RentalApplicationsService {
       `Một khách thuê vừa gửi hồ sơ thuê căn hộ "${listingSnapshot.title}". Vui lòng xem và phản hồi.`,
       'rental-application-submitted',
       { applicationId: created._id.toHexString() }
+    )
+    // Tín hiệu ngầm cho gợi ý căn hộ; không chặn luồng chính
+    void this.recommendationSignals?.record(
+      tenantId,
+      dto.apartmentId,
+      'application'
     )
     return this.withContractHandoff(this.withFeeVisibility(created, 'tenant'))
   }

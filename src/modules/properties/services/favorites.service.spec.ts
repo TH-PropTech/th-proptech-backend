@@ -10,6 +10,7 @@ describe('FavoritesService', () => {
   let service: FavoritesService
   let favoriteRepository: jest.Mocked<Repository<FavoriteApartment>>
   let apartmentRepository: jest.Mocked<Repository<Apartment>>
+  let signals: { record: jest.Mock }
 
   beforeEach(() => {
     favoriteRepository = {
@@ -25,7 +26,12 @@ describe('FavoritesService', () => {
       findOne: jest.fn(),
     } as unknown as jest.Mocked<Repository<Apartment>>
 
-    service = new FavoritesService(favoriteRepository, apartmentRepository)
+    signals = { record: jest.fn().mockResolvedValue(undefined) }
+    service = new FavoritesService(
+      favoriteRepository,
+      apartmentRepository,
+      signals as never
+    )
   })
 
   describe('getFavorites', () => {
@@ -142,6 +148,24 @@ describe('FavoritesService', () => {
       expect(favoriteRepository.save).toHaveBeenCalled()
     })
 
+    it('records a favorite signal for recommendations [uc_search_apartment]', async () => {
+      favoriteRepository.findOne.mockResolvedValue(null)
+      await service.addFavorite(userId, apartmentId)
+      expect(signals.record).toHaveBeenCalledWith(
+        userId,
+        apartmentId,
+        'favorite'
+      )
+    })
+
+    it('does not wait for the recommendation signal', async () => {
+      favoriteRepository.findOne.mockResolvedValue(null)
+      signals.record.mockReturnValue(new Promise(() => undefined))
+      await expect(service.addFavorite(userId, apartmentId)).resolves.toEqual({
+        isFavorite: true,
+      })
+    })
+
     it('does not save duplicate if already exists', async () => {
       const existing: FavoriteApartment = {
         _id: new ObjectId(),
@@ -157,6 +181,7 @@ describe('FavoritesService', () => {
       expect(result).toEqual({ isFavorite: true })
       expect(favoriteRepository.create).not.toHaveBeenCalled()
       expect(favoriteRepository.save).not.toHaveBeenCalled()
+      expect(signals.record).not.toHaveBeenCalled()
     })
 
     it('handles duplicate key error gracefully', async () => {

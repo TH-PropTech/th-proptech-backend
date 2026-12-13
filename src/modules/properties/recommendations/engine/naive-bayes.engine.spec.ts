@@ -587,4 +587,53 @@ describe('NaiveBayesEngine', () => {
       expect(results.every(r => r.contributions.location === 100)).toBe(true)
     })
   })
+
+  describe('Recommend options & default age [uc_search_apartment]', () => {
+    const baseProfile: UserProfile = {
+      age: 28,
+      income: 100_000_000,
+      preferred_district: '',
+      rooms: 2,
+      has_gym: false,
+      has_parking: false,
+    }
+
+    it('maxRent replaces the 50% income cap', () => {
+      engine.train(mockApartments, mockHistory)
+      const ids = engine
+        .recommend(baseProfile, 5, { maxRent: 16_000_000 })
+        .map(r => r.id)
+      expect(ids).toContain('b2')
+      expect(ids).toContain('b3')
+      expect(ids).not.toContain('b1')
+    })
+
+    it('excludeLandlordId removes listings of that landlord', () => {
+      const owned = mockApartments.map(a =>
+        a.id === 'b3' ? { ...a, landlord_id: 'u1' } : a
+      )
+      engine.train(owned, mockHistory)
+      const ids = engine
+        .recommend(baseProfile, 5, { excludeLandlordId: 'u1' })
+        .map(r => r.id)
+      expect(ids).not.toContain('b3')
+      expect(ids.length).toBe(2)
+    })
+
+    it('without options keeps the 50% income cap', () => {
+      engine.train(mockApartments, mockHistory)
+      const ids = engine
+        .recommend({ ...baseProfile, income: 33_000_000 })
+        .map(r => r.id)
+      expect(ids).toEqual(expect.arrayContaining(['b2', 'b3']))
+      expect(ids).not.toContain('b1')
+    })
+
+    it('getDefaultAge is the history mean, or 28 without history', () => {
+      engine.train(mockApartments, mockHistory)
+      expect(engine.getDefaultAge()).toBe(27)
+      engine.train(mockApartments, [])
+      expect(engine.getDefaultAge()).toBe(28)
+    })
+  })
 })

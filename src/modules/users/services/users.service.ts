@@ -16,6 +16,7 @@ import {
 } from '../schemas/user.schema'
 import { UpdateUserProfileDto } from '../dto/update-user-profile.dto'
 import { NotificationPreferencesDto } from '../dto/notification-preferences.dto'
+import { RentalNeedsDto, UpdateRentalNeedsDto } from '../dto/rental-needs.dto'
 import { CreateStaffUserDto } from '../dto/create-staff-user.dto'
 import { QueryUsersDto } from '../dto/query-users.dto'
 import {
@@ -182,6 +183,48 @@ export class UsersService {
     })
 
     return preferences
+  }
+
+  /** Nhu cầu thuê đã lưu; `null` khi người dùng chưa từng lưu. */
+  async getRentalNeeds(userId: string): Promise<RentalNeedsDto | null> {
+    const user = await this.findUserOrThrow(userId)
+    const needs = user.rentalNeeds
+    if (!needs) return null
+    return { ...needs, updatedAt: new Date(needs.updatedAt).toISOString() }
+  }
+
+  /**
+   * Thay toàn bộ nhu cầu thuê bằng dữ liệu mới (ghi đè, không merge).
+   * Chỉ chạm cột `rentalNeeds`, không đổi `preferences` hay tùy chọn thông báo.
+   */
+  async updateRentalNeeds(
+    userId: string,
+    dto: UpdateRentalNeedsDto
+  ): Promise<RentalNeedsDto> {
+    const user = await this.findUserOrThrow(userId)
+    const updatedAt = new Date()
+    const rentalNeeds = {
+      monthlyBudget: dto.monthlyBudget,
+      city: dto.city.trim(),
+      ward: dto.ward.trim(),
+      bedrooms: dto.bedrooms,
+      needsGym: dto.needsGym,
+      needsParking: dto.needsParking,
+      updatedAt,
+    }
+    await this.userRepository.update(user._id, { rentalNeeds, updatedAt })
+    return { ...rentalNeeds, updatedAt: updatedAt.toISOString() }
+  }
+
+  private async findUserOrThrow(userId: string): Promise<User> {
+    if (!ObjectId.isValid(userId)) {
+      throw new NotFoundException('Tài khoản không tồn tại')
+    }
+    const user = await this.userRepository.findOne({
+      where: { _id: new ObjectId(userId) },
+    })
+    if (!user) throw new NotFoundException('Tài khoản không tồn tại')
+    return user
   }
 
   async getUserSessions(

@@ -7,6 +7,7 @@ import {
   ApartmentModelParams,
   RecommendationContributions,
   EngineConfig,
+  RecommendOptions,
 } from './naive-bayes.types'
 
 /**
@@ -25,6 +26,9 @@ import {
  * 3. 'weighted': Feature-weighted NB using Mutual Information
  * 4. 'map-weighted': MAP Bayesian + Mutual Information feature weighting
  */
+/** Tuổi mặc định khi chưa có dữ liệu huấn luyện. */
+const FALLBACK_AGE = 28
+
 @Injectable()
 export class NaiveBayesEngine {
   private readonly logger = new Logger(NaiveBayesEngine.name)
@@ -104,6 +108,13 @@ export class NaiveBayesEngine {
   private readonly parkingVocabSize = 2
 
   private isTrained = false
+  /** Tuổi trung bình trong dữ liệu huấn luyện (28 khi chưa có). */
+  private defaultAge = FALLBACK_AGE
+
+  /** Tuổi dùng khi người dùng không có ngày sinh. */
+  public getDefaultAge(): number {
+    return this.defaultAge
+  }
 
   public isNeighbor(d1?: string, d2?: string): boolean {
     if (!d1 || !d2) return false
@@ -194,6 +205,12 @@ export class NaiveBayesEngine {
     }
 
     const totalRecords = history.length
+    this.defaultAge =
+      totalRecords > 0
+        ? Math.round(
+            history.reduce((sum, r) => sum + r.user_age, 0) / totalRecords
+          )
+        : FALLBACK_AGE
     const apartmentIds = Array.from(new Set(apartments.map(b => b.id)))
     const numApartments = apartmentIds.length
 
@@ -481,7 +498,8 @@ export class NaiveBayesEngine {
 
   public recommend(
     userProfile: UserProfile,
-    limit = 5
+    limit = 5,
+    options: RecommendOptions = {}
   ): RecommendationOutput[] {
     if (!this.isTrained || this.apartments.length === 0) {
       this.logger.warn('Recommender called without being trained.')
@@ -506,10 +524,18 @@ export class NaiveBayesEngine {
     // Khóa khu vực cho NB: phường nếu có, không thì Tỉnh/Thành (khớp cách lưu feedback)
     const nbAreaKey = prefDistrict || (prefCity || '').trim()
 
-    // Lọc cứng: vượt 50% thu nhập, hoặc khác Tỉnh/Thành đã chọn
+    // Lọc cứng: vượt trần giá (mặc định 50% thu nhập), khác Tỉnh/Thành đã
+    // chọn, hoặc do chính người xem đăng tin
+    const maxRent = options.maxRent ?? userIncome * 0.5
     const validApartments = this.apartments.filter(b => {
       const rent = Number(b.rent_price)
-      if (rent > userIncome * 0.5) return false
+      if (rent > maxRent) return false
+      if (
+        options.excludeLandlordId &&
+        b.landlord_id === options.excludeLandlordId
+      ) {
+        return false
+      }
       if (prefCityN && NaiveBayesEngine.normalizePlace(b.city) !== prefCityN) {
         return false
       }

@@ -32,6 +32,8 @@ export interface ApartmentRecord {
   has_gym: number // 0 | 1
   has_parking: number // 0 | 1
   image_url: string
+  /** Chủ nhà đăng tin; dùng để không gợi ý căn của chính người xem. */
+  landlord_id?: string
 }
 
 /** A single training record from rental history. */
@@ -70,6 +72,14 @@ export interface ApartmentModelParams {
     gym: CategoricalStats
     parking: CategoricalStats
   }
+}
+
+/** Tùy chọn lọc cứng thêm cho một lần gợi ý. */
+export interface RecommendOptions {
+  /** Trần giá thuê; khi có, thay cho mặc định 50% thu nhập. */
+  maxRent?: number
+  /** Bỏ các căn do người dùng này đăng tin. */
+  excludeLandlordId?: string
 }
 
 /** User profile input for the recommendation engine. */

@@ -4,6 +4,7 @@ import { UsersController } from './users.controller'
 import { UsersService } from '../services/users.service'
 import { UpdateUserProfileDto } from '../dto/update-user-profile.dto'
 import { NotificationPreferencesDto } from '../dto/notification-preferences.dto'
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard'
 
 function userWithDevices(): Record<string, unknown> {
   return {
@@ -346,4 +347,63 @@ describe('UsersController PATCH /users/:id/role', () => {
       )
     })
   })
+})
+
+describe('UsersController rental needs [uc_search_apartment]', () => {
+  const userId = new ObjectId().toString()
+  const needs = {
+    monthlyBudget: 6000000,
+    city: 'Thành phố Hồ Chí Minh',
+    ward: '',
+    bedrooms: 2,
+    needsGym: false,
+    needsParking: true,
+  }
+  let mockUsersService: {
+    getRentalNeeds: jest.Mock
+    updateRentalNeeds: jest.Mock
+  }
+  let controller: UsersController
+
+  beforeEach(() => {
+    mockUsersService = {
+      getRentalNeeds: jest.fn(),
+      updateRentalNeeds: jest.fn(),
+    }
+    controller = new UsersController(
+      {} as never,
+      mockUsersService as unknown as UsersService
+    )
+  })
+
+  it('GET returns null when the user has not saved needs', async () => {
+    mockUsersService.getRentalNeeds.mockResolvedValue(null)
+    await expect(
+      controller.getRentalNeeds({ user: { _id: userId } })
+    ).resolves.toBeNull()
+    expect(mockUsersService.getRentalNeeds).toHaveBeenCalledWith(userId)
+  })
+
+  it('PUT saves and returns the new needs', async () => {
+    const saved = { ...needs, updatedAt: '2026-12-13T08:00:00.000Z' }
+    mockUsersService.updateRentalNeeds.mockResolvedValue(saved)
+    await expect(
+      controller.updateRentalNeeds({ user: { _id: userId } }, needs)
+    ).resolves.toEqual(saved)
+    expect(mockUsersService.updateRentalNeeds).toHaveBeenCalledWith(
+      userId,
+      needs
+    )
+  })
+
+  it.each(['getRentalNeeds', 'updateRentalNeeds'] as const)(
+    '%s requires JwtAuthGuard',
+    method => {
+      const guards = Reflect.getMetadata(
+        '__guards__',
+        UsersController.prototype[method]
+      ) as unknown[]
+      expect(guards).toContain(JwtAuthGuard)
+    }
+  )
 })
