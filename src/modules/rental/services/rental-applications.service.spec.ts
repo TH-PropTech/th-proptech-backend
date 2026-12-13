@@ -190,7 +190,7 @@ describe('RentalApplicationsService', () => {
     const withSignals = new RentalApplicationsService(
       repository as unknown as Repository<RentalApplication>,
       apartments as unknown as ApartmentsService,
-      ...(Array(11).fill(undefined) as []),
+      ...(Array(12).fill(undefined) as []),
       signals as never
     )
     apartments.findOne.mockResolvedValue(apartment)
