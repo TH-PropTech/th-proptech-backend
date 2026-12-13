@@ -1490,3 +1490,217 @@ describe('RentalApplicationsService tenant cancel', () => {
     ).rejects.toThrow('APPLICATION_REVISION_STALE')
   })
 })
+
+describe('RentalApplicationsService list enrichment (contractStatus & apartment summary)', () => {
+  const buildService = (opts?: {
+    contracts?: Array<{
+      _id: ObjectId
+      status: string
+      signedByTenant: boolean
+    }>
+    apartmentsList?: Array<{
+      _id: ObjectId
+      title: string
+      gallery?: string[]
+    }>
+  }): {
+    service: RentalApplicationsService
+    repository: { find: jest.Mock }
+    contractsService: { findByUser: jest.Mock }
+    apartmentRepository: { find: jest.Mock }
+  } => {
+    const repository = {
+      find: jest.fn(),
+    }
+    const apartments = { findOne: jest.fn() }
+    const contractsService = {
+      findByUser: jest.fn().mockResolvedValue(opts?.contracts ?? []),
+    }
+    const apartmentRepository = {
+      find: jest.fn().mockResolvedValue(opts?.apartmentsList ?? []),
+    }
+    const userRepository = {
+      find: jest.fn().mockResolvedValue([]),
+    }
+
+    const service = new RentalApplicationsService(
+      repository as unknown as Repository<RentalApplication>,
+      apartments as unknown as ApartmentsService,
+      undefined,
+      undefined,
+      contractsService as never,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      userRepository as never,
+      apartmentRepository as never
+    )
+
+    return { service, repository, contractsService, apartmentRepository }
+  }
+
+  it('returns contractStatus = completed and signedByTenant for ready application, null for pending, and apartmentTitle/apartmentThumbnail', async () => {
+    const completedContractId = new ObjectId()
+    const apt1Id = new ObjectId()
+    const apt2Id = new ObjectId()
+    const { service, repository } = buildService({
+      contracts: [
+        {
+          _id: completedContractId,
+          status: 'completed',
+          signedByTenant: true,
+        },
+      ],
+      apartmentsList: [
+        {
+          _id: apt1Id,
+          title: '151 An Phu Dong',
+          gallery: [
+            'https://cdn.example.com/a1.jpg',
+            'https://cdn.example.com/a2.jpg',
+          ],
+        },
+        {
+          _id: apt2Id,
+          title: 'Sunrise City',
+          gallery: [],
+        },
+      ],
+    })
+
+    repository.find.mockResolvedValue([
+      application({
+        apartmentId: apt1Id.toHexString(),
+        status: 'accepted',
+        provisioningStatus: 'ready',
+        contractId: completedContractId.toHexString(),
+      }),
+      application({
+        apartmentId: apt2Id.toHexString(),
+        status: 'pending',
+        provisioningStatus: 'not-started',
+        contractId: null,
+      }),
+    ])
+
+    const result = await service.getMine('tenant-1', { page: 1, limit: 20 })
+
+    expect(result.items[0]?.contractHandoff).toEqual({
+      state: 'ready',
+      contractId: completedContractId.toHexString(),
+      href: `/contracts/${completedContractId.toHexString()}`,
+      reasonCode: null,
+      contractStatus: 'completed',
+      signedByTenant: true,
+    })
+    expect(result.items[0]?.apartmentTitle).toBe('151 An Phu Dong')
+    expect(result.items[0]?.apartmentThumbnail).toBe(
+      'https://cdn.example.com/a1.jpg'
+    )
+
+    expect(result.items[1]?.contractHandoff).toEqual({
+      state: 'pending',
+      contractId: null,
+      href: null,
+      reasonCode: null,
+      contractStatus: null,
+      signedByTenant: null,
+    })
+    expect(result.items[1]?.apartmentTitle).toBe('Sunrise City')
+    expect(result.items[1]?.apartmentThumbnail).toBeNull()
+  })
+
+  it('calls ContractsService.findByUser only 1 time and queries apartments once for 20 applications', async () => {
+    const aptId = new ObjectId()
+    const contracts = Array.from({ length: 20 }, () => ({
+      _id: new ObjectId(),
+      status: 'awaiting-signature',
+      signedByTenant: false,
+    }))
+    const { service, repository, contractsService, apartmentRepository } =
+      buildService({
+        contracts,
+        apartmentsList: [
+          {
+            _id: aptId,
+            title: 'Masteri Thao Dien',
+            gallery: ['https://cdn.example.com/m1.jpg'],
+          },
+        ],
+      })
+
+    repository.find.mockResolvedValue(
+      contracts.map(c =>
+        application({
+          apartmentId: aptId.toHexString(),
+          status: 'accepted',
+          provisioningStatus: 'ready',
+          contractId: c._id.toHexString(),
+        })
+      )
+    )
+
+    const result = await service.getMine('tenant-1', { page: 1, limit: 20 })
+
+    expect(result.items).toHaveLength(20)
+    expect(contractsService.findByUser).toHaveBeenCalledTimes(1)
+    expect(contractsService.findByUser).toHaveBeenCalledWith('tenant-1')
+    expect(apartmentRepository.find).toHaveBeenCalledTimes(1)
+    expect(result.items[0]?.contractHandoff?.contractStatus).toBe(
+      'awaiting-signature'
+    )
+    expect(result.items[0]?.contractHandoff?.signedByTenant).toBe(false)
+    expect(result.items[0]?.apartmentTitle).toBe('Masteri Thao Dien')
+  })
+
+  it('attaches contractStatus, signedByTenant, and apartment summary in getReceived', async () => {
+    const contractId = new ObjectId()
+    const aptId = new ObjectId()
+    const { service, repository, contractsService, apartmentRepository } =
+      buildService({
+        contracts: [
+          {
+            _id: contractId,
+            status: 'active',
+            signedByTenant: true,
+          },
+        ],
+        apartmentsList: [
+          {
+            _id: aptId,
+            title: 'Vinhomes Central Park',
+            gallery: ['https://cdn.example.com/v1.jpg'],
+          },
+        ],
+      })
+
+    repository.find.mockResolvedValue([
+      application({
+        apartmentId: aptId.toHexString(),
+        landlordId: 'landlord-1',
+        status: 'accepted',
+        provisioningStatus: 'ready',
+        contractId: contractId.toHexString(),
+      }),
+    ])
+
+    const result = await service.getReceived('landlord-1', {
+      page: 1,
+      limit: 20,
+    })
+
+    expect(contractsService.findByUser).toHaveBeenCalledTimes(1)
+    expect(contractsService.findByUser).toHaveBeenCalledWith('landlord-1')
+    expect(apartmentRepository.find).toHaveBeenCalledTimes(1)
+    expect(result.items[0]?.contractHandoff?.contractStatus).toBe('active')
+    expect(result.items[0]?.contractHandoff?.signedByTenant).toBe(true)
+    expect(result.items[0]?.apartmentTitle).toBe('Vinhomes Central Park')
+    expect(result.items[0]?.apartmentThumbnail).toBe(
+      'https://cdn.example.com/v1.jpg'
+    )
+  })
+})

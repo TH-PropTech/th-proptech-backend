@@ -16,6 +16,8 @@ import { BookingsService } from '../../bookings/services/bookings.service'
 import { PlatformFeesService } from '../../payments/services/platform-fees.service'
 import { UnprocessableEntityException } from '@nestjs/common'
 import { ApartmentsService } from '../../properties/services/apartments.service'
+import { Apartment } from '../../properties/schemas/apartment.schema'
+import type { Contract } from '../../contracts/schemas/contract.schema'
 import { RecommendationSignalService } from '../../properties/recommendations/services/recommendation-signal.service'
 import { assertWithinApartmentOccupantLimit } from '../utils/occupant-limit.util'
 import type { RentalPackageRecord } from '../../properties/utils/rental-package.util'
@@ -97,6 +99,9 @@ export class RentalApplicationsService {
     @Optional()
     @InjectRepository(User)
     private readonly userRepository?: Repository<User>,
+    @Optional()
+    @InjectRepository(Apartment)
+    private readonly apartmentRepository?: Repository<Apartment>,
     @Optional()
     private readonly recommendationSignals?: RecommendationSignalService
   ) {}
@@ -532,7 +537,15 @@ export class RentalApplicationsService {
     tenantId: string,
     query: RentalApplicationQueryDto
   ): Promise<RentalApplicationListResult> {
-    return this.list({ tenantId }, query)
+    const result = await this.list({ tenantId }, query)
+    const withContracts = await this.withContractSnapshots(
+      result.items,
+      tenantId
+    )
+    return {
+      ...result,
+      items: await this.withApartmentSummary(withContracts),
+    }
   }
 
   async getReceived(
@@ -540,7 +553,93 @@ export class RentalApplicationsService {
     query: RentalApplicationQueryDto
   ): Promise<RentalApplicationListResult<ReceivedRentalApplication>> {
     const result = await this.list({ landlordId }, query)
-    return { ...result, items: await this.withTenantProfile(result.items) }
+    const withTenants = await this.withTenantProfile(result.items)
+    const withContracts = await this.withContractSnapshots(
+      withTenants,
+      landlordId
+    )
+    return {
+      ...result,
+      items: await this.withApartmentSummary(withContracts),
+    }
+  }
+
+  /**
+   * Ghép trạng thái hợp đồng và chữ ký khách thuê vào `contractHandoff` cho
+   * các hồ sơ đã có hợp đồng bằng một lần gọi `findByUser` (tránh N+1).
+   */
+  private async withContractSnapshots<T extends RentalApplication>(
+    items: T[],
+    userId: string
+  ): Promise<T[]> {
+    if (items.length === 0) return items
+    const hasReady = items.some(
+      item =>
+        item.contractHandoff?.state === 'ready' &&
+        Boolean(item.contractHandoff.contractId)
+    )
+    const contracts =
+      hasReady && this.contractsService
+        ? await this.contractsService.findByUser(userId)
+        : []
+    const byId = new Map<string, Contract>(
+      contracts.map(contract => [contract._id.toString(), contract])
+    )
+    return items.map(item => {
+      const handoff = item.contractHandoff
+      if (!handoff) return item
+      if (handoff.state === 'ready' && handoff.contractId) {
+        const contract = byId.get(handoff.contractId)
+        return {
+          ...item,
+          contractHandoff: {
+            ...handoff,
+            contractStatus: contract?.status ?? null,
+            signedByTenant: contract?.signedByTenant ?? null,
+          },
+        }
+      }
+      return {
+        ...item,
+        contractHandoff: {
+          ...handoff,
+          contractStatus: null,
+          signedByTenant: null,
+        },
+      }
+    })
+  }
+
+  /**
+   * Ghép `apartmentTitle` và `apartmentThumbnail` bằng một truy vấn `$in`
+   * duy nhất theo danh sách `apartmentId` của trang hiện tại.
+   */
+  private async withApartmentSummary<T extends RentalApplication>(
+    items: T[]
+  ): Promise<T[]> {
+    if (items.length === 0) return items
+    const apartmentIds = [
+      ...new Set(
+        items.map(item => item.apartmentId).filter(id => ObjectId.isValid(id))
+      ),
+    ]
+    const apartments =
+      this.apartmentRepository && apartmentIds.length > 0
+        ? await this.apartmentRepository.find({
+            where: {
+              _id: { $in: apartmentIds.map(id => new ObjectId(id)) },
+            } as unknown as FindOptionsWhere<Apartment>,
+          })
+        : []
+    const byId = new Map(apartments.map(apt => [apt._id.toString(), apt]))
+    return items.map(item => {
+      const apartment = byId.get(item.apartmentId)
+      return {
+        ...item,
+        apartmentTitle: apartment?.title ?? null,
+        apartmentThumbnail: apartment?.gallery?.[0] ?? null,
+      }
+    })
   }
 
   /**

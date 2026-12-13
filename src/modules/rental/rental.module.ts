@@ -39,6 +39,7 @@ import { MoveOutSupportService } from './services/move-out-support.service'
 import { MoveOutHandoversService } from './services/move-out-handovers.service'
 import { DepositSettlementStatementsService } from './services/deposit-settlement-statements.service'
 import { RentalApplication } from './schemas/rental-application.schema'
+import { Apartment } from '../properties/schemas/apartment.schema'
 import { User } from '../users/schemas/user.schema'
 import { RentalTransactionEvent } from './schemas/rental-transaction-event.schema'
 
@@ -58,6 +59,7 @@ import { RentalTransactionEvent } from './schemas/rental-transaction-event.schem
       Payment,
       RentalFlowConfig,
       User,
+      Apartment,
     ]),
     PropertiesModule,
     ContractsModule,

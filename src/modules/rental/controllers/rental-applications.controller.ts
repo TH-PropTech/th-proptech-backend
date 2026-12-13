@@ -21,6 +21,10 @@ import { RolesGuard } from '../../../common/guards/roles.guard'
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard'
 import { CreateRentalApplicationDto } from '../dto/create-rental-application.dto'
 import type { RentalApplicationContext } from '../dto/rental-application-context.dto'
+import {
+  ReceivedRentalApplicationListResponseDto,
+  RentalApplicationListResponseDto,
+} from '../dto/rental-application-list-response.dto'
 import { RentalApplicationQueryDto } from '../dto/rental-application-query.dto'
 import { RespondRentalApplicationDto } from '../dto/respond-rental-application.dto'
 import { RentalApplication } from '../schemas/rental-application.schema'
@@ -60,10 +64,14 @@ export class RentalApplicationsController {
     return this.service.create(tenantId, dto)
   }
 
-  /** GET /api/v1/rental-applications/mine — Tenant applications [uc_customer_contract] */
+  /** GET /api/v1/rental-applications/mine — Tenant applications [uc_customer_contract] [uc_confirm_contract] */
   @Get('mine')
   @Roles('tenant')
-  @ApiOkResponse()
+  @ApiOperation({
+    summary:
+      'List tenant rental applications with contract handoff status and apartment summary [uc_customer_contract] [uc_confirm_contract]',
+  })
+  @ApiOkResponse({ type: RentalApplicationListResponseDto })
   mine(
     @CurrentUser('id') tenantId: string,
     @Query() query: RentalApplicationQueryDto
@@ -71,10 +79,14 @@ export class RentalApplicationsController {
     return this.service.getMine(tenantId, query)
   }
 
-  /** GET /api/v1/rental-applications/received — Landlord applications [uc_staff_contract] */
+  /** GET /api/v1/rental-applications/received — Landlord applications [uc_staff_contract] [uc_confirm_contract] */
   @Get('received')
   @Roles('landlord')
-  @ApiOkResponse()
+  @ApiOperation({
+    summary:
+      'List landlord received rental applications with contract handoff status and apartment summary [uc_customer_contract] [uc_confirm_contract]',
+  })
+  @ApiOkResponse({ type: ReceivedRentalApplicationListResponseDto })
   received(
     @CurrentUser('id') landlordId: string,
     @Query() query: RentalApplicationQueryDto
