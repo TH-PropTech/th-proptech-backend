@@ -312,3 +312,120 @@ describe('ContractTerminationJob', () => {
     expect(mockPaymentRepo.find).not.toHaveBeenCalled()
   })
 })
+
+describe('ContractTerminationJob move-out overdue notice', () => {
+  const contractId = new ObjectId().toHexString()
+  const requestId = new ObjectId()
+  const NOW = new Date('2026-11-12T08:00:00Z')
+
+  function setup(options: {
+    contract?: Record<string, unknown>
+    handover?: unknown
+    moveIn?: unknown
+    notifiedAt?: Date | null
+    effectiveDate?: Date
+  }): {
+    job: ContractTerminationJob
+    request: ContractTerminationRequest
+    requestRepo: {
+      find: ReturnType<typeof vi.fn>
+      save: ReturnType<typeof vi.fn>
+    }
+    notifications: { createNotification: ReturnType<typeof vi.fn> }
+  } {
+    const request = {
+      _id: requestId,
+      contractId,
+      effectiveDate: options.effectiveDate ?? new Date('2026-11-10T00:00:00Z'),
+      status: 'effective',
+      moveOutOverdueNotifiedAt: options.notifiedAt ?? null,
+    } as unknown as ContractTerminationRequest
+    const requestRepo = {
+      find: vi.fn(async ({ where }: any) =>
+        where.status === 'effective' && !request.moveOutOverdueNotifiedAt
+          ? [request]
+          : []
+      ),
+      save: vi.fn(async (r: unknown) => r),
+    }
+    const contractRepo = {
+      findOne: vi.fn().mockResolvedValue({
+        _id: new ObjectId(contractId),
+        contractCode: 'HD-9',
+        status: 'terminated',
+        terminationRequestId: requestId.toHexString(),
+        tenantId: 'tenant-1',
+        landlordId: 'landlord-1',
+        ...options.contract,
+      }),
+    }
+    const notifications = {
+      createNotification: vi.fn().mockResolvedValue(undefined),
+    }
+    const job = new ContractTerminationJob(
+      contractRepo as any,
+      requestRepo as any,
+      { find: vi.fn() } as any,
+      { applyTermination: vi.fn() } as any,
+      notifications as any,
+      { findOne: vi.fn().mockResolvedValue(options.handover ?? null) } as any,
+      {
+        findOne: vi
+          .fn()
+          .mockResolvedValue(
+            options.moveIn ?? { handover: { completedAt: NOW } }
+          ),
+      } as any
+    )
+    return { job, request, requestRepo, notifications }
+  }
+
+  it('notifies both parties once when there is no handover and no returned notice', async () => {
+    const { job, request, notifications } = setup({})
+    await job.run(NOW)
+    expect(notifications.createNotification).toHaveBeenCalledTimes(2)
+    expect(notifications.createNotification).toHaveBeenCalledWith(
+      'tenant-1',
+      'Quá hạn trả nhà',
+      expect.stringContaining('tiền thuê cho thời gian chậm trả'),
+      expect.any(String),
+      expect.objectContaining({ contractId })
+    )
+    expect(request.moveOutOverdueNotifiedAt).toBeInstanceOf(Date)
+
+    await job.run(NOW)
+    expect(notifications.createNotification).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not notify again once already notified', async () => {
+    const { job, notifications } = setup({ notifiedAt: new Date() })
+    await job.run(NOW)
+    expect(notifications.createNotification).not.toHaveBeenCalled()
+  })
+
+  it('does not notify when the tenant reported the apartment returned', async () => {
+    const { job, notifications } = setup({
+      contract: { moveOutReturnNotice: { returnedAt: NOW } },
+    })
+    await job.run(NOW)
+    expect(notifications.createNotification).not.toHaveBeenCalled()
+  })
+
+  it('does not notify when a handover is recorded or the tenant never moved in', async () => {
+    const withHandover = setup({ handover: { status: 'recorded' } })
+    await withHandover.job.run(NOW)
+    expect(withHandover.notifications.createNotification).not.toHaveBeenCalled()
+
+    const beforeMoveIn = setup({ moveIn: { handover: null } })
+    await beforeMoveIn.job.run(NOW)
+    expect(beforeMoveIn.notifications.createNotification).not.toHaveBeenCalled()
+  })
+
+  it('waits until the day after the effective date', async () => {
+    const { job, notifications } = setup({
+      effectiveDate: new Date('2026-11-12T00:00:00Z'),
+    })
+    await job.run(NOW)
+    expect(notifications.createNotification).not.toHaveBeenCalled()
+  })
+})

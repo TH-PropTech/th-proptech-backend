@@ -9,7 +9,11 @@ import {
 } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
-import { Contract } from '../../contracts/schemas/contract.schema'
+import {
+  Contract,
+  type MoveOutReturnNotice,
+} from '../../contracts/schemas/contract.schema'
+import { ContractTerminationRequest } from '../../contracts/schemas/contract-termination-request.schema'
 import { StorageService } from '../../../common/storage/storage.service'
 import { assertMeterPhotosHosted } from '../utils/utility-charges.util'
 import { sha256Hex } from '../../fabric/utils/canonical-json'
@@ -38,11 +42,23 @@ import {
 import { MoveOutSupportService } from './move-out-support.service'
 import { ContractsService } from '../../contracts/services/contracts.service'
 import { startOfDayVietnam } from '../../contracts/utils/termination-dates'
+import { releasesOnMoveOutRecorded } from '../../contracts/utils/move-out-release-policy'
 
 const MOVE_OUT_CONTRACT_STATUSES: ReadonlySet<string> = new Set([
   'active',
   'terminated',
 ])
+
+/** Hạn chủ nhà ghi biên bản kể từ khi khách báo đã trả nhà; bằng hạn xác nhận nhận nhà (Điều 9 khoản 1). */
+export const MOVE_OUT_RECORD_DUE_DAYS = 3
+
+export type MoveOutReturnNoticeView = Pick<
+  MoveOutReturnNotice,
+  'returnedAt' | 'note' | 'recordDueAt'
+>
+
+const formatVn = (date: Date): string =>
+  new Date(date).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
 
 export type RecordMoveOutInput = {
   handedBackAt: string
@@ -77,8 +93,100 @@ export class MoveOutHandoversService {
     private readonly settlementRepo: Repository<MoveInSettlement>,
     private readonly support: MoveOutSupportService,
     @Optional() private readonly storage?: StorageService,
-    @Optional() private readonly contractsService?: ContractsService
+    @Optional() private readonly contractsService?: ContractsService,
+    @Optional()
+    @InjectRepository(ContractTerminationRequest)
+    private readonly terminationRequestRepo?: Repository<ContractTerminationRequest>
   ) {}
+
+  /**
+   * Khách báo đã trả nhà khi chủ nhà chưa ghi biên bản. Chỉ ghi nhận và đặt hạn cho
+   * chủ nhà; không mở lại căn vì chỉ biên bản của chủ nhà chứng minh đã nhận lại nhà.
+   */
+  async reportReturned(
+    contractId: string,
+    actorId: string,
+    input: { returnedAt: string; note?: string },
+    now = new Date()
+  ): Promise<MoveOutReturnNoticeView> {
+    const contract = await loadContract(this.contractRepo, contractId)
+    if (actorId !== contract.tenantId)
+      throw new ForbiddenException('MOVE_OUT_ACCESS_DENIED')
+    if (contract.moveOutReturnNotice)
+      return this.noticeView(contract.moveOutReturnNotice)
+    if (await this.repo.findOne({ where: { contractId } }))
+      throw new ConflictException('MOVE_OUT_HANDOVER_EXISTS')
+    if (!(await this.isInMoveOutPhase(contract)))
+      throw new ConflictException('MOVE_OUT_CONTRACT_STATE_INVALID')
+    const baseline = await this.loadBaseline(contractId)
+    this.assertHandedBackDate(input.returnedAt, baseline, now)
+    const notice: MoveOutReturnNotice = {
+      returnedAt: new Date(input.returnedAt),
+      note: input.note?.trim() || null,
+      notifiedAt: now,
+      recordDueAt: addDays(now, MOVE_OUT_RECORD_DUE_DAYS),
+      overdueRemindedAt: null,
+    }
+    await this.contractRepo.update(contract._id, {
+      moveOutReturnNotice: notice,
+    })
+    await this.support.recordEvent({
+      contractId,
+      eventType: 'move-out.tenant-returned-notice',
+      actorRole: 'tenant',
+      actorId,
+      transitionKey: `move-out:${contractId}:returned-notice`,
+    })
+    await this.support.notify(
+      [contract.landlordId],
+      'Khách thuê báo đã trả nhà',
+      `Khách thuê báo đã trả nhà ngày ${formatVn(notice.returnedAt)}. Vui lòng ghi biên bản trả nhà trước ${formatVn(notice.recordDueAt)}.`,
+      { contractId }
+    )
+    return this.noticeView(notice)
+  }
+
+  /** Quá hạn ghi biên bản sau khi khách báo đã trả nhà: nhắc một lần, ghi chứng cứ, không phân xử. */
+  async processRecordDeadlines(now = new Date()): Promise<number> {
+    const rows = await this.contractRepo.find({
+      where: {
+        'moveOutReturnNotice.recordDueAt': { $lte: now },
+        'moveOutReturnNotice.overdueRemindedAt': null,
+      } as never,
+    })
+    let count = 0
+    for (const contract of rows) {
+      const notice = contract.moveOutReturnNotice
+      if (!notice || notice.overdueRemindedAt) continue
+      if (new Date(notice.recordDueAt) > now) continue
+      const contractId = contract._id.toHexString()
+      if (await this.repo.findOne({ where: { contractId } })) continue
+      await this.contractRepo.update(contract._id, {
+        moveOutReturnNotice: { ...notice, overdueRemindedAt: now },
+      })
+      await this.support.recordEvent({
+        contractId,
+        eventType: 'move-out.record-overdue',
+        actorRole: 'system',
+        actorId: null,
+        transitionKey: `move-out:${contractId}:record-overdue`,
+      })
+      await this.support.notify(
+        [contract.landlordId],
+        'Quá hạn ghi biên bản trả nhà',
+        `Khách thuê đã báo trả nhà ngày ${formatVn(notice.returnedAt)}, hạn ghi biên bản là ${formatVn(notice.recordDueAt)}. Vui lòng ghi biên bản trả nhà.`,
+        { contractId }
+      )
+      await this.support.notify(
+        [contract.tenantId],
+        'Chủ nhà quá hạn ghi biên bản trả nhà',
+        'Chủ nhà chưa ghi biên bản trả nhà trong hạn. Hệ thống đã lưu lại sự việc làm chứng cứ.',
+        { contractId }
+      )
+      count += 1
+    }
+    return count
+  }
 
   async findByContract(
     contractId: string,
@@ -136,7 +244,7 @@ export class MoveOutHandoversService {
         throw new ConflictException('MOVE_OUT_HANDOVER_EXISTS')
       throw error
     })
-    await this.afterRecorded(saved, actorId)
+    await this.afterRecorded(saved, actorId, contract)
     return saved
   }
 
@@ -185,7 +293,7 @@ export class MoveOutHandoversService {
     current.tenantConfirmation = null
     current.landlordConfirmation = { at: now, hash: handoverHash }
     const saved = await this.repo.save(current)
-    await this.afterRecorded(saved, actorId)
+    await this.afterRecorded(saved, actorId, contract)
     return saved
   }
 
@@ -321,7 +429,8 @@ export class MoveOutHandoversService {
 
   private async afterRecorded(
     saved: MoveOutHandoverEntity,
-    actorId: string
+    actorId: string,
+    contract: Contract
   ): Promise<void> {
     const id = saved._id.toHexString()
     await this.support.recordEvent({
@@ -338,6 +447,14 @@ export class MoveOutHandoversService {
       `Chủ nhà đã ghi biên bản trả nhà. Vui lòng xem và xác nhận hoặc phản đối trước ${saved.responseDueAt.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}; quá hạn biên bản sẽ tự hoàn tất.`,
       this.dataOf(saved)
     )
+    // Mẫu mới: đã ghi biên bản là chủ nhà đã nhận lại nhà; tranh chấp chỉ ảnh hưởng quyết toán cọc.
+    if (
+      this.contractsService &&
+      contract.status === 'terminated' &&
+      releasesOnMoveOutRecorded(contract)
+    ) {
+      await this.contractsService.releaseApartmentForContract(contract)
+    }
   }
 
   private async afterCompleted(
@@ -532,6 +649,28 @@ export class MoveOutHandoversService {
     const row = await this.repo.findOne({ where: { contractId } })
     if (!row) throw new NotFoundException('MOVE_OUT_HANDOVER_NOT_FOUND')
     return row
+  }
+
+  /** `active` với yêu cầu chấm dứt đã gửi hoặc đã đồng ý, hoặc đã `terminated`. */
+  private async isInMoveOutPhase(contract: Contract): Promise<boolean> {
+    if (contract.status === 'terminated') return true
+    if (contract.status !== 'active' || !this.terminationRequestRepo)
+      return false
+    const open = await this.terminationRequestRepo.findOne({
+      where: {
+        contractId: contract._id.toHexString(),
+        status: { $in: ['delivered', 'accepted'] },
+      } as never,
+    })
+    return Boolean(open)
+  }
+
+  private noticeView(notice: MoveOutReturnNotice): MoveOutReturnNoticeView {
+    return {
+      returnedAt: notice.returnedAt,
+      note: notice.note,
+      recordDueAt: notice.recordDueAt,
+    }
   }
 
   private assertOpen(handover: MoveOutHandoverEntity): void {

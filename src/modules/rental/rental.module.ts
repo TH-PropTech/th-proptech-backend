@@ -9,6 +9,7 @@ import { HealthModule } from '../health/health.module'
 import { FabricModule } from '../fabric/fabric.module'
 import { ActivityLogModule } from '../activity-log/activity-log.module'
 import { Contract } from '../contracts/schemas/contract.schema'
+import { ContractTerminationRequest } from '../contracts/schemas/contract-termination-request.schema'
 import { DepositAgreement } from '../contracts/schemas/deposit-agreement.schema'
 import { LedgerOutbox } from '../fabric/schemas/ledger-outbox.schema'
 import { Payment } from '../payments/schemas/payment.schema'
@@ -52,6 +53,7 @@ import { RentalTransactionEvent } from './schemas/rental-transaction-event.schem
       LedgerOutbox,
       MoveInSettlement,
       MoveOutHandover,
+      ContractTerminationRequest,
       DepositSettlementStatement,
       Payment,
       RentalFlowConfig,

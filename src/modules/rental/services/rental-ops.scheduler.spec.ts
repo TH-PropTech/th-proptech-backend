@@ -55,6 +55,7 @@ describe('RentalOpsScheduler', () => {
             processOverdue: task,
             applyAllDueAmendments: task,
             processResponseDeadlines: task,
+            processRecordDeadlines: task,
             processDeadlines: task,
             assessMissing: task,
           }),
@@ -84,6 +85,7 @@ describe('RentalOpsScheduler', () => {
         processOverdue: jest.fn().mockResolvedValue(1),
         applyAllDueAmendments: jest.fn().mockResolvedValue(1),
         processResponseDeadlines: jest.fn().mockResolvedValue(1),
+        processRecordDeadlines: jest.fn().mockResolvedValue(0),
         processDeadlines: jest.fn().mockResolvedValue(1),
         assessMissing: jest.fn().mockResolvedValue(1),
       }

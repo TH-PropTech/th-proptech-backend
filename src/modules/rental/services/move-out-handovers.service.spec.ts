@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   NotFoundException,
@@ -41,6 +42,8 @@ type Ctx = {
   repo: ReturnType<typeof createMemoryRepo<MoveOutHandover>>
   support: ReturnType<typeof createSupportMock>
   contractsService: { releaseApartmentForContract: jest.Mock }
+  contract: Contract | null
+  contractRepo: { findOne: jest.Mock; find: jest.Mock; update: jest.Mock }
 }
 
 function setup(
@@ -51,6 +54,7 @@ function setup(
     anchor?: boolean
     existing?: MoveOutHandover[]
     contractsService?: { releaseApartmentForContract: jest.Mock }
+    openRequest?: boolean
   } = {}
 ): Ctx {
   const contract =
@@ -68,6 +72,17 @@ function setup(
         } as unknown as Contract)
   const contractRepo = {
     findOne: jest.fn().mockResolvedValue(contract),
+    find: jest.fn().mockResolvedValue(contract ? [contract] : []),
+    // Ghi thẳng vào đối tượng để lần đọc sau thấy giá trị mới.
+    update: jest.fn((_id: unknown, patch: Partial<Contract>) => {
+      if (contract) Object.assign(contract, patch)
+      return Promise.resolve({})
+    }),
+  }
+  const terminationRequestRepo = {
+    findOne: jest
+      .fn()
+      .mockResolvedValue(options.openRequest ? { status: 'delivered' } : null),
   }
   const settlementRepo = createMemoryRepo<MoveInSettlement>(
     options.baseline === false
@@ -99,9 +114,10 @@ function setup(
     settlementRepo as never,
     support as never,
     undefined,
-    contractsService as never
+    contractsService as never,
+    terminationRequestRepo as never
   )
-  return { service, repo, support, contractsService }
+  return { service, repo, support, contractsService, contract, contractRepo }
 }
 
 describe('MoveOutHandoversService', () => {
@@ -435,6 +451,60 @@ describe('MoveOutHandoversService', () => {
       ).not.toHaveBeenCalled()
     })
 
+    describe('release on record (template flag)', () => {
+      const NEW_TEMPLATE = {
+        contractTemplateRef: {
+          key: 'VN_INDIVIDUAL_RESIDENTIAL_LEASE',
+          version: 9,
+          contentHash: 'h',
+          moveOutReleaseOnRecord: true,
+        },
+      }
+
+      it('releases as soon as the handover is recorded for a terminated new-template contract', async () => {
+        const { service, contractsService } = setup({
+          contract: { status: 'terminated', ...NEW_TEMPLATE },
+        })
+        const rec = await service.record(CID, 'landlord', INPUT, NOW)
+        expect(rec.status).toBe('recorded')
+        expect(
+          contractsService.releaseApartmentForContract
+        ).toHaveBeenCalledTimes(1)
+      })
+
+      it('keeps waiting for completion on an old-template contract', async () => {
+        const { service, contractsService } = setup({
+          contract: { status: 'terminated' },
+        })
+        await service.record(CID, 'landlord', INPUT, NOW)
+        expect(
+          contractsService.releaseApartmentForContract
+        ).not.toHaveBeenCalled()
+      })
+
+      it('does not undo the release when the handover is disputed afterwards', async () => {
+        const { service, contractsService } = setup({
+          contract: { status: 'terminated', ...NEW_TEMPLATE },
+        })
+        await service.record(CID, 'landlord', INPUT, NOW)
+        const disputed = await service.dispute(CID, 'tenant', 'sai', NOW)
+        expect(disputed.status).toBe('disputed')
+        expect(
+          contractsService.releaseApartmentForContract
+        ).toHaveBeenCalledTimes(1)
+      })
+
+      it('does not release an active contract with no termination', async () => {
+        const { service, contractsService } = setup({
+          contract: { status: 'active', ...NEW_TEMPLATE },
+        })
+        await service.record(CID, 'landlord', INPUT, NOW)
+        expect(
+          contractsService.releaseApartmentForContract
+        ).not.toHaveBeenCalled()
+      })
+    })
+
     it('rejects a stale hash, an open discrepancy, a landlord and a disputed record', async () => {
       const { service } = setup()
       const rec = await service.record(CID, 'landlord', INPUT, NOW)
@@ -613,6 +683,151 @@ describe('MoveOutHandoversService', () => {
       )
       expect(contractCode).toBe('HD-1')
       expect(buffer.subarray(0, 4).toString()).toBe('%PDF')
+    })
+  })
+
+  describe('reportReturned', () => {
+    const RETURNED = {
+      returnedAt: '2030-02-28T09:00:00.000Z',
+      note: ' Để chìa ở bảo vệ ',
+    }
+
+    it('stores the notice with a record deadline, notifies the landlord and keeps the apartment', async () => {
+      const { service, support, contractsService, contract } = setup({
+        contract: { status: 'terminated' },
+      })
+      const result = await service.reportReturned(CID, 'tenant', RETURNED, NOW)
+      expect(result).toEqual({
+        returnedAt: new Date(RETURNED.returnedAt),
+        note: 'Để chìa ở bảo vệ',
+        recordDueAt: new Date(NOW.getTime() + 3 * DAY_MS),
+      })
+      expect(contract?.moveOutReturnNotice?.overdueRemindedAt).toBeNull()
+      expect(support.notify).toHaveBeenCalledWith(
+        ['landlord'],
+        expect.any(String),
+        expect.any(String),
+        { contractId: CID }
+      )
+      expect(support.recordEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eventType: 'move-out.tenant-returned-notice',
+        })
+      )
+      expect(
+        contractsService.releaseApartmentForContract
+      ).not.toHaveBeenCalled()
+    })
+
+    it('returns the stored notice on a repeat call without notifying again', async () => {
+      const { service, support, contractRepo } = setup({
+        contract: { status: 'terminated' },
+      })
+      const first = await service.reportReturned(CID, 'tenant', RETURNED, NOW)
+      const again = await service.reportReturned(
+        CID,
+        'tenant',
+        { returnedAt: '2030-02-27T09:00:00.000Z' },
+        NOW
+      )
+      expect(again).toEqual(first)
+      expect(contractRepo.update).toHaveBeenCalledTimes(1)
+      expect(support.notify).toHaveBeenCalledTimes(1)
+    })
+
+    it('accepts an active contract with a delivered termination notice', async () => {
+      const { service } = setup({ openRequest: true })
+      await expect(
+        service.reportReturned(CID, 'tenant', RETURNED, NOW)
+      ).resolves.toMatchObject({ note: 'Để chìa ở bảo vệ' })
+    })
+
+    it('rejects anyone but the tenant with 403 and stores nothing', async () => {
+      const { service, contractRepo } = setup({
+        contract: { status: 'terminated' },
+      })
+      await expect(
+        service.reportReturned(CID, 'landlord', RETURNED, NOW)
+      ).rejects.toThrow(ForbiddenException)
+      expect(contractRepo.update).not.toHaveBeenCalled()
+    })
+
+    it('rejects with 409 once the landlord recorded the handover', async () => {
+      const { service } = setup({ contract: { status: 'terminated' } })
+      await service.record(CID, 'landlord', INPUT, NOW)
+      await expect(
+        service.reportReturned(CID, 'tenant', RETURNED, NOW)
+      ).rejects.toThrow('MOVE_OUT_HANDOVER_EXISTS')
+    })
+
+    it('rejects with 409 an active contract without an open termination', async () => {
+      const { service } = setup()
+      await expect(
+        service.reportReturned(CID, 'tenant', RETURNED, NOW)
+      ).rejects.toThrow('MOVE_OUT_CONTRACT_STATE_INVALID')
+    })
+
+    it('rejects a returned date in the future', async () => {
+      const { service } = setup({ contract: { status: 'terminated' } })
+      await expect(
+        service.reportReturned(
+          CID,
+          'tenant',
+          { returnedAt: '2030-03-05T09:00:00.000Z' },
+          NOW
+        )
+      ).rejects.toThrow(BadRequestException)
+    })
+  })
+
+  describe('processRecordDeadlines', () => {
+    const RETURNED = { returnedAt: '2030-02-28T09:00:00.000Z' }
+    const AFTER_DUE = new Date(NOW.getTime() + 4 * DAY_MS)
+
+    it('reminds the landlord, tells the tenant and records evidence once after the deadline', async () => {
+      const { service, support, contract } = setup({
+        contract: { status: 'terminated' },
+      })
+      await service.reportReturned(CID, 'tenant', RETURNED, NOW)
+      support.notify.mockClear()
+
+      expect(await service.processRecordDeadlines(AFTER_DUE)).toBe(1)
+      expect(support.notify).toHaveBeenCalledWith(
+        ['landlord'],
+        'Quá hạn ghi biên bản trả nhà',
+        expect.any(String),
+        { contractId: CID }
+      )
+      expect(support.notify).toHaveBeenCalledWith(
+        ['tenant'],
+        'Chủ nhà quá hạn ghi biên bản trả nhà',
+        expect.any(String),
+        { contractId: CID }
+      )
+      expect(support.recordEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eventType: 'move-out.record-overdue',
+          transitionKey: `move-out:${CID}:record-overdue`,
+        })
+      )
+      expect(contract?.moveOutReturnNotice?.overdueRemindedAt).toEqual(
+        AFTER_DUE
+      )
+
+      expect(await service.processRecordDeadlines(AFTER_DUE)).toBe(0)
+    })
+
+    it('does nothing before the deadline', async () => {
+      const { service } = setup({ contract: { status: 'terminated' } })
+      await service.reportReturned(CID, 'tenant', RETURNED, NOW)
+      expect(await service.processRecordDeadlines(NOW)).toBe(0)
+    })
+
+    it('does nothing once the landlord recorded the handover in time', async () => {
+      const { service } = setup({ contract: { status: 'terminated' } })
+      await service.reportReturned(CID, 'tenant', RETURNED, NOW)
+      await service.record(CID, 'landlord', INPUT, NOW)
+      expect(await service.processRecordDeadlines(AFTER_DUE)).toBe(0)
     })
   })
 })

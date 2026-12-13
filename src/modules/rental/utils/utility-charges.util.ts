@@ -1,5 +1,7 @@
 import { BadRequestException } from '@nestjs/common'
 import type { UtilityRates } from '../../properties/utils/rental-package.util'
+import { startOfDayVietnam } from '../../contracts/utils/termination-dates'
+import { DAY_MS } from './move-out.util'
 
 type Meter = { electricity: number; water: number }
 type MeterPhotoSet = { electricity: string[]; water: string[] }
@@ -7,14 +9,47 @@ type MeterPhotoSet = { electricity: string[]; water: string[] }
 /** Mỗi dòng khấu trừ nhận tối đa 5 ảnh; lấy 2 ảnh mỗi biên bản để không vượt trần. */
 const PHOTOS_PER_RECORD = 2
 
-export type UtilityChargeKind = 'electricity' | 'water' | 'service'
+export type UtilityChargeKind =
+  | 'electricity'
+  | 'water'
+  | 'service'
+  | 'overstay-rent'
 
 export type UtilityChargeSuggestion = {
   kind: UtilityChargeKind
   reason: string
   amount: number
   evidenceUrls: string[]
-  source: 'meter-suggestion'
+  source: 'meter-suggestion' | 'overstay-rent-suggestion'
+}
+
+const vnd = (value: number): string => value.toLocaleString('vi-VN')
+
+/** Quy ước tháng 30 ngày khi tính tiền thuê theo ngày (Điều 9 khoản 7). */
+const DAYS_PER_MONTH = 30
+
+/**
+ * Tiền thuê cho thời gian chậm trả nhà: số ngày theo lịch Việt Nam từ sau ngày hiệu lực
+ * chấm dứt đến ngày trả nhà, x giá thuê tháng / 30. Trả đúng hạn thì không gợi ý.
+ */
+export function buildOverstayRentSuggestion(input: {
+  monthlyRent: number
+  effectiveAt: Date
+  handedBackAt: Date
+}): UtilityChargeSuggestion | null {
+  const days = Math.round(
+    (startOfDayVietnam(input.handedBackAt).getTime() -
+      startOfDayVietnam(input.effectiveAt).getTime()) /
+      DAY_MS
+  )
+  if (days <= 0 || input.monthlyRent <= 0) return null
+  return {
+    kind: 'overstay-rent',
+    reason: `Tiền thuê thời gian chậm trả nhà (${days} ngày) x ${vnd(input.monthlyRent)} đồng/tháng / ${DAYS_PER_MONTH}`,
+    amount: Math.round((input.monthlyRent * days) / DAYS_PER_MONTH),
+    evidenceUrls: [],
+    source: 'overstay-rent-suggestion',
+  }
 }
 
 export type UtilityChargeNote =
@@ -33,8 +68,6 @@ export type UtilityChargeInput = {
   /** Số tháng phí dịch vụ chưa thu do Chủ nhà khai báo. */
   unpaidServiceMonths: number
 }
-
-const vnd = (value: number): string => value.toLocaleString('vi-VN')
 
 function photosFor(
   kind: 'electricity' | 'water',

@@ -94,7 +94,7 @@ export class RentalOpsScheduler {
     })
   }
 
-  /** Hạn phản hồi biên bản trả nhà (khách quá hạn thì tự hoàn tất). */
+  /** Hạn phản hồi biên bản trả nhà (khách quá hạn thì tự hoàn tất) và hạn chủ nhà ghi biên bản. */
   async processMoveOutHandoverDeadlines(): Promise<number> {
     return this.runIfEnabled(
       'process-move-out-handover-deadlines',
@@ -103,7 +103,11 @@ export class RentalOpsScheduler {
           MoveOutHandoversService,
           { strict: false }
         )
-        return (await service?.processResponseDeadlines()) ?? 0
+        if (!service) return 0
+        return (
+          (await service.processResponseDeadlines()) +
+          (await service.processRecordDeadlines())
+        )
       }
     )
   }

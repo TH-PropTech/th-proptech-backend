@@ -126,3 +126,20 @@ export class DisputeNoteDto {
   @MaxLength(1000)
   note!: string
 }
+
+export class MoveOutReturnNoticeDto {
+  @ApiProperty({
+    example: '2030-02-01T09:00:00.000Z',
+    description:
+      'Ngày khách đã trả nhà; không sau hôm nay, không trước ngày nhận nhà.',
+  })
+  @IsISO8601({ strict: true })
+  returnedAt!: string
+
+  @ApiPropertyOptional({ maxLength: 1000 })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(1000)
+  note?: string
+}

@@ -126,6 +126,10 @@ export class ContractTemplate {
   @Column({ nullable: true })
   reviewReference?: string | null
 
+  /** Câu chữ mẫu cho mở lại căn khi biên bản trả nhà `recorded` sau chấm dứt (Điều 9). */
+  @Column({ nullable: true })
+  moveOutReleaseOnRecord?: boolean | null
+
   @Column('json', { nullable: true })
   annexDefinitions?: ContractTemplateAnnexDefinition[] | null
 

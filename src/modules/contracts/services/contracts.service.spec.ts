@@ -1075,6 +1075,36 @@ describe('ContractsService.terminateContract open termination requests (B2)', ()
     expect(release).toHaveBeenCalledTimes(1)
   })
 
+  it('looks up any move-out handover (recorded included) for a template that releases on record', async () => {
+    const { service, contract } = setup([])
+    contract.contractTemplateRef = {
+      key: 'VN_INDIVIDUAL_RESIDENTIAL_LEASE',
+      version: 9,
+      contentHash: 'h',
+      moveOutReleaseOnRecord: true,
+    }
+    const findOne = jest.fn().mockResolvedValue({ status: 'recorded' })
+    Reflect.set(service, 'moveOutHandoverRepository', { findOne })
+    const release = jest
+      .spyOn(service, 'releaseApartmentForContract')
+      .mockResolvedValue(undefined)
+    await terminate(service, contract)
+    expect(findOne).toHaveBeenCalledWith({
+      where: { contractId: contract._id.toHexString() },
+    })
+    expect(release).toHaveBeenCalledTimes(1)
+  })
+
+  it('still requires a completed move-out handover for an old template', async () => {
+    const { service, contract } = setup([])
+    const findOne = jest.fn().mockResolvedValue(null)
+    Reflect.set(service, 'moveOutHandoverRepository', { findOne })
+    await terminate(service, contract)
+    expect(findOne).toHaveBeenCalledWith({
+      where: { contractId: contract._id.toHexString(), status: 'completed' },
+    })
+  })
+
   it('does not release the apartment on termination without a completed move-out handover', async () => {
     const { service, contract } = setup([])
     Reflect.set(service, 'moveOutHandoverRepository', {
@@ -2845,5 +2875,40 @@ describe('ContractsService.completeContract', () => {
     await expect(service.completeContract(id, 'landlord-1')).rejects.toThrow(
       'CONTRACT_COMPLETE_REQUIRES_ACTIVE'
     )
+  })
+})
+
+describe('ContractsService.resolveCanonicalTemplateRef move-out flag', () => {
+  async function resolve(
+    template: Record<string, unknown>
+  ): Promise<Contract['contractTemplateRef']> {
+    const service = Object.create(
+      ContractsService.prototype
+    ) as ContractsService
+    Reflect.set(service, 'templateGovernanceService', {
+      getPublishedVersion: jest.fn().mockResolvedValue({
+        templateKey: 'VN_INDIVIDUAL_RESIDENTIAL_LEASE',
+        version: 3,
+        contentHash: 'h',
+        schemaVersion: 2,
+        legalProfile: 'PRIVATE_CIVIL_APARTMENT_LEASE',
+        ...template,
+      }),
+    })
+    const fn = Reflect.get(
+      service,
+      'resolveCanonicalTemplateRef'
+    ) as () => Promise<Contract['contractTemplateRef']>
+    return fn.call(service)
+  }
+
+  it('copies the flag from a template that releases on record', async () => {
+    const ref = await resolve({ moveOutReleaseOnRecord: true })
+    expect(ref?.moveOutReleaseOnRecord).toBe(true)
+  })
+
+  it('omits the key for an old template so its locked hash is unchanged', async () => {
+    const ref = await resolve({})
+    expect(ref).not.toHaveProperty('moveOutReleaseOnRecord')
   })
 })

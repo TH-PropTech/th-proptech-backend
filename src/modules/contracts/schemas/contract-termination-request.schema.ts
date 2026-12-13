@@ -110,6 +110,10 @@ export class ContractTerminationRequest {
   @Column({ type: 'json', nullable: true })
   evidence?: LedgerEvidenceRef | null
 
+  /** Đã báo hai bên quá hạn trả nhà (chỉ một lần). */
+  @Column({ nullable: true })
+  moveOutOverdueNotifiedAt?: Date | null
+
   @CreateDateColumn()
   createdAt!: Date
 
