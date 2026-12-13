@@ -7,6 +7,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm'
 import type { RentalPackageSnapshot } from '../../properties/utils/rental-package.util'
+import type { Contract } from '../../contracts/schemas/contract.schema'
 import type { RentalExecutionPolicyRef } from '../utils/rental-execution-policy.util'
 import type {
   RentalApplicationListingSnapshot,
@@ -20,6 +21,8 @@ export type ContractHandoff = {
   contractId: string | null
   href: string | null
   reasonCode: string | null
+  contractStatus?: Contract['status'] | null
+  signedByTenant?: boolean | null
 }
 
 @Entity('rental_applications')
@@ -102,4 +105,8 @@ export class RentalApplication {
 
   /** Response-only projection; never persisted as application input. */
   contractHandoff?: ContractHandoff
+  /** Response-only projection; populated on list endpoints. */
+  apartmentTitle?: string | null
+  /** Response-only projection; populated on list endpoints. */
+  apartmentThumbnail?: string | null
 }

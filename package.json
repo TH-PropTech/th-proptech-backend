@@ -23,6 +23,7 @@
     "seed:legal": "ts-node -r tsconfig-paths/register -r dotenv/config src/scripts/seed-legal-knowledge.ts",
     "migrate:cloudinary-to-s3": "ts-node -r tsconfig-paths/register -r dotenv/config src/scripts/migrate-cloudinary-to-s3.ts",
     "backfill-move-in-settlements": "ts-node -r tsconfig-paths/register -r dotenv/config src/scripts/backfill-move-in-settlements.ts",
+    "cleanup:self-lease": "ts-node -r tsconfig-paths/register -r dotenv/config src/scripts/cleanup-self-lease-records.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
