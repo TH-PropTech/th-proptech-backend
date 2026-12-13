@@ -50,10 +50,12 @@ export class StatementLineDto {
   })
   evidenceUrls?: string[]
 
-  @ApiPropertyOptional({ enum: ['manual', 'meter-suggestion'] })
+  @ApiPropertyOptional({
+    enum: ['manual', 'meter-suggestion', 'overstay-rent-suggestion'],
+  })
   @IsOptional()
-  @IsIn(['manual', 'meter-suggestion'])
-  source?: 'manual' | 'meter-suggestion'
+  @IsIn(['manual', 'meter-suggestion', 'overstay-rent-suggestion'])
+  source?: 'manual' | 'meter-suggestion' | 'overstay-rent-suggestion'
 }
 
 export class UtilitySuggestionQueryDto {

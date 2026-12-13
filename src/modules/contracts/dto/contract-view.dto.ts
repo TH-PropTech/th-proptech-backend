@@ -458,6 +458,21 @@ export class ContractLedgerSummaryDto {
   onChainValid?: boolean | null
 }
 
+/** Khách báo đã trả nhà; chủ nhà phải ghi biên bản trước `recordDueAt`. */
+export class MoveOutReturnNoticeViewDto {
+  @ApiProperty()
+  returnedAt!: string
+
+  @ApiPropertyOptional({ nullable: true })
+  note!: string | null
+
+  @ApiProperty()
+  recordDueAt!: string
+
+  @ApiPropertyOptional({ nullable: true })
+  overdueRemindedAt!: string | null
+}
+
 export class ContractOverviewSnapshotDto {
   @ApiProperty()
   id!: string
@@ -494,6 +509,9 @@ export class ContractOverviewSnapshotDto {
 
   @ApiPropertyOptional({ nullable: true })
   terminationEffectiveAt?: string | null
+
+  @ApiPropertyOptional({ type: MoveOutReturnNoticeViewDto, nullable: true })
+  moveOutReturnNotice?: MoveOutReturnNoticeViewDto | null
 
   @ApiProperty({ type: ContractExecutionPolicyViewDto })
   executionPolicy!: ContractExecutionPolicyViewDto

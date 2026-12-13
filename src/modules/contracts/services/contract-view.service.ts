@@ -593,6 +593,22 @@ export class ContractViewService {
         terminationEffectiveAt: contract.terminationEffectiveAt
           ? new Date(contract.terminationEffectiveAt).toISOString()
           : null,
+        moveOutReturnNotice: contract.moveOutReturnNotice
+          ? {
+              returnedAt: new Date(
+                contract.moveOutReturnNotice.returnedAt
+              ).toISOString(),
+              note: contract.moveOutReturnNotice.note,
+              recordDueAt: new Date(
+                contract.moveOutReturnNotice.recordDueAt
+              ).toISOString(),
+              overdueRemindedAt: contract.moveOutReturnNotice.overdueRemindedAt
+                ? new Date(
+                    contract.moveOutReturnNotice.overdueRemindedAt
+                  ).toISOString()
+                : null,
+            }
+          : null,
         executionPolicy,
       },
       document,

@@ -88,6 +88,15 @@ export type ConsentedContractTerms = Pick<
   'monthlyRent' | 'deposit' | 'durationMonths'
 >
 
+export type MoveOutReturnNotice = {
+  returnedAt: Date
+  note: string | null
+  notifiedAt: Date
+  /** Hạn chủ nhà ghi biên bản trả nhà. */
+  recordDueAt: Date
+  overdueRemindedAt: Date | null
+}
+
 export type ContractCommercialAuditEvent = {
   actorId: string
   revision: number
@@ -340,6 +349,10 @@ export class Contract {
   @Column({ nullable: true })
   terminationEffectiveAt?: Date | null
 
+  /** Khách báo đã trả nhà khi chủ nhà chưa ghi biên bản; không tự mở lại căn. */
+  @Column({ type: 'json', nullable: true })
+  moveOutReturnNotice?: MoveOutReturnNotice | null
+
   @Column({ nullable: true })
   packageSnapshot?: RentalPackageSnapshot | null
 
@@ -365,6 +378,8 @@ export class Contract {
     contentHash: string
     schemaVersion?: number
     legalProfile?: string
+    /** Chụp từ mẫu lúc tạo hợp đồng; xem `releasesOnMoveOutRecorded`. */
+    moveOutReleaseOnRecord?: boolean
   } | null
 
   @Column({ nullable: true })

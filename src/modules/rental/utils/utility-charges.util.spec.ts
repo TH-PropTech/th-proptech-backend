@@ -1,5 +1,6 @@
 import {
   assertMeterPhotosHosted,
+  buildOverstayRentSuggestion,
   buildUtilityChargeSuggestions,
 } from './utility-charges.util'
 
@@ -133,5 +134,39 @@ describe('assertMeterPhotosHosted', () => {
     ).not.toThrow()
     expect(() => assertMeterPhotosHosted(undefined, photos)).not.toThrow()
     expect(() => assertMeterPhotosHosted(storage, undefined)).not.toThrow()
+  })
+})
+
+describe('buildOverstayRentSuggestion', () => {
+  // 01/03 và 11/03 theo giờ Việt Nam (UTC+7).
+  const effectiveAt = new Date('2030-02-28T17:00:00.000Z')
+
+  it('prices 10 late days at monthly rent / 30', () => {
+    const line = buildOverstayRentSuggestion({
+      monthlyRent: 6_000_000,
+      effectiveAt,
+      handedBackAt: new Date('2030-03-11T02:00:00.000Z'),
+    })
+    expect(line).toMatchObject({
+      kind: 'overstay-rent',
+      amount: 2_000_000,
+      source: 'overstay-rent-suggestion',
+    })
+    expect(line?.reason).toContain('(10 ngày)')
+  })
+
+  it('suggests nothing when returned on or before the effective date', () => {
+    for (const handedBackAt of [
+      new Date('2030-03-01T16:00:00.000Z'),
+      new Date('2030-02-27T03:00:00.000Z'),
+    ]) {
+      expect(
+        buildOverstayRentSuggestion({
+          monthlyRent: 6_000_000,
+          effectiveAt,
+          handedBackAt,
+        })
+      ).toBeNull()
+    }
   })
 })
